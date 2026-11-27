@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { distort, saw, sine, stack } from "../voice.ts";
 import { getVoiceModule, sawLeadModule, sineModule, voiceModules } from "./builtin-voices.ts";
-import { defaults, instantiate } from "./voice-module.ts";
+import { defaults, instantiate, resolve } from "./voice-module.ts";
 
 const SR = 48000;
 
@@ -72,4 +72,9 @@ test("chip waveform selects distinct bounded voices", () => {
 
 test("unknown parameter ids are rejected", () => {
 	expect(() => instantiate(sawLeadModule, { warmth: 1 })).toThrow(RangeError);
+});
+
+test("resolve returns clamped, rounded values that instantiate uses", () => {
+	expect(resolve(sawLeadModule, { layers: 2.6, drive: 1000 })).toEqual({ layers: 3, spreadCents: 12, drive: 20 });
+	expect(() => resolve(sawLeadModule, { warmth: 1 })).toThrow(RangeError);
 });

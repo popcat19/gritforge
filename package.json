@@ -6,7 +6,9 @@
 		"test": "bun test ./src",
 		"render": "bun run src/render-cli.ts",
 		"chop": "bun run src/chop-cli.ts",
-		"render:project": "bun run src/render-project-cli.ts"
+		"render:project": "bun run src/render-project-cli.ts",
+		"build:dsp": "cd dsp && nix shell nixpkgs#lld -c cargo build --release --target wasm32-unknown-unknown",
+		"bench:dsp": "bun run src/dsp-bench-cli.ts && cd dsp && cargo run -q --release --bin bench -- target/stress.bin"
 	},
 	"devDependencies": {
 		"@types/bun": "latest"

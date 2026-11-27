@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Penpot plugin reads `studio/modules.json` for the v1 Inspector | Penpot instantiates param rows for `sine` and `saw-lead` |
-| Core | M2 | Stateless `noise` + closed-form `modal` / ratio-harmonic voice in `src/voice.ts` | Tests pass + rendered WAV heard |
+| Core | M2 | Stateless `noise` + closed-form `modal` / ratio-harmonic voice in `src/voice.ts` and `dsp/src/lib.rs` | Tests pass, TS/wasm parity in `bench:dsp`, rendered WAV heard |
 
 ## Milestones
 
@@ -35,6 +35,7 @@ Goal: replace BeepBox textures with a real multi-track beat rendered from a plai
 
 - [ ] Add stateless `noise` and closed-form `modal` / ratio-harmonic voices (`src/voice.ts`, `src/modules/builtin-voices.ts`)
 - [ ] Add NaN/inf check after render slots (`src/render.ts`)
+- [x] Block render seam (`createBlockRenderer`) + Rust/WASM engine (`dsp/`) with TS parity and timing bench (`bun run bench:dsp`)
 - [x] KDL as canonical project file (`src/project-kdl.ts`, `demo-project.kdl`), byte-identical render to the old JSON
 - [ ] Author and render one multi-track KDL beat (drums/noise + bass + modal/harmonic voice) via `bun run render:project`
 
@@ -69,7 +70,6 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 |------|----------------|
 | Hybrid ~20 ms transient WAV + modal sustain | M2 modal attacks sound too soft on a real beat |
 | Hash-pinned MIT SoundFont node (`MS Basic.sf2` via `rustysynth`/FluidSynth) | A real song needs GM/orchestral texture |
-| Rust/WASM or Faust DSP backend behind `VoiceModule` | M4 `AudioWorklet` polyphony drops frames in measurement |
 | Offline DDSP sample-to-patch fitter (`PyTorch` + MR-STFT/JTFS) | M3 preset schema is stable |
 | Sidechain mix stage | A real beat needs kick-ducked bus |
 | Studio sharing, packs, `studio.lock`, layered declarative config | 2+ real Studio mods exist |
@@ -82,6 +82,7 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | date | change | why |
 |------|--------|-----|
 | 2026-11-25 | Created roadmap with M1 Studio wireframe lead + 1 Core / 1 Studio WIP cap | Ground progression in Gridforge seams and stop feature bloat |
+| 2026-11-27 | Pulled Rust/WASM DSP from Icebox as a measured Core slice, ahead of M2 voices | Owner wants resource-optimal and wasm-compatible core. TS hit 3.22 ms on a 2.667 ms block, wasm max 0.94 ms (`findings.md` Decision 12) |
 | 2026-11-27 | Pulled KDL from Icebox: canonical project file now, ahead of M2 voices (done as the Core slice) | Text-friendly composition is an intent. Switching with one demo file costs less than after real songs exist |
 | 2026-11-27 | Locked Studio v1 to JukeBox-first fixed 3 panes (Grid, Bar-Cell Arranger, Inspector) + Transport. Niri workspaces and extra input layers to Icebox | Slots draft + 10 gates caused choice paralysis. jukebox-exp layout is familiar, its regressions sit in coupled state, not layout |
 | 2026-12-05 | Implemented the 960 PPQ timing kernel in Gritforge | Gritforge tests and renders run from a standalone checkout |

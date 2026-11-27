@@ -28,10 +28,22 @@ Stop after any row. Each row works alone.
 9. **Pipeline seams match Gridforge mapping.** `Raw clip → Ruleset → Modifiers → Schedule (960 PPQ) → Processors → Host`. Gritforge currently covers the right half (`Pattern → Schedule → Voice → Render → Mix → WAV`). Add no new abstraction until a second concrete use (`ch1-trim.md`).
 10. **Three-tier acoustic texture ladder.** (1) Built-in DSP (harmonic bank with ratios/inharmonicity `B`, closed-form damped modal resonators, deterministic noise, stateful filtered noise) plus break slicing (`sample-voice`) cover synths, percussion, breaks, and mallets/plucks; (2) a hybrid ~20 ms transient WAV snippet plus modal/harmonic sustain handles sharp acoustic attacks without large libraries; (3) an optional hash-pinned MIT SoundFont processor (`MS Basic.sf2` via `rustysynth` or FluidSynth) gives GM/orchestral fallback without proprietary blobs. Real-time and AOT neural instrument synthesis are out of scope (latency/polyphony ceiling and loop-tweak stalls).
 11. **Format-agnostic core, KDL on disk.** Core operates on typed plain objects (`src/project.ts`) and never sees text. The canonical project file is KDL (`src/project-kdl.ts`): one note per line, no trailing commas, comments and `/-` slashdash allowed, fixed key order on write. Evidence: appending a note changes exactly one line (test), and the demo renders to the same WAV bytes as from the old JSON. Text-first composition (pattern-text clips, hand edits) is planned, so the file must read like source. TOML was rejected: nested track, pattern, note lists turn into verbose `[[tracks.pattern.notes]]` tables. Parsing rejects unknown nodes and note fields by name. Forward-compatible extra data needs an explicit rule when the schema grows (open). JSON remains fine for generated tool output such as `studio/modules.json`.
-12. **TS reference DSP first, WASM/native behind the same seam.** Pure TS/Bun has no real-time deadline for offline render and keeps custom modules zero-toolchain. Swap hot built-in primitives to Rust/WASM or Faust behind `VoiceModule` only when real-time `AudioWorklet` polyphony measurements require SIMD and zero GC pauses.
-13. **Gritforge owns its timing kernel.** The local kernel defines 960 PPQ and converts ticks to seconds and seconds to fractional sample positions. Scheduling rounds each note boundary to the nearest sample.
-14. **Studio edits a project snapshot through core.** `addTrackNote`, `removeTrackNote`, and `setTrackVoiceParam` return another v1 project. Voice param edits store only the edited override and use the same clamping and rounding as render.
-15. **One module can expose several chip waveforms.** `beepbox-chip` declares waveform and pulse width. The v1 project stores those numbers and Studio can edit them through the existing manifest.
+12. **TS reference DSP, Rust/WASM hot path, one block seam.** Render runs in blocks (`createBlockRenderer`, `process(blockStart, frames)`): all allocation happens at setup, `process` only writes preallocated buffers. The same seam has a TS and a Rust engine (`dsp/`, plain C ABI, no wasm-bindgen, 40 KB wasm). Measured with `bun run bench:dsp`, 48 kHz, 128-frame blocks (budget 2.667 ms), stress of 16 tracks x 4-note 16th chords, mostly 8-layer saw-lead, 3 runs on this machine under Bun:
+
+    | engine | realtime x | mean ms | p99 ms | max ms |
+    |--------|-----------|---------|--------|--------|
+    | TS | 2.0 to 2.1 | 1.28 to 1.36 | 1.44 to 1.69 | 1.95 to 3.22 |
+    | Rust wasm | 7.3 to 7.4 | 0.36 | 0.39 to 0.50 | 0.80 to 0.94 |
+    | Rust native, baseline x86-64 | 5.4 to 5.5 | 0.49 | 0.52 to 0.71 | 0.75 to 0.76 |
+    | Rust native, `target-cpu=native` | 8.2 to 9.1 | 0.29 to 0.33 | 0.31 to 0.39 | 0.36 to 0.47 |
+
+    TS blew the block budget once (3.22 ms max) at about 50 percent mean load. Wasm stayed under 36 percent of budget at worst. TS and wasm output differ by at most 1.43e-6 (f64 math, f32 out), so parity is a tolerance, not bit equality. Decision: built-in voices move to the Rust engine for live playback. TS stays the readable reference and the parity oracle in tests. Wasm beat baseline native because the JS engine compiles wasm for the host CPU while plain `cargo build` targets generic x86-64; native builds should set a CPU level. Not yet measured: browser AudioWorklet (V8, not JSC), SIMD (`+simd128`), stateful voices.
+
+## Standalone and Studio decisions
+
+- **Gritforge owns its timing kernel.** The local kernel defines 960 PPQ and converts ticks to seconds and seconds to fractional sample positions. Scheduling rounds each note boundary to the nearest sample.
+- **Studio edits a project snapshot through core.** `addTrackNote`, `removeTrackNote`, and `setTrackVoiceParam` return another v1 project. Voice param edits store only the edited override and use the same clamping and rounding as render.
+- **One module can expose several chip waveforms.** `beepbox-chip` declares waveform and pulse width. The v1 project stores those numbers and Studio can edit them through the existing manifest.
 
 ## Open
 
@@ -39,6 +51,7 @@ Stop after any row. Each row works alone.
 - **Stateful voices.** A stateless voice has no phase or filter memory. Closed-form modal resonators, ratio harmonics, and hashed noise fit stateless `Voice`, while time-varying filtered noise (breath, snare wires), biquad filterbanks, supersaw random phase, bellows pitch bend, and waveguide delay/feedback need per-note state.
 - **Sidechain.** Kick envelope scales other voices. Needs a mix stage with cross-track input.
 - **Command layer.** Project edits return new v1 snapshots. Command history and undo remain open. Track and note indices refer to the supplied snapshot. Note insertion can reorder the indices.
+- **Engine split.** TS still schedules and prepares events, Rust only renders. Whether scheduling, the command layer and the transport clock move into Rust is open. Decide when the transport clock exists.
 - **Unknown data in KDL.** The parser rejects unknown nodes and fields. Missing-module clip data should survive untouched (`ch1-trim.md`). Decide between a preserved opaque node and versioned schema bumps before the second ruleset lands.
 - **960 vs 1360 PPQ.** Not tested here. All timing assumes 960.
 - **Where do modules ship.** Same repo as the renderer here. Whether kernel and Studio mods ship together is undecided. Defer lockfile/registry/pack-sharing machinery until real modules exist (avoid v0 bloat).

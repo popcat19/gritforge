@@ -18,11 +18,14 @@ export function normalizeParamValue(param: ParamSpec, value: number): number {
 	return param.integer ? Math.round(clamped) : clamped;
 }
 
-export function instantiate(m: VoiceModule, overrides: Record<string, number> = {}): Voice {
+export function resolve(m: VoiceModule, overrides: Record<string, number> = {}): Record<string, number> {
 	const known = new Set(m.params.map((p) => p.id));
 	for (const id of Object.keys(overrides)) if (!known.has(id)) throw new RangeError(`unknown param ${id} for ${m.id}`);
-	const values = Object.fromEntries(
+	return Object.fromEntries(
 		m.params.map((p) => [p.id, normalizeParamValue(p, overrides[p.id] ?? p.default)]),
 	);
-	return m.create(values);
+}
+
+export function instantiate(m: VoiceModule, overrides: Record<string, number> = {}): Voice {
+	return m.create(resolve(m, overrides));
 }

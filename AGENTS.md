@@ -23,6 +23,8 @@ bun install
 bun test ./src
 bunx --package typescript@5.9.3 tsc -p .
 bun run render
+bun run build:dsp   # cargo + nix shell nixpkgs#lld
+bun run bench:dsp
 ```
 
 ## Source layout
@@ -34,7 +36,9 @@ src/schedule.ts                # pattern to sample events via kernel
 src/voice.ts                   # Voice type, sine, saw, stack, distort
 src/fm-voice.ts                # two-operator FM synthesis voice
 src/sample-voice.ts            # WAV buffer playback voice
-src/render.ts                  # events and voice to buffer, 16-bit WAV
+src/render.ts                  # events and voice to block buffer, 16-bit WAV
+src/dsp-wasm.ts                # Rust wasm engine behind the BlockRenderer seam
+src/dsp-bench-cli.ts           # TS vs wasm timing and parity
 src/mix.ts                     # buffer ops, peak normalize
 src/mix-distort.ts             # mix-level tanh distortion
 src/wav-read.ts                # 16-bit PCM WAV decode
@@ -45,6 +49,7 @@ src/modules/                   # VoiceModule manifest and built-in voices
 src/render-cli.ts              # demo chord to out.wav
 src/chop-cli.ts                # amen chop demo to out-amen.wav
 src/render-project-cli.ts      # render project KDL to WAV
+dsp/                           # Rust block DSP engine, wasm32 + native bench
 studio/                        # module spec, emitter, workflow intents, mobile UX gates
 ```
 

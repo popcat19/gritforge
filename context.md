@@ -29,14 +29,20 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/mix.test.ts`: Purpose: normalize tests.
 - `src/mix-distort.ts`: Purpose: mix-level tanh distortion on a rendered buffer, new buffer out.
 - `src/mix-distort.test.ts`: Purpose: distortMix tests for change, harmonics, purity, and silence.
-- `src/render.ts`: Purpose: voice-driven renderer with envelope and 16-bit WAV encoder.
+- `src/render.ts`: Purpose: prepared events, allocation-free renderInto for one block, one-shot render, and 16-bit WAV encoder.
 - `src/render.test.ts`: Purpose: renderer envelope, gain, and WAV output tests.
 - `src/project.ts`: Purpose: serializable project schema v1 and immutable edits. LLM-built.
 - `src/project.test.ts`: Purpose: tests for project round trips, edit validation, and immutable snapshots.
 - `src/project-kdl.ts`: Purpose: format and parse project schema v1 as KDL, the canonical project file.
 - `src/project-kdl.test.ts`: Purpose: KDL layout, one-line diff, round trip, and strict parse error tests.
 - `demo-project.kdl`: Purpose: two-track demo project for `bun run render:project`.
-- `src/render-project.ts`: Purpose: render a Project across tracks to a mixed audio buffer.
+- `src/render-project.ts`: Purpose: block renderer for a Project (setup allocates, process writes preallocated buffers) and one-shot renderProject.
+- `src/dsp-wasm.ts`: Purpose: load the Rust DSP wasm and expose it as the same BlockRenderer shape.
+- `src/dsp-bench-cli.ts`: Purpose: time TS vs wasm blocks on a stress project, check parity, dump the workload for the native bench.
+- `dsp/Cargo.toml`: Purpose: Rust DSP crate, cdylib for wasm32 plus rlib for native.
+- `dsp/.cargo/config.toml`: Purpose: use wasm-ld as the wasm32 linker.
+- `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
+- `dsp/src/bin/bench.rs`: Purpose: native timing of the dumped stress workload.
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.
 - `src/render-project-cli.ts`: Purpose: CLI that renders a project KDL file to WAV.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.

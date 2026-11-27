@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PPQ, secondsToSample, ticksToSeconds } from "./kernel.ts";
-import { renderProject } from "./render-project.ts";
+import { createBlockRenderer, renderProject } from "./render-project.ts";
 import { addTrack, addTrackNote, emptyProject, setTrackVoiceParam, type Project, type ProjectTrack } from "./project.ts";
 
 const track = (moduleId: string, params: Record<string, number> = {}): ProjectTrack => ({
@@ -61,5 +61,31 @@ describe("renderProject", () => {
 	test("unknown moduleId throws", () => {
 		const p = addTrack(emptyProject(120), track("does-not-exist"));
 		expect(() => renderProject(p, 44100)).toThrow();
+	});
+});
+
+describe("createBlockRenderer", () => {
+	test("block output equals renderProject exactly for mixed voices", () => {
+		let p = emptyProject(128);
+		p = addTrack(p, track("sine"));
+		p = addTrack(p, track("saw-lead", { layers: 3 }));
+		p = addTrack(p, {
+			voice: { moduleId: "fm", params: {} },
+			pattern: { length: 2 * PPQ, notes: [{ start: 240, length: PPQ, pitch: 57, velocity: 0.5 }] },
+		});
+		const whole = renderProject(p, 48000);
+		const r = createBlockRenderer(p, 48000, 128);
+		expect(r.totalSamples).toBe(whole.length);
+		const got = new Float32Array(whole.length);
+		for (let s = 0; s < whole.length; s += 128) {
+			const n = r.process(s, Math.min(128, whole.length - s));
+			got.set(r.out.subarray(0, n), s);
+		}
+		expect(Array.from(got)).toEqual(Array.from(whole));
+	});
+
+	test("rejects blocks larger than maxBlock", () => {
+		const r = createBlockRenderer(addTrack(emptyProject(120), track("sine")), 48000, 64);
+		expect(() => r.process(0, 65)).toThrow(RangeError);
 	});
 });

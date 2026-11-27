@@ -1,22 +1,60 @@
 import type { Event } from "./schedule.ts";
-import { sine, type Voice } from "./voice.ts";
+import { sine, type NoteCtx, type Voice } from "./voice.ts";
 
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
-export function render(events: Event[], totalSamples: number, sampleRate: number, voice: Voice = sine, opts: { gain?: number } = {}): Float32Array {
-	const out = new Float32Array(totalSamples);
-	const gain = opts.gain ?? 0.2;
+// Per-note values computed once, so the per-block loop allocates nothing.
+export type PreparedEvent = {
+	start: number;
+	end: number;
+	freq: number;
+	ctx: NoteCtx;
+	vel: number;
+	atk: number;
+	rel: number;
+};
+
+export function prepareEvents(events: Event[], sampleRate: number): PreparedEvent[] {
 	const ramp = (ms: number) => Math.round((sampleRate * ms) / 1000);
-	for (const e of events) {
-		const f = hz(e.pitch), len = e.endSample - e.startSample;
-		const ctx = { offset: e.offset ?? 0, rate: e.rate ?? 1, reverse: e.reverse ?? false };
-		const vel = e.velocity ?? 1;
-		const atk = ramp(e.attackMs ?? 5), rel = ramp(e.releaseMs ?? 5);
-		for (let i = 0; i < len && e.startSample + i < totalSamples; i++) {
-			const env = Math.min(1, atk > 0 ? i / atk : 1, rel > 0 ? (len - i) / rel : 1);
-			out[e.startSample + i] += gain * env * vel * voice(f, i, sampleRate, ctx);
+	return events.map((e) => ({
+		start: e.startSample,
+		end: e.endSample,
+		freq: hz(e.pitch),
+		ctx: { offset: e.offset ?? 0, rate: e.rate ?? 1, reverse: e.reverse ?? false },
+		vel: e.velocity ?? 1,
+		atk: ramp(e.attackMs ?? 5),
+		rel: ramp(e.releaseMs ?? 5),
+	}));
+}
+
+// Adds samples [blockStart, blockStart + frames) into out[0..frames). Same math as a one-shot render.
+export function renderInto(
+	out: Float32Array,
+	blockStart: number,
+	events: PreparedEvent[],
+	totalSamples: number,
+	sampleRate: number,
+	voice: Voice = sine,
+	opts: { gain?: number; frames?: number } = {},
+): void {
+	const gain = opts.gain ?? 0.2;
+	const frames = opts.frames ?? out.length;
+	const blockEnd = Math.min(blockStart + frames, totalSamples);
+	for (let k = 0; k < events.length; k++) {
+		const e = events[k]!;
+		const len = e.end - e.start;
+		const from = Math.max(0, blockStart - e.start);
+		const to = Math.min(len, blockEnd - e.start);
+		for (let i = from; i < to; i++) {
+			const env = Math.min(1, e.atk > 0 ? i / e.atk : 1, e.rel > 0 ? (len - i) / e.rel : 1);
+			out[e.start + i - blockStart] += gain * env * e.vel * voice(e.freq, i, sampleRate, e.ctx);
 		}
 	}
+}
+
+export function render(events: Event[], totalSamples: number, sampleRate: number, voice: Voice = sine, opts: { gain?: number } = {}): Float32Array {
+	const out = new Float32Array(totalSamples);
+	renderInto(out, 0, prepareEvents(events, sampleRate), totalSamples, sampleRate, voice, opts);
 	return out;
 }
 

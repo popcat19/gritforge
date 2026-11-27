@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { render } from "./render.ts";
+import { prepareEvents, render, renderInto } from "./render.ts";
 import type { Event } from "./schedule.ts";
 import { sine, type Voice } from "./voice.ts";
 
@@ -75,4 +75,24 @@ test("gain option replaces the 0.2 default", () => {
 	const dc: Voice = () => 1;
 	const out = render([{ startSample: 0, endSample: 1000, pitch: 69 }], 1000, SR, dc, { gain: 0.5 });
 	expect(out[500]).toBeCloseTo(0.5, 6);
+});
+
+test("renderInto in 128-sample blocks equals one-shot render exactly", () => {
+	const evs: Event[] = [
+		{ startSample: 0, endSample: 4800, pitch: 60, attackMs: 0 },
+		{ startSample: 2400, endSample: 9600, pitch: 69, velocity: 0.7, releaseMs: 20 },
+		{ startSample: 9000, endSample: 12000, pitch: 72 },
+	];
+	const total = 10000;
+	const whole = render(evs, total, SR);
+	const prepared = prepareEvents(evs, SR);
+	const blocks = new Float32Array(total + 200);
+	const block = new Float32Array(128);
+	for (let s = 0; s < blocks.length; s += 128) {
+		block.fill(0);
+		renderInto(block, s, prepared, total, SR, sine);
+		blocks.set(block.subarray(0, Math.min(128, blocks.length - s)), s);
+	}
+	expect(Array.from(blocks.subarray(0, total))).toEqual(Array.from(whole));
+	expect(blocks.subarray(total).every((v) => v === 0)).toBe(true);
 });
