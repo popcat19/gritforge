@@ -14,7 +14,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
-| Studio | M1 | Settle `studio/workflow-intents.md` open questions + UX wireframes/flowcharts | Picked wireframe/flowchart passing `studio/mobile-ux-gates.md` |
+| Studio | M1 | Penpot plugin reads `studio/modules.json` for the v1 Inspector | Penpot instantiates param rows for `sine` and `saw-lead` |
 | Core | M2 | Stateless `noise` + closed-form `modal` / ratio-harmonic voice in `src/voice.ts` | Tests pass + rendered WAV heard |
 
 ## Milestones
@@ -23,8 +23,8 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 
 Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit menus before building UI.
 
-- [ ] Settle open questions in `studio/workflow-intents.md`
-- [ ] Finish Studio UX wireframes and flowcharts (desktop + keyboard first, passes `studio/mobile-ux-gates.md`)
+- [x] Settle open questions in `studio/workflow-intents.md` (v1-relevant: bar cells chosen. Rest deferred to Icebox)
+- [x] Finish Studio UX wireframes and flowcharts: JukeBox-first fixed 3-pane v1 (`~/.agent/diagrams/gritforge-studio-v1-ux.html`), passes v1 gate subset in `studio/mobile-ux-gates.md`
 - [ ] Penpot plugin reads `studio/modules.json` and builds component instances
 
 **Done when:** picked wireframe + flowchart exist and Penpot instantiates modules from `studio/modules.json`.
@@ -73,6 +73,8 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | Offline DDSP sample-to-patch fitter (`PyTorch` + MR-STFT/JTFS) | M3 preset schema is stable |
 | Sidechain mix stage | A real beat needs kick-ducked bus |
 | Studio sharing, packs, `studio.lock`, layered declarative config | 2+ real Studio mods exist |
+| Niri strip shell: Seed/Grow/Sound workspaces, focused pane + peeks, docks/floats, role swap | v1 3-pane shell edits one full song end to end |
+| 3x3 proximity jump, gamepad bindings, command palette, onboarding window | v1 3-pane shell edits one full song end to end |
 | 960 vs 1360 PPQ test, render CLI Nix flake, spaced repetition deck | Dedicated side-quest round |
 
 ## Revisions
@@ -80,6 +82,7 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | date | change | why |
 |------|--------|-----|
 | 2026-11-25 | Created roadmap with M1 Studio wireframe lead + 1 Core / 1 Studio WIP cap | Ground progression in Gridforge seams and stop feature bloat |
+| 2026-11-27 | Locked Studio v1 to JukeBox-first fixed 3 panes (Grid, Bar-Cell Arranger, Inspector) + Transport. Niri workspaces and extra input layers to Icebox | Slots draft + 10 gates caused choice paralysis. jukebox-exp layout is familiar, its regressions sit in coupled state, not layout |
 | 2026-12-05 | Implemented the 960 PPQ timing kernel in Gritforge | Gritforge tests and renders run from a standalone checkout |
 | 2026-12-05 | Paused M2 for one M4 slice, then restored M2 to Active | Studio can edit project snapshots through core and render the resulting v1 JSON |
 | 2026-12-05 | Added the BeepBox-inspired chip voice test module | Pulse lead and triangle bass render from v1 JSON through `VoiceModule` |

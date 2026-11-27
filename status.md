@@ -38,7 +38,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Project | schema v1, immutable track note and voice param edits, edited JSON round trip |
 | Demos | Chord (`bun run render`), amen chops (`bun run chop`), and chip voice (`bun run render:project demo-beepbox-chip.json out-project.wav`) |
 | Docs | `roadmap.md`, `conventions.md`, `findings.md`, `studio/modules-spec.md`, `studio/workflow-intents.md`, `studio/mobile-ux-gates.md`, render pipeline page in `~/.agent/diagrams/` |
-| Studio intents | wireframe/flowchart work active: desktop + keyboard first (handheld-safe), 3-tier acoustic texture ladder, Gridforge seam alignment |
+| Studio v1 | locked: JukeBox-first fixed 3 panes (Pattern Grid, Bar-Cell Arranger, Inspector) + Transport. Wireframe at `~/.agent/diagrams/gritforge-studio-v1-ux.html`. Niri workspaces deferred |
 
 Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. Check unpushed work with `git log origin/main..HEAD`.
 
@@ -46,7 +46,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. Che
 
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
-- **Studio (M1):** settle open questions in `studio/workflow-intents.md` + Studio UX wireframes/flowcharts, then Penpot plugin from `studio/modules.json`.
+- **Studio (M1):** Penpot plugin from `studio/modules.json` builds v1 Inspector param rows. Layout is locked, do not reopen it before M4.
 - **Core (M2):** resume stateless `noise` + closed-form `modal` / ratio-harmonic voices, then the NaN/inf render guard and first textured JSON beat.
 
 ## Parked

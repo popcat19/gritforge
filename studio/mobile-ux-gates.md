@@ -11,6 +11,10 @@ Related docs:
 - `~/gridforge-studio-slots.md`: slot and mod contract
 - `spec/cell-geometry.md`: 8px radius, state via corner/outline/alpha
 
+## v1 scope
+
+Studio v1 (fixed 3 panes, see `workflow-intents.md`) must pass gates 1, 2, 3, 5 and 10. Gate 4 holds for command names only, the palette is deferred. Gates 6 to 9 apply once the niri strip shell leaves Icebox in `roadmap.md`.
+
 ## Design gates (fail = rework or reject)
 
 ### Gate 1: Hit regions 44 px or larger

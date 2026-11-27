@@ -4,6 +4,14 @@ Purpose: session-agnostic brainstorm of what Studio is for, before any module dr
 
 Related: Studio slots draft (`~/syncthing-shared/gridforge-studio-slots.md`), `findings.md` Open items.
 
+## v1 baseline (decided 2026-11-27)
+
+- One fixed screen modeled on jukebox-exp: Transport on top, Pattern Grid top-left, Bar-Cell Arranger bottom-left, Inspector right.
+- Inspector rows come from `studio/modules.json`. Every click or key maps to a named command (`note.add`, `cell.setPattern`, `voice.setParam`).
+- jukebox-exp regressions (pattern editor, navigator prompt, playback) trace to UI-coupled state. v1 fixes them with the command seam and tested kernel, not a new layout.
+- Panes stay pure command clients, so a later niri strip shell reuses them unchanged.
+- Everything below this section beyond v1 is target direction only. Unlock triggers live in `roadmap.md` Icebox.
+
 ## Intents
 
 | intent | goal | must hold |
