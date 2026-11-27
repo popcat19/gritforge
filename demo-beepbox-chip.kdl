@@ -1,0 +1,24 @@
+gritforge-project version=1 tempo=132
+
+track {
+    voice "beepbox-chip" pulseWidth=0.25
+    pattern length=3840 {
+        note start=0 length=360 pitch=72
+        note start=480 length=360 pitch=76
+        note start=960 length=600 pitch=79
+        note start=1680 length=240 pitch=77
+        note start=1920 length=360 pitch=76
+        note start=2400 length=360 pitch=74
+        note start=2880 length=840 pitch=72
+    }
+}
+
+track {
+    voice "beepbox-chip" waveform=1
+    pattern length=3840 {
+        note start=0 length=840 pitch=48 velocity=0.65
+        note start=960 length=840 pitch=43 velocity=0.65
+        note start=1920 length=840 pitch=45 velocity=0.65
+        note start=2880 length=840 pitch=48 velocity=0.65
+    }
+}

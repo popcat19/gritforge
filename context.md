@@ -33,11 +33,14 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/render.test.ts`: Purpose: renderer envelope, gain, and WAV output tests.
 - `src/project.ts`: Purpose: serializable project schema v1 and immutable edits. LLM-built.
 - `src/project.test.ts`: Purpose: tests for project round trips, edit validation, and immutable snapshots.
+- `src/project-kdl.ts`: Purpose: format and parse project schema v1 as KDL, the canonical project file.
+- `src/project-kdl.test.ts`: Purpose: KDL layout, one-line diff, round trip, and strict parse error tests.
+- `demo-project.kdl`: Purpose: two-track demo project for `bun run render:project`.
 - `src/render-project.ts`: Purpose: render a Project across tracks to a mixed audio buffer.
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.
-- `src/render-project-cli.ts`: Purpose: CLI that renders a project JSON file to WAV.
+- `src/render-project-cli.ts`: Purpose: CLI that renders a project KDL file to WAV.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
-- `demo-beepbox-chip.json`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
+- `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
 - `studio/emit-modules.ts`: Purpose: emit studio/modules.json from the voice module registry for the Penpot plugin.
 - `studio/modules-spec.md`: Purpose: Penpot-compatible component contract mapping ParamSpec to controls.
 - `studio/modules.json`: Purpose: generated voice module manifest consumed by the Penpot plugin.

@@ -134,7 +134,7 @@ Contract versioning: exposed params, inlets and outlets. Add is minor, remove or
 
 ## Declarative config
 
-Status: deferred alongside Sharing until a working Studio shell exists. Keep core format-agnostic (typed plain objects); JSON stays the zero-dep machine format, while KDL or TOML can sit at the host/CLI boundary for human-edited timelines or patches.
+Status: deferred alongside Sharing until a working Studio shell exists. Keep core format-agnostic (typed plain objects). Projects are KDL on disk (`findings.md` Decision 11). Studio config format is still open: KDL to match projects, or TOML for flat settings.
 
 Studio state resolves from `studio.json` plus `studio.lock`. Same pair, same Studio on any device.
 

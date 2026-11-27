@@ -1,0 +1,16 @@
+gritforge-project version=1 tempo=128
+
+track {
+    voice "sine"
+    pattern length=960 {
+        note start=0 length=480 pitch=60
+        note start=480 length=480 pitch=64
+    }
+}
+
+track {
+    voice "saw-lead" drive=4 layers=4 spreadCents=12
+    pattern length=960 {
+        note start=0 length=960 pitch=57
+    }
+}

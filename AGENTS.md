@@ -39,11 +39,12 @@ src/mix.ts                     # buffer ops, peak normalize
 src/mix-distort.ts             # mix-level tanh distortion
 src/wav-read.ts                # 16-bit PCM WAV decode
 src/project.ts                 # serializable project schema v1
+src/project-kdl.ts             # project schema v1 to and from KDL text
 src/render-project.ts          # multi-track project renderer
 src/modules/                   # VoiceModule manifest and built-in voices
 src/render-cli.ts              # demo chord to out.wav
 src/chop-cli.ts                # amen chop demo to out-amen.wav
-src/render-project-cli.ts      # render project JSON to WAV
+src/render-project-cli.ts      # render project KDL to WAV
 studio/                        # module spec, emitter, workflow intents, mobile UX gates
 ```
 

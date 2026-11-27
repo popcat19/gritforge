@@ -31,13 +31,14 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 
 ### M2: First real textured beat
 
-Goal: replace BeepBox textures with a real multi-track beat rendered from plain JSON.
+Goal: replace BeepBox textures with a real multi-track beat rendered from a plain KDL project file.
 
 - [ ] Add stateless `noise` and closed-form `modal` / ratio-harmonic voices (`src/voice.ts`, `src/modules/builtin-voices.ts`)
 - [ ] Add NaN/inf check after render slots (`src/render.ts`)
-- [ ] Author and render one multi-track JSON beat (drums/noise + bass + modal/harmonic voice) via `bun run render:project`
+- [x] KDL as canonical project file (`src/project-kdl.ts`, `demo-project.kdl`), byte-identical render to the old JSON
+- [ ] Author and render one multi-track KDL beat (drums/noise + bass + modal/harmonic voice) via `bun run render:project`
 
-**Done when:** checked-in JSON beat renders via CLI to a clean WAV and is listened to.
+**Done when:** checked-in KDL beat renders via CLI to a clean WAV and is listened to.
 
 ### M3: Extensible kernel seams
 
@@ -69,7 +70,6 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | Hybrid ~20 ms transient WAV + modal sustain | M2 modal attacks sound too soft on a real beat |
 | Hash-pinned MIT SoundFont node (`MS Basic.sf2` via `rustysynth`/FluidSynth) | A real song needs GM/orchestral texture |
 | Rust/WASM or Faust DSP backend behind `VoiceModule` | M4 `AudioWorklet` polyphony drops frames in measurement |
-| KDL or TOML project loader at host boundary | Hand-editing JSON diffs hurts across 2+ real songs |
 | Offline DDSP sample-to-patch fitter (`PyTorch` + MR-STFT/JTFS) | M3 preset schema is stable |
 | Sidechain mix stage | A real beat needs kick-ducked bus |
 | Studio sharing, packs, `studio.lock`, layered declarative config | 2+ real Studio mods exist |
@@ -82,6 +82,7 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | date | change | why |
 |------|--------|-----|
 | 2026-11-25 | Created roadmap with M1 Studio wireframe lead + 1 Core / 1 Studio WIP cap | Ground progression in Gridforge seams and stop feature bloat |
+| 2026-11-27 | Pulled KDL from Icebox: canonical project file now, ahead of M2 voices (done as the Core slice) | Text-friendly composition is an intent. Switching with one demo file costs less than after real songs exist |
 | 2026-11-27 | Locked Studio v1 to JukeBox-first fixed 3 panes (Grid, Bar-Cell Arranger, Inspector) + Transport. Niri workspaces and extra input layers to Icebox | Slots draft + 10 gates caused choice paralysis. jukebox-exp layout is familiar, its regressions sit in coupled state, not layout |
 | 2026-12-05 | Implemented the 960 PPQ timing kernel in Gritforge | Gritforge tests and renders run from a standalone checkout |
 | 2026-12-05 | Paused M2 for one M4 slice, then restored M2 to Active | Studio can edit project snapshots through core and render the resulting v1 JSON |
