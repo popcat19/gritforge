@@ -44,6 +44,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
 - `dsp/src/bin/bench.rs`: Purpose: native timing of the dumped stress workload.
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.
+- `src/invariants.test.ts`: Purpose: seeded fast-check invariants for KDL round-trip, clip resolution, and TS/block/WASM render parity.
 - `src/render-project-cli.ts`: Purpose: CLI that renders a project KDL file to WAV.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
 - `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.

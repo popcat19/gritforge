@@ -96,3 +96,18 @@ test("renderInto in 128-sample blocks equals one-shot render exactly", () => {
 	expect(Array.from(blocks.subarray(0, total))).toEqual(Array.from(whole));
 	expect(blocks.subarray(total).every((v) => v === 0)).toBe(true);
 });
+
+test("renderInto throws when a voice emits NaN or Infinity", () => {
+	const nanVoice: Voice = (_f, i) => (i === 5 ? Number.NaN : 0.1);
+	const infVoice: Voice = (_f, i) => (i === 3 ? Number.POSITIVE_INFINITY : 0.1);
+	const evs: Event[] = [{ startSample: 0, endSample: 32, pitch: 69 }];
+	expect(() => render(evs, 32, SR, nanVoice)).toThrow(/non-finite/i);
+	expect(() => render(evs, 32, SR, infVoice)).toThrow(/non-finite/i);
+});
+
+test("renderInto throws when an existing output slot is non-finite or overflowed", () => {
+	const out = new Float32Array(32);
+	out[2] = Number.NaN;
+	const prepared = prepareEvents([{ startSample: 0, endSample: 32, pitch: 69 }], SR);
+	expect(() => renderInto(out, 0, prepared, 32, SR, sine)).toThrow(/non-finite/i);
+});

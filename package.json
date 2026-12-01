@@ -11,7 +11,8 @@
 		"bench:dsp": "bun run src/dsp-bench-cli.ts && cd dsp && cargo run -q --release --bin bench -- target/stress.bin"
 	},
 	"devDependencies": {
-		"@types/bun": "latest"
+		"@types/bun": "latest",
+		"fast-check": "^4.11.0"
 	},
 	"dependencies": {
 		"@bgotink/kdl": "^0.4.2"

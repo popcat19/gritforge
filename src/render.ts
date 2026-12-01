@@ -27,6 +27,14 @@ export function prepareEvents(events: Event[], sampleRate: number): PreparedEven
 	}));
 }
 
+export function assertFiniteSamples(buf: Float32Array, frames = buf.length): void {
+	for (let i = 0; i < frames; i++) {
+		if (!Number.isFinite(buf[i]!)) {
+			throw new RangeError(`non-finite sample at index ${i}`);
+		}
+	}
+}
+
 // Adds samples [blockStart, blockStart + frames) into out[0..frames). Same math as a one-shot render.
 export function renderInto(
 	out: Float32Array,
@@ -50,6 +58,7 @@ export function renderInto(
 			out[e.start + i - blockStart] += gain * env * e.vel * voice(e.freq, i, sampleRate, e.ctx);
 		}
 	}
+	assertFiniteSamples(out, frames);
 }
 
 export function render(events: Event[], totalSamples: number, sampleRate: number, voice: Voice = sine, opts: { gain?: number } = {}): Float32Array {
