@@ -1,7 +1,7 @@
 import { PPQ, secondsToSample, ticksToSeconds } from "./kernel.ts";
 import { getVoiceModule } from "./modules/builtin-voices.ts";
 import { instantiate } from "./modules/voice-module.ts";
-import type { Project } from "./project.ts";
+import { resolveTrackPattern, type Project } from "./project.ts";
 import { prepareEvents, renderInto, type PreparedEvent } from "./render.ts";
 import { schedule } from "./schedule.ts";
 import type { Voice } from "./voice.ts";
@@ -9,7 +9,7 @@ import type { Voice } from "./voice.ts";
 export function projectLength(p: Project, sampleRate: number): number {
 	const duration = Math.max(
 		0,
-		...p.tracks.map((t) => secondsToSample(ticksToSeconds(t.pattern.length, PPQ, p.tempo), sampleRate)),
+		...p.tracks.map((t) => secondsToSample(ticksToSeconds(resolveTrackPattern(p, t).length, PPQ, p.tempo), sampleRate)),
 	);
 	return Math.round(duration);
 }
@@ -20,7 +20,7 @@ function prepareTracks(p: Project, sampleRate: number): PreparedTrack[] {
 	return p.tracks.map((track) => {
 		return {
 			voice: instantiate(getVoiceModule(track.voice.moduleId), track.voice.params),
-			events: prepareEvents(schedule(track.pattern, p.tempo, sampleRate), sampleRate),
+			events: prepareEvents(schedule(resolveTrackPattern(p, track), p.tempo, sampleRate), sampleRate),
 		};
 	});
 }

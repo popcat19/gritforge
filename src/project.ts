@@ -12,16 +12,26 @@ export type ProjectVoice = {
 export type ProjectNote = Note;
 export type ProjectPattern = Pattern;
 
+export type ProjectClipPlacement = {
+	clip: string;
+	at: number;
+};
+
 export type ProjectTrack = {
+	name?: string;
 	voice: ProjectVoice;
-	pattern: ProjectPattern;
+	pattern?: ProjectPattern;
+	placements?: ProjectClipPlacement[];
+	unknownNodes?: string[];
 };
 
 export type Project = {
 	format: "gritforge-project";
 	version: 1;
 	tempo: number;
+	clips?: Record<string, ProjectPattern>;
 	tracks: ProjectTrack[];
+	unknownNodes?: string[];
 };
 
 export function emptyProject(tempo = 120): Project {
@@ -30,6 +40,31 @@ export function emptyProject(tempo = 120): Project {
 
 export function addTrack(p: Project, t: ProjectTrack): Project {
 	return { ...p, tracks: [...p.tracks, t] };
+}
+
+export function addClip(p: Project, id: string, clip: ProjectPattern): Project {
+	if (!id) throw new RangeError("clip id must not be empty");
+	return { ...p, clips: { ...(p.clips ?? {}), [id]: clip } };
+}
+
+export function resolveTrackPattern(p: Project, t: ProjectTrack): ProjectPattern {
+	if (t.pattern && t.placements && t.placements.length > 0) {
+		throw new RangeError("track cannot specify both inline pattern and clip placements");
+	}
+	if (t.pattern) return t.pattern;
+	const placements = t.placements ?? [];
+	const clips = p.clips ?? {};
+	const notes: ProjectNote[] = [];
+	let length = 0;
+	for (const pl of placements) {
+		if (!Number.isFinite(pl.at) || pl.at < 0) throw new RangeError(`placement at must be non-negative, got ${pl.at}`);
+		const clip = clips[pl.clip];
+		if (!clip) throw new RangeError(`unknown clip "${pl.clip}"`);
+		length = Math.max(length, pl.at + clip.length);
+		for (const n of clip.notes) notes.push({ ...n, start: n.start + pl.at });
+	}
+	notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+	return { length, notes };
 }
 
 function updateTrack(p: Project, trackIndex: number, update: (track: ProjectTrack) => ProjectTrack): Project {
@@ -42,11 +77,15 @@ function updateTrack(p: Project, trackIndex: number, update: (track: ProjectTrac
 }
 
 export function addTrackNote(p: Project, trackIndex: number, note: ProjectNote): Project {
-	return updateTrack(p, trackIndex, (track) => ({ ...track, pattern: addNote(track.pattern, { ...note }) }));
+	return updateTrack(p, trackIndex, (track) => {
+		if (!track.pattern) throw new RangeError(`track ${trackIndex} has no inline pattern`);
+		return { ...track, pattern: addNote(track.pattern, { ...note }) };
+	});
 }
 
 export function removeTrackNote(p: Project, trackIndex: number, noteIndex: number): Project {
 	return updateTrack(p, trackIndex, (track) => {
+		if (!track.pattern) throw new RangeError(`track ${trackIndex} has no inline pattern`);
 		if (!Number.isInteger(noteIndex) || !track.pattern.notes[noteIndex]) {
 			throw new RangeError(`unknown note index ${noteIndex} on track ${trackIndex}`);
 		}

@@ -53,10 +53,11 @@ describe("project kdl", () => {
 
 	test("adding a note at the end changes one line", () => {
 		const t0 = demo.tracks[0]!;
+		const pat0 = t0.pattern!;
 		const more: Project = {
 			...demo,
 			tracks: [
-				{ ...t0, pattern: { ...t0.pattern, notes: [...t0.pattern.notes, { start: 720, length: 240, pitch: 67 }] } },
+				{ ...t0, pattern: { ...pat0, notes: [...pat0.notes, { start: 720, length: 240, pitch: 67 }] } },
 				demo.tracks[1]!,
 			],
 		};
@@ -118,8 +119,7 @@ track {
 		expect(() => parseProjectKdl("gritforge-project version=2 tempo=120\n")).toThrow(/version/);
 	});
 
-	test("rejects unknown nodes and note fields with their name", () => {
-		expect(() => parseProjectKdl("gritforge-project version=1 tempo=120\nsection \"intro\"\n")).toThrow(/section/);
+	test("rejects unknown note fields with their name", () => {
 		const bad = `gritforge-project version=1 tempo=120
 track {
     voice "sine"
@@ -145,5 +145,108 @@ track {
 
 	test("refuses to write non-finite numbers", () => {
 		expect(() => formatProjectKdl({ ...demo, tempo: Number.NaN })).toThrow(/finite/);
+	});
+
+	test("formats and parses named clips with track placements", () => {
+		const p: Project = {
+			format: "gritforge-project",
+			version: 1,
+			tempo: 132,
+			clips: {
+				bass: {
+					length: 960,
+					notes: [
+						{ start: 0, length: 480, pitch: 40, velocity: 0.9 },
+						{ start: 480, length: 480, pitch: 52 },
+					],
+				},
+			},
+			tracks: [
+				{
+					name: "bass-line",
+					voice: { moduleId: "saw-lead", params: { layers: 2, drive: 3 } },
+					placements: [
+						{ clip: "bass", at: 0 },
+						{ clip: "bass", at: 960 },
+					],
+				},
+			],
+		};
+		const text = formatProjectKdl(p);
+		expect(text).toBe(`gritforge-project version=1 tempo=132
+
+clip "bass" length=960 {
+    note start=0 length=480 pitch=40 velocity=0.9
+    note start=480 length=480 pitch=52
+}
+
+track "bass-line" {
+    voice "saw-lead" drive=3 layers=2
+    place clip="bass" at=0
+    place clip="bass" at=960
+}
+`);
+		expect(parseProjectKdl(text)).toEqual(p);
+	});
+
+	test("rejects a track mixing inline pattern and place, or unknown clip reference", () => {
+		const mixed = `gritforge-project version=1 tempo=120
+clip "a" length=960 {
+    note start=0 length=480 pitch=60
+}
+track {
+    voice "sine"
+    pattern length=960 {
+        note start=0 length=480 pitch=60
+    }
+    place clip="a" at=0
+}
+`;
+		expect(() => parseProjectKdl(mixed)).toThrow(/pattern.*place|both/i);
+
+		const unknownClip = `gritforge-project version=1 tempo=120
+track {
+    voice "sine"
+    place clip="nope" at=0
+}
+`;
+		expect(() => parseProjectKdl(unknownClip)).toThrow(/nope/);
+	});
+
+	test("preserves unknown opaque top-level and track extension nodes untouched across round-trip", () => {
+		const src = `gritforge-project version=1 tempo=124
+
+ruleset "pattern-text" id="arp" {
+    source "c4 e4 g4 b4"
+}
+
+track "lead" {
+    voice "sine"
+    pattern length=960 {
+        note start=0 length=480 pitch=60
+    }
+    modifier "groove" swing=0.6
+}
+`;
+		const parsed = parseProjectKdl(src);
+		expect(parsed.unknownNodes).toHaveLength(1);
+		expect(parsed.tracks[0]!.unknownNodes).toHaveLength(1);
+		const formatted = formatProjectKdl(parsed);
+		expect(formatted).toContain('ruleset "pattern-text" id="arp"');
+		expect(formatted).toContain('source "c4 e4 g4 b4"');
+		expect(formatted).toContain('modifier "groove" swing=0.6');
+		expect(parseProjectKdl(formatted)).toEqual(parsed);
+	});
+
+	test("still rejects unknown note properties by name", () => {
+		const bad = `gritforge-project version=1 tempo=120
+track {
+    voice "sine"
+    pattern length=960 {
+        note start=0 length=480 pitch=60 pan=0.5
+    }
+}
+`;
+		expect(() => parseProjectKdl(bad)).toThrow(/pan/);
 	});
 });

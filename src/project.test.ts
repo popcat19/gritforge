@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addTrack, addTrackNote, emptyProject, removeTrackNote, setTrackVoiceParam } from "./project.ts";
+import { addClip, addTrack, addTrackNote, emptyProject, removeTrackNote, resolveTrackPattern, setTrackVoiceParam } from "./project.ts";
 
 describe("project schema", () => {
 	test("empty project has format and version", () => {
@@ -41,6 +41,45 @@ describe("project schema", () => {
 		expect(p2.tracks).toHaveLength(2);
 		expect(p.tracks).toHaveLength(0);
 	});
+
+	test("named clips can be added immutably and compiled into track patterns via placements", () => {
+		let p = emptyProject(120);
+		p = addClip(p, "melody", {
+			length: 960,
+			notes: [
+				{ start: 0, length: 480, pitch: 60 },
+				{ start: 480, length: 480, pitch: 64 },
+			],
+		});
+		p = addTrack(p, {
+			voice: { moduleId: "sine", params: {} },
+			placements: [
+				{ clip: "melody", at: 0 },
+				{ clip: "melody", at: 960 },
+			],
+		});
+		expect(resolveTrackPattern(p, p.tracks[0]!)).toEqual({
+			length: 1920,
+			notes: [
+				{ start: 0, length: 480, pitch: 60 },
+				{ start: 480, length: 480, pitch: 64 },
+				{ start: 960, length: 480, pitch: 60 },
+				{ start: 1440, length: 480, pitch: 64 },
+			],
+		});
+	});
+
+	test("resolveTrackPattern throws on unknown clip id or negative placement", () => {
+		const p = addTrack(emptyProject(120), {
+			voice: { moduleId: "sine", params: {} },
+			placements: [{ clip: "missing", at: 0 }],
+		});
+		expect(() => resolveTrackPattern(p, p.tracks[0]!)).toThrow(/missing/);
+		const bad = addClip(emptyProject(120), "a", { length: 960, notes: [] });
+		expect(() =>
+			resolveTrackPattern(bad, { voice: { moduleId: "sine", params: {} }, placements: [{ clip: "a", at: -10 }] }),
+		).toThrow(/at/);
+	});
 });
 
 describe("project edits", () => {
@@ -54,9 +93,9 @@ describe("project edits", () => {
 	test("adds and removes notes on one track with immutable snapshots", () => {
 		const added = addTrackNote(project, 1, { start: 0, length: 480, pitch: 60 });
 		const removed = removeTrackNote(added, 1, 1);
-		expect(added.tracks[1].pattern.notes.map((note) => note.pitch)).toEqual([60, 64]);
-		expect(removed.tracks[1].pattern.notes.map((note) => note.pitch)).toEqual([60]);
-		expect(project.tracks[1].pattern.notes).toHaveLength(1);
+		expect(added.tracks[1].pattern?.notes.map((note) => note.pitch)).toEqual([60, 64]);
+		expect(removed.tracks[1].pattern?.notes.map((note) => note.pitch)).toEqual([60]);
+		expect(project.tracks[1].pattern?.notes).toHaveLength(1);
 		expect(removed.tracks[0]).toBe(project.tracks[0]);
 		expect(removed).toMatchObject({ title: "Demo", tracks: [{ trackLabel: "Lead" }, { trackLabel: "Lead" }] });
 	});
@@ -70,6 +109,14 @@ describe("project edits", () => {
 		expect(() => addTrackNote(project, 0, { ...note, start: 0.5 })).toThrow(RangeError);
 		expect(() => addTrackNote(project, 0, { ...note, pitch: NaN })).toThrow(RangeError);
 		expect(() => addTrackNote(project, 0, { ...note, rate: Infinity })).toThrow(RangeError);
+	});
+
+	test("note edits reject placement tracks while voice param edits preserve placements", () => {
+		const placements = [{ clip: "lead", at: 0 }];
+		const placed = addTrack(emptyProject(), { voice: sawTrack.voice, placements });
+		expect(() => addTrackNote(placed, 0, { start: 0, length: 480, pitch: 60 })).toThrow(/inline pattern/);
+		expect(() => removeTrackNote(placed, 0, 0)).toThrow(/inline pattern/);
+		expect(setTrackVoiceParam(placed, 0, "drive", 6).tracks[0].placements).toBe(placements);
 	});
 
 	test("stores a clamped or rounded override and preserves sparse params", () => {

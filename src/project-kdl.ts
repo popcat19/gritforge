@@ -1,7 +1,7 @@
 // Purpose: project schema v1 to and from KDL text. Canonical file format. No host I/O.
 
-import { parse, type Node } from "@bgotink/kdl";
-import type { Project, ProjectNote, ProjectTrack } from "./project.ts";
+import { format, parse, type Node } from "@bgotink/kdl";
+import type { Project, ProjectClipPlacement, ProjectNote, ProjectPattern, ProjectTrack } from "./project.ts";
 
 const HEADER = "gritforge-project";
 const INDENT = "    ";
@@ -31,23 +31,57 @@ function noteLine(n: ProjectNote): string {
 	return parts.join(" ");
 }
 
-function trackBlock(t: ProjectTrack): string[] {
-	const params = Object.keys(t.voice.params)
-		.sort()
-		.map((k) => `${ident(k)}=${num(t.voice.params[k]!, `voice.${k}`)}`);
+function indentLines(text: string, prefix: string): string[] {
+	return text.trimEnd().split("\n").map((line) => (line.length > 0 ? `${prefix}${line}` : line));
+}
+
+function clipBlock(id: string, clip: ProjectPattern): string[] {
 	return [
-		"track {",
-		`${INDENT}${["voice", JSON.stringify(t.voice.moduleId), ...params].join(" ")}`,
-		`${INDENT}pattern length=${num(t.pattern.length, "pattern.length")} {`,
-		...t.pattern.notes.map((n) => `${INDENT}${INDENT}${noteLine(n)}`),
-		`${INDENT}}`,
+		`clip ${JSON.stringify(id)} length=${num(clip.length, `clip.${id}.length`)} {`,
+		...clip.notes.map((n) => `${INDENT}${noteLine(n)}`),
 		"}",
 	];
 }
 
+function trackBlock(t: ProjectTrack): string[] {
+	if (t.pattern && t.placements && t.placements.length > 0) {
+		throw new RangeError("track cannot specify both inline pattern and clip placements");
+	}
+	const params = Object.keys(t.voice.params)
+		.sort()
+		.map((k) => `${ident(k)}=${num(t.voice.params[k]!, `voice.${k}`)}`);
+	const head = t.name !== undefined ? `track ${JSON.stringify(t.name)} {` : "track {";
+	const body: string[] = [`${INDENT}${["voice", JSON.stringify(t.voice.moduleId), ...params].join(" ")}`];
+	if (t.pattern) {
+		body.push(`${INDENT}pattern length=${num(t.pattern.length, "pattern.length")} {`);
+		for (const n of t.pattern.notes) body.push(`${INDENT}${INDENT}${noteLine(n)}`);
+		body.push(`${INDENT}}`);
+	} else if (t.placements) {
+		for (const pl of t.placements) {
+			body.push(`${INDENT}place clip=${JSON.stringify(pl.clip)} at=${num(pl.at, "place.at")}`);
+		}
+	}
+	for (const raw of t.unknownNodes ?? []) {
+		body.push(...indentLines(raw, INDENT));
+	}
+	return [head, ...body, "}"];
+}
+
 export function formatProjectKdl(p: Project): string {
 	const head = `${HEADER} version=${p.version} tempo=${num(p.tempo, "tempo")}`;
-	return [head, ...p.tracks.flatMap((t) => ["", ...trackBlock(t)])].join("\n") + "\n";
+	const sections: string[][] = [];
+	if (p.clips) {
+		for (const id of Object.keys(p.clips).sort()) {
+			sections.push(clipBlock(id, p.clips[id]!));
+		}
+	}
+	for (const raw of p.unknownNodes ?? []) {
+		sections.push(indentLines(raw, ""));
+	}
+	for (const t of p.tracks) {
+		sections.push(trackBlock(t));
+	}
+	return [head, ...sections.flatMap((s) => ["", ...s])].join("\n") + "\n";
 }
 
 function at(node: Node): string {
@@ -97,12 +131,51 @@ function parseNote(node: Node): ProjectNote {
 	return n;
 }
 
-function parseTrack(node: Node): ProjectTrack {
-	const kids = onlyChildren(node, ["voice", "pattern"]);
+function serializeOpaqueNode(node: Node): string {
+	const raw = format(node).replace(/^\n+/, "").trimEnd();
+	const lines = raw.split("\n");
+	const indents = lines.filter((l) => l.trim().length > 0).map((l) => l.match(/^[ \t]*/)?.[0].length ?? 0);
+	const minIndent = indents.length > 0 ? Math.min(...indents) : 0;
+	return lines.map((l) => (l.trim().length > 0 ? l.slice(minIndent) : "")).join("\n");
+}
+
+function parsePlace(node: Node, clipIds: Set<string>): ProjectClipPlacement {
+	for (const key of node.getProperties().keys()) {
+		if (key !== "clip" && key !== "at") throw new Error(`${at(node)}: unknown property ${key}`);
+	}
+	const clip = node.getProperty("clip");
+	if (typeof clip !== "string" || clip.length === 0) throw new Error(`${at(node)}: clip must be a non-empty string`);
+	if (!clipIds.has(clip)) throw new Error(`${at(node)}: unknown clip "${clip}"`);
+	const atTick = numProp(node, "at", true);
+	if (atTick < 0) throw new Error(`${at(node)}: at must be non-negative`);
+	return { clip, at: atTick };
+}
+
+function parseClip(node: Node): [string, ProjectPattern] {
+	const id = node.getArgument(0);
+	if (typeof id !== "string" || id.length === 0) throw new Error(`${at(node)}: first argument must be the clip id string`);
+	const notes = onlyChildren(node, ["note"]).map(parseNote);
+	return [id, { length: numProp(node, "length", true), notes }];
+}
+
+function parseTrack(node: Node, clipIds: Set<string>): ProjectTrack {
+	const nameArg = node.getArgument(0);
+	if (nameArg !== undefined && typeof nameArg !== "string") throw new Error(`${at(node)}: track name must be a string`);
+	const kids = node.children?.nodes ?? [];
 	const voice = kids.filter((k) => k.getName() === "voice");
 	const pattern = kids.filter((k) => k.getName() === "pattern");
+	const placeNodes = kids.filter((k) => k.getName() === "place");
+	const unknownNodes = kids
+		.filter((k) => k.getName() !== "voice" && k.getName() !== "pattern" && k.getName() !== "place")
+		.map(serializeOpaqueNode);
 	if (voice.length !== 1) throw new Error(`${at(node)}: needs exactly one voice`);
-	if (pattern.length !== 1) throw new Error(`${at(node)}: needs exactly one pattern`);
+	if (pattern.length > 1) throw new Error(`${at(node)}: at most one inline pattern allowed`);
+	if (pattern.length === 1 && placeNodes.length > 0) {
+		throw new Error(`${at(node)}: cannot combine inline pattern and place nodes`);
+	}
+	if (pattern.length === 0 && placeNodes.length === 0) {
+		throw new Error(`${at(node)}: needs a pattern or at least one place node`);
+	}
 	const v = voice[0]!;
 	const moduleId = v.getArgument(0);
 	if (typeof moduleId !== "string") throw new Error(`${at(v)}: first argument must be the module id string`);
@@ -111,9 +184,16 @@ function parseTrack(node: Node): ProjectTrack {
 		if (typeof val !== "number") throw new Error(`${at(v)}: param ${k} must be a number`);
 		params[k] = val;
 	}
-	const pat = pattern[0]!;
-	const notes = onlyChildren(pat, ["note"]).map(parseNote);
-	return { voice: { moduleId, params }, pattern: { length: numProp(pat, "length", true), notes } };
+	const track: ProjectTrack = { voice: { moduleId, params } };
+	if (nameArg !== undefined) track.name = nameArg;
+	if (pattern.length === 1) {
+		const pat = pattern[0]!;
+		track.pattern = { length: numProp(pat, "length", true), notes: onlyChildren(pat, ["note"]).map(parseNote) };
+	} else {
+		track.placements = placeNodes.map((pn) => parsePlace(pn, clipIds));
+	}
+	if (unknownNodes.length > 0) track.unknownNodes = unknownNodes;
+	return track;
 }
 
 export function parseProjectKdl(text: string): Project {
@@ -122,9 +202,26 @@ export function parseProjectKdl(text: string): Project {
 	if (!head || head.getName() !== HEADER) throw new Error(`first node must be ${HEADER}`);
 	const version = numProp(head, "version", true);
 	if (version !== 1) throw new Error(`unsupported project version ${version}`);
-	const tracks = rest.map((n) => {
-		if (n.getName() !== "track") throw new Error(`unknown top-level ${at(n)}`);
-		return parseTrack(n);
-	});
-	return { format: HEADER, version: 1, tempo: numProp(head, "tempo", true), tracks };
+	const clips: Record<string, ProjectPattern> = {};
+	const clipIds = new Set<string>();
+	const trackNodes: Node[] = [];
+	const unknownNodes: string[] = [];
+	for (const n of rest) {
+		const name = n.getName();
+		if (name === "clip") {
+			const [id, pat] = parseClip(n);
+			if (clipIds.has(id)) throw new Error(`duplicate clip "${id}"`);
+			clipIds.add(id);
+			clips[id] = pat;
+		} else if (name === "track") {
+			trackNodes.push(n);
+		} else {
+			unknownNodes.push(serializeOpaqueNode(n));
+		}
+	}
+	const tracks = trackNodes.map((n) => parseTrack(n, clipIds));
+	const project: Project = { format: HEADER, version: 1, tempo: numProp(head, "tempo", true), tracks };
+	if (clipIds.size > 0) project.clips = clips;
+	if (unknownNodes.length > 0) project.unknownNodes = unknownNodes;
+	return project;
 }

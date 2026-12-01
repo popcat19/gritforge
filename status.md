@@ -36,7 +36,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Render | block seam (`createBlockRenderer`, no allocation in `process`), gain, per-note envelope, peak normalize, mix-level distortion |
 | DSP engine | Rust in `dsp/`, wasm32 C ABI, same voices as TS, parity 1.43e-6. `bun run build:dsp`, `bun run bench:dsp` |
 | Modules | VoiceModule manifest with declared params. sine, saw-lead, fm, beepbox-chip built in |
-| Project | schema v1, immutable track note and voice param edits, KDL canonical file (`src/project-kdl.ts`), one note per line, strict parse |
+| Project | schema v1, immutable track note and voice param edits, KDL canonical file (`src/project-kdl.ts`), inline `pattern` or named `clip`/`place`, preserved opaque `unknownNodes`, golden render regression tests |
 | Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. |
 | Docs | `roadmap.md`, `conventions.md`, `findings.md`, `studio/modules-spec.md`, `studio/workflow-intents.md`, `studio/mobile-ux-gates.md`, render pipeline page in `~/.agent/diagrams/` |
 | Studio v1 | locked: JukeBox-first fixed 3 panes (Pattern Grid, Bar-Cell Arranger, Inspector) + Transport. Model A hybrid (PMD DOM controls + swappable GPU canvas + Rust/WASM playback) verified via `JukeBox-Exp` Probe A/B and `PMD` hardening. Wireframe at `~/.agent/diagrams/gritforge-studio-v1-ux.html`. Niri workspaces deferred |
@@ -48,7 +48,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Penpot plugin from `studio/modules.json` builds v1 Inspector param rows. Layout is locked, do not reopen it before M4.
-- **Core (M2):** KDL named `clip`/`place` arrangement + preserved opaque unknown nodes + golden render tests (`src/project.ts`, `src/project-kdl.ts`), then NaN/inf render guard + stereo mix + `rustysynth` (`.sf2`) voice in `dsp/src/lib.rs` for the first multi-track KDL beat.
+- **Core (M2):** NaN/inf render guard (`src/render.ts`) + seeded `fast-check` / `proptest` invariants, then stereo mix + generic param-slice ABI + `rustysynth` (`.sf2`) voice in `dsp/src/lib.rs` for the first multi-track KDL beat.
 
 ## Parked
 

@@ -3,7 +3,7 @@
 
 import { resolve } from "./modules/voice-module.ts";
 import { voiceModules } from "./modules/builtin-voices.ts";
-import type { Project } from "./project.ts";
+import { resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";
 import { prepareEvents } from "./render.ts";
 import { schedule } from "./schedule.ts";
@@ -30,7 +30,7 @@ export function trackSpecs(p: Project, sampleRate: number): TrackSpec[] {
 			: m.id === "saw-lead" ? [1, v.layers!, v.spreadCents!, v.drive!]
 			: m.id === "fm" ? [2, v.carrierRatio!, v.modRatio!, v.modIndex!]
 			: (() => { throw new RangeError(`no wasm voice for ${m.id}`); })();
-		const prepared = prepareEvents(schedule(t.pattern, p.tempo, sampleRate), sampleRate);
+		const prepared = prepareEvents(schedule(resolveTrackPattern(p, t), p.tempo, sampleRate), sampleRate);
 		const events = new Float64Array(prepared.length * STRIDE);
 		prepared.forEach((e, i) => events.set([e.start, e.end, e.freq, e.vel, e.atk, e.rel], i * STRIDE));
 		return { kind, a, b, c, events };
