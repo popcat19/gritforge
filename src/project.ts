@@ -9,6 +9,11 @@ export type ProjectVoice = {
 	params: Record<string, number>;
 };
 
+export type ProjectSoundFont = {
+	path: string;
+	sha256?: string;
+};
+
 export type ProjectNote = Note;
 export type ProjectPattern = Pattern;
 
@@ -19,6 +24,9 @@ export type ProjectClipPlacement = {
 
 export type ProjectTrack = {
 	name?: string;
+	gain?: number;
+	pan?: number;
+	soundfont?: string;
 	voice: ProjectVoice;
 	pattern?: ProjectPattern;
 	placements?: ProjectClipPlacement[];
@@ -29,6 +37,7 @@ export type Project = {
 	format: "gritforge-project";
 	version: 1;
 	tempo: number;
+	soundfonts?: Record<string, ProjectSoundFont>;
 	clips?: Record<string, ProjectPattern>;
 	tracks: ProjectTrack[];
 	unknownNodes?: string[];

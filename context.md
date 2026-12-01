@@ -37,7 +37,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/project-kdl.test.ts`: Purpose: KDL layout, one-line diff, round trip, and strict parse error tests.
 - `demo-project.kdl`: Purpose: two-track demo project for `bun run render:project`.
 - `src/render-project.ts`: Purpose: block renderer for a Project (setup allocates, process writes preallocated buffers) and one-shot renderProject.
-- `src/dsp-wasm.ts`: Purpose: load the Rust DSP wasm and expose it as the same BlockRenderer shape.
+- `src/dsp-wasm.ts`: Purpose: load the Rust DSP wasm and expose it as a mono/stereo BlockRenderer with generic param-slice ABI and SoundFont (.sf2) voices.
+- `src/dsp-wasm.test.ts`: Purpose: tests for Rust/WASM generic param-slice ABI, stereo pan mix, wav16Stereo, and rustysynth SF2 playback.
+- `src/test-sf2.ts`: Purpose: generate minimal valid SoundFont 2 (.sf2) byte buffers in pure TypeScript for deterministic testing.
 - `src/dsp-bench-cli.ts`: Purpose: time TS vs wasm blocks on a stress project, check parity, dump the workload for the native bench.
 - `dsp/Cargo.toml`: Purpose: Rust DSP crate, cdylib for wasm32 plus rlib for native.
 - `dsp/.cargo/config.toml`: Purpose: use wasm-ld as the wasm32 linker.

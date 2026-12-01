@@ -1,13 +1,17 @@
-//! Purpose: block DSP engine mirroring src/render.ts and src/voice.ts. Allocates at setup only.
-//! Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
+//! Purpose: block DSP engine mirroring src/render.ts and src/voice.ts plus stereo mix and SoundFont (.sf2) voices via rustysynth.
+//! Allocates at setup only. Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
 
+use rustysynth::{SoundFont, Synthesizer, SynthesizerSettings};
 use std::f64::consts::PI;
+use std::io::Cursor;
+use std::sync::Arc;
 
 pub const VOICE_SINE: u32 = 0;
 pub const VOICE_SAW_LEAD: u32 = 1;
 pub const VOICE_FM: u32 = 2;
+pub const VOICE_SF2: u32 = 3;
 
-pub const EVENT_STRIDE: usize = 6; // start, end, freq, vel, atk, rel
+pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
 
 #[derive(Clone, Copy, Debug)]
@@ -15,24 +19,38 @@ pub enum Voice {
     Sine,
     SawLead { ratios: [f64; MAX_LAYERS], layers: usize, drive: f64, norm: f64 },
     Fm { carrier: f64, modr: f64, index: f64 },
+    Sf2 { sf_id: usize, bank: i32, preset: i32, channel: i32 },
 }
 
 impl Voice {
-    pub fn from_params(kind: u32, a: f64, b: f64, c: f64) -> Voice {
+    pub fn from_slice(kind: u32, params: &[f64]) -> Voice {
+        let p = |i: usize, def: f64| params.get(i).copied().filter(|x| x.is_finite()).unwrap_or(def);
         match kind {
             VOICE_SAW_LEAD => {
-                let layers = (a as usize).clamp(1, MAX_LAYERS);
+                let layers = (p(0, 4.0) as usize).clamp(1, MAX_LAYERS);
+                let spread = p(1, 12.0);
+                let c = p(2, 4.0);
                 let mut ratios = [1.0; MAX_LAYERS];
                 for (k, r) in ratios.iter_mut().enumerate().take(layers) {
-                    let cents = if layers == 1 { 0.0 } else { b * ((2 * k) as f64 / (layers - 1) as f64 - 1.0) };
+                    let cents = if layers == 1 { 0.0 } else { spread * ((2 * k) as f64 / (layers - 1) as f64 - 1.0) };
                     *r = 2f64.powf(cents / 1200.0);
                 }
-                let drive = if c.is_finite() && c.abs() > 1e-9 { c } else { 1.0 };
+                let drive = if c.abs() > 1e-9 { c } else { 1.0 };
                 Voice::SawLead { ratios, layers, drive, norm: drive.tanh() }
             }
-            VOICE_FM => Voice::Fm { carrier: a, modr: b, index: c },
+            VOICE_FM => Voice::Fm { carrier: p(0, 1.0), modr: p(1, 2.0), index: p(2, 5.0) },
+            VOICE_SF2 => Voice::Sf2 {
+                sf_id: p(0, 0.0).max(0.0) as usize,
+                bank: (p(1, 0.0) as i32).clamp(0, 128),
+                preset: (p(2, 0.0) as i32).clamp(0, 127),
+                channel: (p(3, 0.0) as i32).clamp(0, 15),
+            },
             _ => Voice::Sine,
         }
+    }
+
+    pub fn from_params(kind: u32, a: f64, b: f64, c: f64) -> Voice {
+        Self::from_slice(kind, &[a, b, c])
     }
 
     #[inline(always)]
@@ -51,6 +69,7 @@ impl Voice {
                 let m = index * (2.0 * PI * modr * t).sin();
                 (2.0 * PI * carrier * f * t + m).sin()
             }
+            Voice::Sf2 { .. } => 0.0,
         }
     }
 }
@@ -75,37 +94,245 @@ fn saw(f: f64, i: f64, sr: f64) -> f64 {
     2.0 * t - 1.0 - poly_blep(t, dt)
 }
 
+#[inline(always)]
+fn pan_gains(gain: f64, pan: f64) -> (f32, f32) {
+    let g = if gain.is_finite() { gain.max(0.0) } else { 1.0 };
+    let p = if pan.is_finite() { pan.clamp(-1.0, 1.0) } else { 0.0 };
+    // Equal-power law: center (0) -> 0.7071, hard L (-1) -> (1, 0), hard R (+1) -> (0, 1).
+    let angle = (p + 1.0) * (PI * 0.25);
+    ((g * angle.cos()) as f32, (g * angle.sin()) as f32)
+}
+
+#[derive(Clone, Copy)]
+struct Sf2MidiEvent {
+    sample: usize,
+    is_on: bool,
+    key: i32,
+    vel: i32,
+}
+
+struct Sf2State {
+    synth: Synthesizer,
+    channel: i32,
+    bank: i32,
+    preset: i32,
+    cursor: usize,
+    next_event: usize,
+    schedule: Vec<Sf2MidiEvent>,
+    built_from_events: bool,
+    scratch_l: Vec<f32>,
+    scratch_r: Vec<f32>,
+}
+
+impl Sf2State {
+    fn new(sf: &Arc<SoundFont>, sample_rate: i32, max_block: usize, channel: i32, bank: i32, preset: i32) -> Result<Self, String> {
+        let mut settings = SynthesizerSettings::new(sample_rate);
+        settings.enable_reverb_and_chorus = false;
+        let mut synth = Synthesizer::new(sf, &settings).map_err(|e| format!("{e}"))?;
+        Self::apply_program(&mut synth, channel, bank, preset);
+        Ok(Self {
+            synth,
+            channel,
+            bank,
+            preset,
+            cursor: 0,
+            next_event: 0,
+            schedule: Vec::new(),
+            built_from_events: false,
+            scratch_l: vec![0.0; max_block],
+            scratch_r: vec![0.0; max_block],
+        })
+    }
+
+    fn apply_program(synth: &mut Synthesizer, channel: i32, bank: i32, preset: i32) {
+        // Bank Select MSB (CC 0) + Program Change (0xC0).
+        synth.process_midi_message(channel, 0xB0, 0, bank.clamp(0, 127));
+        synth.process_midi_message(channel, 0xC0, preset.clamp(0, 127), 0);
+    }
+
+    fn reset(&mut self) {
+        self.synth.reset();
+        Self::apply_program(&mut self.synth, self.channel, self.bank, self.preset);
+        self.cursor = 0;
+        self.next_event = 0;
+    }
+
+    fn ensure_schedule(&mut self, events: &[f64]) {
+        if self.built_from_events {
+            return;
+        }
+        self.schedule.clear();
+        self.schedule.reserve(events.len() / EVENT_STRIDE * 2);
+        for e in events.chunks_exact(EVENT_STRIDE) {
+            let start = e[0].max(0.0) as usize;
+            let end = e[1].max(0.0) as usize;
+            if end <= start {
+                continue;
+            }
+            let key = if e[2].is_finite() { e[2].round() as i32 } else { 60 }.clamp(0, 127);
+            let vel = if e[3].is_finite() { (e[3].clamp(0.0, 1.0) * 127.0).round() as i32 } else { 100 }.clamp(1, 127);
+            self.schedule.push(Sf2MidiEvent { sample: start, is_on: true, key, vel });
+            self.schedule.push(Sf2MidiEvent { sample: end, is_on: false, key, vel: 0 });
+        }
+        // Note-off before note-on at identical sample avoids stuck re-triggered keys.
+        self.schedule.sort_by_key(|ev| (ev.sample, ev.is_on as u8));
+        self.built_from_events = true;
+    }
+
+    fn render_range(&mut self, block_start: usize, frames: usize, out_l: &mut [f32], out_r: &mut [f32], gain_l: f32, gain_r: f32) {
+        if block_start < self.cursor {
+            self.reset();
+        }
+        // Fast-forward silently if caller jumped ahead.
+        while self.cursor < block_start {
+            let step = (block_start - self.cursor).min(self.scratch_l.len());
+            self.advance_block(step);
+        }
+        let mut written = 0;
+        while written < frames {
+            let step = (frames - written).min(self.scratch_l.len());
+            self.advance_block(step);
+            for i in 0..step {
+                let l = self.scratch_l[i];
+                let r = self.scratch_r[i];
+                if l.is_finite() {
+                    out_l[written + i] += l * gain_l;
+                }
+                if r.is_finite() {
+                    out_r[written + i] += r * gain_r;
+                }
+            }
+            written += step;
+        }
+    }
+
+    fn advance_block(&mut self, frames: usize) {
+        let mut offset = 0;
+        while offset < frames {
+            let target = self.cursor + (frames - offset);
+            while self.next_event < self.schedule.len() && self.schedule[self.next_event].sample <= self.cursor {
+                let ev = self.schedule[self.next_event];
+                if ev.is_on {
+                    self.synth.note_on(self.channel, ev.key, ev.vel);
+                } else {
+                    self.synth.note_off(self.channel, ev.key);
+                }
+                self.next_event += 1;
+            }
+            let next_sample = if self.next_event < self.schedule.len() {
+                self.schedule[self.next_event].sample.min(target)
+            } else {
+                target
+            };
+            let chunk = (next_sample - self.cursor).max(1).min(frames - offset);
+            self.synth.render(
+                &mut self.scratch_l[offset..offset + chunk],
+                &mut self.scratch_r[offset..offset + chunk],
+            );
+            self.cursor += chunk;
+            offset += chunk;
+        }
+    }
+}
+
 pub struct Track {
     pub voice: Voice,
+    pub gain: f64,
+    pub pan: f64,
     pub events: Vec<f64>,
+    sf2: Option<Sf2State>,
 }
 
 pub struct Engine {
     pub sample_rate: f64,
     pub total: usize,
     pub gain: f64,
+    pub soundfonts: Vec<Arc<SoundFont>>,
     pub tracks: Vec<Track>,
     pub out: Vec<f32>,
+    pub out_l: Vec<f32>,
+    pub out_r: Vec<f32>,
+    pub param_scratch: Vec<f64>,
+    pub sf2_scratch: Vec<u8>,
 }
 
 impl Engine {
     pub fn new(sample_rate: f64, max_block: usize, total: usize) -> Engine {
-        Engine { sample_rate, total, gain: 0.2, tracks: Vec::new(), out: vec![0.0; max_block] }
+        Engine {
+            sample_rate,
+            total,
+            gain: 0.2,
+            soundfonts: Vec::new(),
+            tracks: Vec::new(),
+            out: vec![0.0; max_block],
+            out_l: vec![0.0; max_block],
+            out_r: vec![0.0; max_block],
+            param_scratch: vec![0.0; 16],
+            sf2_scratch: Vec::new(),
+        }
+    }
+
+    pub fn load_soundfont(&mut self, bytes: &[u8]) -> Result<usize, String> {
+        let mut cursor = Cursor::new(bytes);
+        let sf = SoundFont::new(&mut cursor).map_err(|e| format!("{e}"))?;
+        let id = self.soundfonts.len();
+        self.soundfonts.push(Arc::new(sf));
+        Ok(id)
     }
 
     pub fn add_track(&mut self, voice: Voice, n_events: usize) -> usize {
-        self.tracks.push(Track { voice, events: vec![0.0; n_events * EVENT_STRIDE] });
+        self.add_track_with_mix(voice, 1.0, 0.0, n_events)
+    }
+
+    pub fn add_track_with_mix(&mut self, voice: Voice, gain: f64, pan: f64, n_events: usize) -> usize {
+        let sf2 = match voice {
+            Voice::Sf2 { sf_id, bank, preset, channel } => {
+                let sf = self.soundfonts.get(sf_id).expect("soundfont id out of range");
+                Some(
+                    Sf2State::new(sf, self.sample_rate.round() as i32, self.out.len().max(1), channel, bank, preset)
+                        .expect("valid soundfont synthesizer"),
+                )
+            }
+            _ => None,
+        };
+        self.tracks.push(Track {
+            voice,
+            gain,
+            pan,
+            events: vec![0.0; n_events * EVENT_STRIDE],
+            sf2,
+        });
         self.tracks.len() - 1
     }
 
-    /// Fills out[0..frames) with samples [block_start, block_start + frames). No allocation.
+    /// Fills out_l[0..frames), out_r[0..frames), and mono out[0..frames) with samples [block_start, block_start + frames).
+    /// No allocation on the steady-state audio path (SF2 schedule is sorted once on first process if needed).
     pub fn process(&mut self, block_start: usize, frames: usize) -> usize {
         let frames = frames.min(self.out.len());
-        let out = &mut self.out[..frames];
-        out.fill(0.0);
+        self.out[..frames].fill(0.0);
+        self.out_l[..frames].fill(0.0);
+        self.out_r[..frames].fill(0.0);
         let block_end = (block_start + frames).min(self.total);
         let sr = self.sample_rate;
-        for tr in &self.tracks {
+        for tr in &mut self.tracks {
+            let (pan_l, pan_r) = pan_gains(tr.gain, tr.pan);
+            if let Some(sf2) = tr.sf2.as_mut() {
+                sf2.ensure_schedule(&tr.events);
+                let active_frames = block_end.saturating_sub(block_start).min(frames);
+                if active_frames > 0 {
+                    // Center pan matches stereo unity (0.7071 * sqrt(2) = 1.0) so stereo SF2 preserves L/R balance.
+                    let norm = core::f32::consts::SQRT_2;
+                    sf2.render_range(
+                        block_start,
+                        active_frames,
+                        &mut self.out_l[..active_frames],
+                        &mut self.out_r[..active_frames],
+                        pan_l * norm,
+                        pan_r * norm,
+                    );
+                }
+                continue;
+            }
             for e in tr.events.chunks_exact(EVENT_STRIDE) {
                 let (start, end) = (e[0].max(0.0) as usize, e[1].max(0.0) as usize);
                 if end <= start {
@@ -122,14 +349,29 @@ impl Engine {
                     let env = 1f64.min(a).min(r);
                     let s = self.gain * env * vel * tr.voice.sample(freq, fi, sr);
                     if s.is_finite() {
-                        out[start + i - block_start] += s as f32;
+                        let idx = start + i - block_start;
+                        let mono = (s * tr.gain) as f32;
+                        self.out[idx] += mono;
+                        self.out_l[idx] += (s as f32) * pan_l;
+                        self.out_r[idx] += (s as f32) * pan_r;
                     }
                 }
             }
         }
-        for sample in out.iter_mut() {
-            if !sample.is_finite() {
-                *sample = 0.0;
+        // Add SF2 tracks into mono `out` as 0.5*(L+R) while keeping analytic mono tracks bit-exact with TS when no SF2 is present.
+        let has_sf2 = self.tracks.iter().any(|t| t.sf2.is_some());
+        for i in 0..frames {
+            if !self.out_l[i].is_finite() {
+                self.out_l[i] = 0.0;
+            }
+            if !self.out_r[i].is_finite() {
+                self.out_r[i] = 0.0;
+            }
+            if has_sf2 {
+                self.out[i] = 0.5 * (self.out_l[i] + self.out_r[i]);
+            }
+            if !self.out[i].is_finite() {
+                self.out[i] = 0.0;
             }
         }
         frames
@@ -149,7 +391,46 @@ pub extern "C" fn gf_init(sample_rate: f64, max_block: u32, total: u32) {
     unsafe { ENGINE = Some(Engine::new(sample_rate, max_block as usize, total as usize)) }
 }
 
-/// Returns a pointer to n_events * EVENT_STRIDE f64 slots for the host to fill.
+/// Allocates a scratch buffer for uploading a SoundFont blob and returns its pointer.
+#[no_mangle]
+pub extern "C" fn gf_sf2_alloc(len: u32) -> *mut u8 {
+    let e = engine();
+    e.sf2_scratch.resize(len as usize, 0);
+    e.sf2_scratch.as_mut_ptr()
+}
+
+/// Parses the SoundFont previously written into `gf_sf2_alloc`. Returns its id, or -1 on parse failure.
+#[no_mangle]
+pub extern "C" fn gf_sf2_commit() -> i32 {
+    let e = engine();
+    let bytes = std::mem::take(&mut e.sf2_scratch);
+    match e.load_soundfont(&bytes) {
+        Ok(id) => id as i32,
+        Err(_) => -1,
+    }
+}
+
+/// Ensures at least `len` f64 param slots are available and returns a pointer for the host to fill.
+#[no_mangle]
+pub extern "C" fn gf_params_ptr(len: u32) -> *mut f64 {
+    let e = engine();
+    if e.param_scratch.len() < len as usize {
+        e.param_scratch.resize(len as usize, 0.0);
+    }
+    e.param_scratch.as_mut_ptr()
+}
+
+/// Adds a track using `n_params` values previously written into `gf_params_ptr`, plus mix gain and pan.
+/// Returns a pointer to `n_events * EVENT_STRIDE` f64 slots for the host to fill.
+#[no_mangle]
+pub extern "C" fn gf_add_track_params(kind: u32, n_params: u32, gain: f64, pan: f64, n_events: u32) -> *mut f64 {
+    let e = engine();
+    let voice = Voice::from_slice(kind, &e.param_scratch[..(n_params as usize).min(e.param_scratch.len())]);
+    let t = e.add_track_with_mix(voice, gain, pan, n_events as usize);
+    e.tracks[t].events.as_mut_ptr()
+}
+
+/// Legacy 3-param helper retained for compatibility.
 #[no_mangle]
 pub extern "C" fn gf_add_track(kind: u32, a: f64, b: f64, c: f64, n_events: u32) -> *mut f64 {
     let e = engine();
@@ -163,6 +444,16 @@ pub extern "C" fn gf_out_ptr() -> *const f32 {
 }
 
 #[no_mangle]
+pub extern "C" fn gf_out_l_ptr() -> *const f32 {
+    engine().out_l.as_ptr()
+}
+
+#[no_mangle]
+pub extern "C" fn gf_out_r_ptr() -> *const f32 {
+    engine().out_r.as_ptr()
+}
+
+#[no_mangle]
 pub extern "C" fn gf_process(block_start: u32, frames: u32) -> u32 {
     engine().process(block_start as usize, frames as usize) as u32
 }
@@ -171,6 +462,148 @@ pub extern "C" fn gf_process(block_start: u32, frames: u32) -> u32 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// Build a minimal valid SF2 (v2.1) containing one looping 440 Hz sine sample mapped to preset 0 / bank 0.
+    fn make_synthetic_sf2() -> Vec<u8> {
+        fn chunk(id: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(8 + payload.len() + 1);
+            out.extend_from_slice(id);
+            out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+            out.extend_from_slice(payload);
+            if payload.len() % 2 == 1 {
+                out.push(0);
+            }
+            out
+        }
+        fn list(kind: &[u8; 4], children: &[Vec<u8>]) -> Vec<u8> {
+            let mut payload = Vec::new();
+            payload.extend_from_slice(kind);
+            for c in children {
+                payload.extend_from_slice(c);
+            }
+            chunk(b"LIST", &payload)
+        }
+        fn pad_name(s: &str) -> [u8; 20] {
+            let mut out = [0u8; 20];
+            let bytes = s.as_bytes();
+            let n = bytes.len().min(19);
+            out[..n].copy_from_slice(&bytes[..n]);
+            out
+        }
+
+        // 100-sample single cycle of 441 Hz at 44100 Hz (MIDI key 69 = A4 ~440 Hz), plus 46-sample trailing pad.
+        let sr = 44100u32;
+        let cycle = 100usize;
+        let total = cycle + 46;
+        let mut smpl = Vec::with_capacity(total * 2);
+        for i in 0..total {
+            let v = ((2.0 * PI * (i % cycle) as f64 / cycle as f64).sin() * 20000.0) as i16;
+            smpl.extend_from_slice(&v.to_le_bytes());
+        }
+
+        // INFO list
+        let mut ifil = Vec::new();
+        ifil.extend_from_slice(&2u16.to_le_bytes());
+        ifil.extend_from_slice(&1u16.to_le_bytes());
+        let info = list(b"INFO", &[
+            chunk(b"ifil", &ifil),
+            chunk(b"isng", b"EMU8000\0"),
+            chunk(b"INAM", b"GritforgeTest\0"),
+        ]);
+
+        // sdta list
+        let sdta = list(b"sdta", &[chunk(b"smpl", &smpl)]);
+
+        // pdta subchunks: phdr (38 bytes * 2), pbag (4 * 2), pmod (10 * 1), pgen (4 * 2),
+        // inst (22 * 2), ibag (4 * 2), imod (10 * 1), igen (4 * 3), shdr (46 * 2).
+        let mut phdr = Vec::new();
+        // Preset 0
+        phdr.extend_from_slice(&pad_name("TestSine"));
+        phdr.extend_from_slice(&0u16.to_le_bytes()); // preset
+        phdr.extend_from_slice(&0u16.to_le_bytes()); // bank
+        phdr.extend_from_slice(&0u16.to_le_bytes()); // pbag idx
+        phdr.extend_from_slice(&0u32.to_le_bytes()); // library
+        phdr.extend_from_slice(&0u32.to_le_bytes()); // genre
+        phdr.extend_from_slice(&0u32.to_le_bytes()); // morphology
+        // EOP
+        phdr.extend_from_slice(&pad_name("EOP"));
+        phdr.extend_from_slice(&255u16.to_le_bytes());
+        phdr.extend_from_slice(&255u16.to_le_bytes());
+        phdr.extend_from_slice(&1u16.to_le_bytes());
+        phdr.extend_from_slice(&0u32.to_le_bytes());
+        phdr.extend_from_slice(&0u32.to_le_bytes());
+        phdr.extend_from_slice(&0u32.to_le_bytes());
+
+        let mut pbag = Vec::new();
+        pbag.extend_from_slice(&0u16.to_le_bytes()); // gen idx 0
+        pbag.extend_from_slice(&0u16.to_le_bytes()); // mod idx 0
+        pbag.extend_from_slice(&1u16.to_le_bytes()); // terminal gen idx 1
+        pbag.extend_from_slice(&0u16.to_le_bytes());
+
+        let pmod = vec![0u8; 10];
+
+        let mut pgen = Vec::new();
+        pgen.extend_from_slice(&41u16.to_le_bytes()); // generator: instrument = 41
+        pgen.extend_from_slice(&0u16.to_le_bytes());  // instrument 0
+        pgen.extend_from_slice(&0u16.to_le_bytes());  // terminal
+        pgen.extend_from_slice(&0u16.to_le_bytes());
+
+        let mut inst = Vec::new();
+        inst.extend_from_slice(&pad_name("SineInst"));
+        inst.extend_from_slice(&0u16.to_le_bytes()); // ibag idx 0
+        inst.extend_from_slice(&pad_name("EOI"));
+        inst.extend_from_slice(&1u16.to_le_bytes()); // terminal ibag idx 1
+
+        let mut ibag = Vec::new();
+        ibag.extend_from_slice(&0u16.to_le_bytes()); // igen idx 0
+        ibag.extend_from_slice(&0u16.to_le_bytes());
+        ibag.extend_from_slice(&2u16.to_le_bytes()); // terminal igen idx 2
+        ibag.extend_from_slice(&0u16.to_le_bytes());
+
+        let imod = vec![0u8; 10];
+
+        let mut igen = Vec::new();
+        igen.extend_from_slice(&54u16.to_le_bytes()); // sampleModes = 54 (1 = loop continuously)
+        igen.extend_from_slice(&1u16.to_le_bytes());
+        igen.extend_from_slice(&53u16.to_le_bytes()); // sampleID = 53
+        igen.extend_from_slice(&0u16.to_le_bytes());
+        igen.extend_from_slice(&0u16.to_le_bytes());  // terminal
+        igen.extend_from_slice(&0u16.to_le_bytes());
+
+        let mut shdr = Vec::new();
+        shdr.extend_from_slice(&pad_name("Sine441"));
+        shdr.extend_from_slice(&0u32.to_le_bytes());            // start
+        shdr.extend_from_slice(&(cycle as u32).to_le_bytes());  // end
+        shdr.extend_from_slice(&0u32.to_le_bytes());            // startLoop
+        shdr.extend_from_slice(&(cycle as u32).to_le_bytes());  // endLoop
+        shdr.extend_from_slice(&sr.to_le_bytes());              // sampleRate
+        shdr.push(69);                                          // originalPitch (A4)
+        shdr.push(0);                                           // pitchCorrection
+        shdr.extend_from_slice(&0u16.to_le_bytes());            // sampleLink
+        shdr.extend_from_slice(&1u16.to_le_bytes());            // monoSample = 1
+        // EOS
+        shdr.extend_from_slice(&pad_name("EOS"));
+        shdr.extend_from_slice(&[0u8; 26]);
+
+        let pdta = list(b"pdta", &[
+            chunk(b"phdr", &phdr),
+            chunk(b"pbag", &pbag),
+            chunk(b"pmod", &pmod),
+            chunk(b"pgen", &pgen),
+            chunk(b"inst", &inst),
+            chunk(b"ibag", &ibag),
+            chunk(b"imod", &imod),
+            chunk(b"igen", &igen),
+            chunk(b"shdr", &shdr),
+        ]);
+
+        let mut body = Vec::new();
+        body.extend_from_slice(b"sfbk");
+        body.extend_from_slice(&info);
+        body.extend_from_slice(&sdta);
+        body.extend_from_slice(&pdta);
+        chunk(b"RIFF", &body)
+    }
 
     fn voice_strategy() -> impl Strategy<Value = Voice> {
         prop_oneof![
@@ -193,6 +626,52 @@ mod tests {
         let n = engine.process(0, 64);
         assert_eq!(n, 64);
         assert!(engine.out[..n].iter().all(|s| s.is_finite()));
+        assert!(engine.out_l[..n].iter().all(|s| s.is_finite()));
+        assert!(engine.out_r[..n].iter().all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn stereo_pan_routes_hard_left_and_hard_right() {
+        let mut engine = Engine::new(48_000.0, 256, 256);
+        let t_left = engine.add_track_with_mix(Voice::Sine, 1.0, -1.0, 1);
+        engine.tracks[t_left].events.copy_from_slice(&[0.0, 256.0, 440.0, 1.0, 0.0, 0.0]);
+        let n = engine.process(0, 256);
+        let energy_l: f32 = engine.out_l[..n].iter().map(|v| v * v).sum();
+        let energy_r: f32 = engine.out_r[..n].iter().map(|v| v * v).sum();
+        assert!(energy_l > 0.1, "expected signal on left channel");
+        assert!(energy_r < 1e-10, "expected silence on right channel, got {energy_r}");
+
+        let mut engine_r = Engine::new(48_000.0, 256, 256);
+        let t_right = engine_r.add_track_with_mix(Voice::Sine, 1.0, 1.0, 1);
+        engine_r.tracks[t_right].events.copy_from_slice(&[0.0, 256.0, 440.0, 1.0, 0.0, 0.0]);
+        let nr = engine_r.process(0, 256);
+        let el: f32 = engine_r.out_l[..nr].iter().map(|v| v * v).sum();
+        let er: f32 = engine_r.out_r[..nr].iter().map(|v| v * v).sum();
+        assert!(er > 0.1, "expected signal on right channel");
+        assert!(el < 1e-10, "expected silence on left channel, got {el}");
+    }
+
+    #[test]
+    fn rustysynth_sf2_voice_renders_finite_stereo_audio_and_honors_pan() {
+        let sf2_bytes = make_synthetic_sf2();
+        let mut engine = Engine::new(44_100.0, 128, 2048);
+        let sf_id = engine.load_soundfont(&sf2_bytes).expect("synthetic sf2 loads");
+        let voice = Voice::from_slice(VOICE_SF2, &[sf_id as f64, 0.0, 0.0, 0.0]);
+        let t = engine.add_track_with_mix(voice, 1.0, 1.0, 1);
+        engine.tracks[t].events.copy_from_slice(&[0.0, 1024.0, 69.0, 0.9, 0.0, 0.0]);
+
+        let mut peak_l = 0f32;
+        let mut peak_r = 0f32;
+        for pos in (0..2048).step_by(128) {
+            let n = engine.process(pos, 128);
+            for i in 0..n {
+                assert!(engine.out_l[i].is_finite() && engine.out_r[i].is_finite());
+                peak_l = peak_l.max(engine.out_l[i].abs());
+                peak_r = peak_r.max(engine.out_r[i].abs());
+            }
+        }
+        assert!(peak_r > 0.05, "expected audible SF2 signal on right channel, got {peak_r}");
+        assert!(peak_l < 1e-6, "expected hard-right pan to mute left channel, got {peak_l}");
     }
 
     proptest! {

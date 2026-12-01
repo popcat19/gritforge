@@ -59,7 +59,7 @@ function maxDiff(a: Float32Array, b: Float32Array) {
 function dumpWorkload(p: Project, path: string) {
 	const specs = trackSpecs(p, SR);
 	const parts: number[] = [SR, BLOCK, createBlockRenderer(p, SR, BLOCK).totalSamples, specs.length];
-	for (const s of specs) parts.push(s.kind, s.a, s.b, s.c, s.events.length / 6, ...s.events);
+	for (const s of specs) parts.push(s.kind, s.params[0] ?? 0, s.params[1] ?? 0, s.params[2] ?? 0, s.events.length / 6, ...s.events);
 	writeFileSync(path, new Float64Array(parts));
 }
 

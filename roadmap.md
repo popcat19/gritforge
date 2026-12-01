@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Penpot plugin reads `studio/modules.json` for the v1 Inspector | Penpot instantiates param rows for `sine` and `saw-lead` |
-| Core | M2 | Stereo mix + generic param-slice ABI + `rustysynth` (`.sf2`) in `dsp/src/lib.rs` | Stereo SF2 KDL beat renders cleanly via CLI |
+| Core | M2 | Author and render one multi-track KDL beat via `bun run render:project` | Checked-in KDL beat renders cleanly to stereo WAV via CLI |
 
 ## Milestones
 
@@ -37,7 +37,7 @@ Goal: replace BeepBox textures with a real multi-track beat rendered from a plai
 - [x] Add NaN/inf check after render slots (`src/render.ts`, `dsp/src/lib.rs`) + seeded `fast-check` / `proptest` invariants (`src/invariants.test.ts`, `dsp/src/lib.rs`)
 - [x] Block render seam (`createBlockRenderer`) + Rust/WASM engine (`dsp/`) with TS parity and timing bench (`bun run bench:dsp`)
 - [x] KDL as canonical project file (`src/project-kdl.ts`, `demo-project.kdl`), byte-identical render to the old JSON
-- [ ] Stereo mix + generic param-slice ABI + `rustysynth` (`.sf2`) voice in `dsp/src/lib.rs` (hash-checked external `.sf2` asset)
+- [x] Stereo mix + generic param-slice ABI + `rustysynth` (`.sf2`) voice in `dsp/src/lib.rs` and `src/dsp-wasm.ts` (hash-checked external `.sf2` asset + synthetic test SF2)
 - [ ] Author and render one multi-track KDL beat via `bun run render:project`
 
 **Done when:** checked-in KDL beat renders via CLI to a clean stereo WAV and is listened to.

@@ -77,3 +77,20 @@ export function wav16(pcm: Float32Array, sampleRate: number): Uint8Array {
 	pcm.forEach((v, i) => b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
 	return new Uint8Array(b.buffer);
 }
+
+export function wav16Stereo(left: Float32Array, right: Float32Array, sampleRate: number): Uint8Array {
+	if (left.length !== right.length) throw new RangeError("stereo channels must have equal length");
+	const frames = left.length;
+	const dataBytes = frames * 4;
+	const b = new DataView(new ArrayBuffer(44 + dataBytes));
+	const s = (o: number, t: string) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+	s(0, "RIFF"); b.setUint32(4, 36 + dataBytes, true); s(8, "WAVEfmt ");
+	b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 2, true);
+	b.setUint32(24, sampleRate, true); b.setUint32(28, sampleRate * 4, true);
+	b.setUint16(32, 4, true); b.setUint16(34, 16, true); s(36, "data"); b.setUint32(40, dataBytes, true);
+	for (let i = 0; i < frames; i++) {
+		b.setInt16(44 + i * 4, Math.max(-1, Math.min(1, left[i]!)) * 32767, true);
+		b.setInt16(46 + i * 4, Math.max(-1, Math.min(1, right[i]!)) * 32767, true);
+	}
+	return new Uint8Array(b.buffer);
+}

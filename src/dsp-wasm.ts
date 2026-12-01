@@ -1,5 +1,5 @@
-// Purpose: load the Rust DSP wasm and expose it as a BlockRenderer, same shape as createBlockRenderer.
-// Takes wasm bytes from the host. Uses only the WebAssembly global, so it runs in Bun, browsers and AudioWorklets.
+// Purpose: load the Rust DSP wasm and expose it as a mono/stereo BlockRenderer, including SoundFont (.sf2) voices.
+// Takes wasm and SoundFont bytes from the host. Uses only WebAssembly, so it runs in Bun, browsers and AudioWorklets.
 
 import { resolve } from "./modules/voice-module.ts";
 import { voiceModules } from "./modules/builtin-voices.ts";
@@ -11,46 +11,134 @@ import { schedule } from "./schedule.ts";
 type Exports = {
 	memory: WebAssembly.Memory;
 	gf_init: (sampleRate: number, maxBlock: number, total: number) => void;
-	gf_add_track: (kind: number, a: number, b: number, c: number, nEvents: number) => number;
+	gf_sf2_alloc: (len: number) => number;
+	gf_sf2_commit: () => number;
+	gf_params_ptr: (len: number) => number;
+	gf_add_track_params: (kind: number, nParams: number, gain: number, pan: number, nEvents: number) => number;
 	gf_out_ptr: () => number;
+	gf_out_l_ptr: () => number;
+	gf_out_r_ptr: () => number;
 	gf_process: (blockStart: number, frames: number) => number;
 };
 
 const STRIDE = 6;
+const VOICE_SINE = 0;
+const VOICE_SAW_LEAD = 1;
+const VOICE_FM = 2;
+const VOICE_SF2 = 3;
 
-export type TrackSpec = { kind: number; a: number; b: number; c: number; events: Float64Array };
+export type TrackSpec = {
+	kind: number;
+	params: number[];
+	gain: number;
+	pan: number;
+	events: Float64Array;
+};
 
-export function trackSpecs(p: Project, sampleRate: number): TrackSpec[] {
+export type StereoBlockRenderer = BlockRenderer & {
+	outL: Float32Array;
+	outR: Float32Array;
+};
+
+export type WasmSoundFontMap = Record<string, Uint8Array>;
+
+export function trackSpecs(
+	p: Project,
+	sampleRate: number,
+	sfIdByName: Record<string, number> = {},
+): TrackSpec[] {
 	return p.tracks.map((t) => {
+		const gain = t.gain ?? 1;
+		const pan = t.pan ?? 0;
+		const scheduled = schedule(resolveTrackPattern(p, t), p.tempo, sampleRate);
+		const prepared = prepareEvents(scheduled, sampleRate);
+
+		if (t.voice.moduleId === "sf2") {
+			const sfKey = t.soundfont;
+			if (!sfKey) throw new RangeError("sf2 track requires a soundfont id");
+			const sfId = sfIdByName[sfKey];
+			if (sfId === undefined) throw new RangeError(`soundfont "${sfKey}" was not supplied to wasm renderer`);
+			const bank = t.voice.params.bank ?? 0;
+			const preset = t.voice.params.preset ?? 0;
+			const channel = t.voice.params.channel ?? 0;
+			const events = new Float64Array(scheduled.length * STRIDE);
+			scheduled.forEach((ev, i) => {
+				const pr = prepared[i]!;
+				// For SF2 voices, slot 2 carries integer MIDI pitch rather than Hz.
+				events.set([pr.start, pr.end, ev.pitch, pr.vel, pr.atk, pr.rel], i * STRIDE);
+			});
+			return { kind: VOICE_SF2, params: [sfId, bank, preset, channel], gain, pan, events };
+		}
+
 		const m = voiceModules.find((v) => v.id === t.voice.moduleId);
 		if (!m) throw new RangeError(`unknown module ${t.voice.moduleId}`);
 		const v = resolve(m, t.voice.params);
-		const [kind, a, b, c] =
-			m.id === "sine" ? [0, 0, 0, 0]
-			: m.id === "saw-lead" ? [1, v.layers!, v.spreadCents!, v.drive!]
-			: m.id === "fm" ? [2, v.carrierRatio!, v.modRatio!, v.modIndex!]
+		const [kind, params] =
+			m.id === "sine" ? [VOICE_SINE, []]
+			: m.id === "saw-lead" ? [VOICE_SAW_LEAD, [v.layers!, v.spreadCents!, v.drive!]]
+			: m.id === "fm" ? [VOICE_FM, [v.carrierRatio!, v.modRatio!, v.modIndex!]]
 			: (() => { throw new RangeError(`no wasm voice for ${m.id}`); })();
-		const prepared = prepareEvents(schedule(resolveTrackPattern(p, t), p.tempo, sampleRate), sampleRate);
 		const events = new Float64Array(prepared.length * STRIDE);
 		prepared.forEach((e, i) => events.set([e.start, e.end, e.freq, e.vel, e.atk, e.rel], i * STRIDE));
-		return { kind, a, b, c, events };
+		return { kind, params, gain, pan, events };
 	});
 }
 
-export async function createWasmRenderer(wasm: Uint8Array, p: Project, sampleRate: number, maxBlock: number): Promise<BlockRenderer> {
+export async function createWasmRenderer(
+	wasm: Uint8Array,
+	p: Project,
+	sampleRate: number,
+	maxBlock: number,
+	soundfonts: WasmSoundFontMap = {},
+): Promise<StereoBlockRenderer> {
 	const { instance } = await WebAssembly.instantiate(wasm);
 	const x = instance.exports as unknown as Exports;
 	const totalSamples = projectLength(p, sampleRate);
 	x.gf_init(sampleRate, maxBlock, totalSamples);
-	for (const t of trackSpecs(p, sampleRate)) {
-		const ptr = x.gf_add_track(t.kind, t.a, t.b, t.c, t.events.length / STRIDE);
+
+	const sfIdByName: Record<string, number> = {};
+	for (const id of Object.keys(soundfonts).sort()) {
+		const bytes = soundfonts[id]!;
+		const ptr = x.gf_sf2_alloc(bytes.length);
+		new Uint8Array(x.memory.buffer, ptr, bytes.length).set(bytes);
+		const sfId = x.gf_sf2_commit();
+		if (sfId < 0) throw new Error(`failed to parse soundfont "${id}"`);
+		sfIdByName[id] = sfId;
+	}
+
+	for (const t of trackSpecs(p, sampleRate, sfIdByName)) {
+		if (t.params.length > 0) {
+			const pPtr = x.gf_params_ptr(t.params.length);
+			new Float64Array(x.memory.buffer, pPtr, t.params.length).set(t.params);
+		}
+		const ptr = x.gf_add_track_params(t.kind, t.params.length, t.gain, t.pan, t.events.length / STRIDE);
 		new Float64Array(x.memory.buffer, ptr, t.events.length).set(t.events);
 	}
-	// Setup is done, memory no longer grows, so one view stays valid.
+	// Setup is done, memory no longer grows, so output views stay valid.
 	const out = new Float32Array(x.memory.buffer, x.gf_out_ptr(), maxBlock);
+	const outL = new Float32Array(x.memory.buffer, x.gf_out_l_ptr(), maxBlock);
+	const outR = new Float32Array(x.memory.buffer, x.gf_out_r_ptr(), maxBlock);
 	const process = (blockStart: number, frames: number) => {
 		if (frames > maxBlock) throw new RangeError(`block ${frames} exceeds maxBlock ${maxBlock}`);
 		return x.gf_process(blockStart, frames);
 	};
-	return { totalSamples, out, process };
+	return { totalSamples, out, outL, outR, process };
+}
+
+export async function renderProjectWasmStereo(
+	wasm: Uint8Array,
+	p: Project,
+	sampleRate: number,
+	soundfonts: WasmSoundFontMap = {},
+	blockSize = 256,
+): Promise<{ left: Float32Array; right: Float32Array }> {
+	const r = await createWasmRenderer(wasm, p, sampleRate, blockSize, soundfonts);
+	const left = new Float32Array(r.totalSamples);
+	const right = new Float32Array(r.totalSamples);
+	for (let s = 0; s < r.totalSamples; s += blockSize) {
+		const n = r.process(s, Math.min(blockSize, r.totalSamples - s));
+		left.set(r.outL.subarray(0, n), s);
+		right.set(r.outR.subarray(0, n), s);
+	}
+	return { left, right };
 }

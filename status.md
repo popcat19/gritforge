@@ -34,7 +34,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Voices | sine, polyBLEP saw, FM, detune stack, tanh distort, sample playback |
 | Note fields | offset, rate, reverse, velocity, attackMs, releaseMs |
 | Render | block seam (`createBlockRenderer`, no allocation in `process`), NaN/inf sample guard (`assertFiniteSamples`), gain, per-note envelope, peak normalize, mix-level distortion |
-| DSP engine | Rust in `dsp/`, wasm32 C ABI, non-finite sample guard, `proptest` + `fast-check` invariants, same voices as TS, parity 1.43e-6. `bun run build:dsp`, `bun run bench:dsp` |
+| DSP engine | Rust in `dsp/`, wasm32 C ABI (`gf_params_ptr`, `gf_add_track_params`, `gf_sf2_alloc`/`gf_sf2_commit`, `gf_out_l_ptr`/`gf_out_r_ptr`), stereo equal-power pan, `rustysynth` `.sf2` playback, non-finite guard, `proptest` + `fast-check` invariants, parity 1.43e-6. `bun run build:dsp`, `bun run bench:dsp` |
 | Modules | VoiceModule manifest with declared params. sine, saw-lead, fm, beepbox-chip built in |
 | Project | schema v1, immutable track note and voice param edits, KDL canonical file (`src/project-kdl.ts`), inline `pattern` or named `clip`/`place`, preserved opaque `unknownNodes`, golden render regression tests |
 | Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. |
@@ -48,7 +48,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Penpot plugin from `studio/modules.json` builds v1 Inspector param rows. Layout is locked, do not reopen it before M4.
-- **Core (M2):** Stereo mix + generic param-slice ABI + `rustysynth` (`.sf2`) voice in `dsp/src/lib.rs` (hash-checked external `.sf2` asset) for the first multi-track KDL beat.
+- **Core (M2):** Author and render one multi-track KDL beat via `bun run render:project` (stereo WAV proof-of-done for M2).
 
 ## Parked
 
