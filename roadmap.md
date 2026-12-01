@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Penpot plugin reads `studio/modules.json` for the v1 Inspector | Penpot instantiates param rows for `sine` and `saw-lead` |
-| Core | M2 | Stateless `noise` + closed-form `modal` / ratio-harmonic voice in `src/voice.ts` and `dsp/src/lib.rs` | Tests pass, TS/wasm parity in `bench:dsp`, rendered WAV heard |
+| Core | M2 | KDL named `clip`/`place` + unknown-node preservation + golden render tests, then stereo mix + `rustysynth` (`.sf2`) in `dsp/src/lib.rs` | Tests + `fast-check` round-trip pass, stereo SF2 KDL beat renders cleanly via CLI |
 
 ## Milestones
 
@@ -31,36 +31,37 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 
 ### M2: First real textured beat
 
-Goal: replace BeepBox textures with a real multi-track beat rendered from a plain KDL project file.
+Goal: replace BeepBox textures with a real multi-track beat rendered from a plain KDL project file (rough composition first via SoundFonts, custom DSP textures second).
 
-- [ ] Add stateless `noise` and closed-form `modal` / ratio-harmonic voices (`src/voice.ts`, `src/modules/builtin-voices.ts`)
-- [ ] Add NaN/inf check after render slots (`src/render.ts`)
+- [ ] KDL named `clip` / `place` arrangement schema + preserved opaque unknown nodes + golden render tests (`src/project.ts`, `src/project-kdl.ts`)
+- [ ] Add NaN/inf check after render slots (`src/render.ts`) + seeded `fast-check` / `proptest` invariants
 - [x] Block render seam (`createBlockRenderer`) + Rust/WASM engine (`dsp/`) with TS parity and timing bench (`bun run bench:dsp`)
 - [x] KDL as canonical project file (`src/project-kdl.ts`, `demo-project.kdl`), byte-identical render to the old JSON
-- [ ] Author and render one multi-track KDL beat (drums/noise + bass + modal/harmonic voice) via `bun run render:project`
+- [ ] Stereo mix + generic param-slice ABI + `rustysynth` (`.sf2`) voice in `dsp/src/lib.rs` (hash-checked external `.sf2` asset)
+- [ ] Author and render one multi-track KDL beat via `bun run render:project`
 
-**Done when:** checked-in KDL beat renders via CLI to a clean WAV and is listened to.
+**Done when:** checked-in KDL beat renders via CLI to a clean stereo WAV and is listened to.
 
 ### M3: Extensible kernel seams
 
 Goal: prove Gridforge's differentiator (pi-style seams without forking).
 
-- [ ] Stateful voices (filtered noise, delay/feedback)
+- [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
 
-**Done when:** one song uses two rulesets, one modifier, and data presets over unchanged `schedule.ts`.
+**Done when:** one song uses two rulesets, one modifier, and data presets/DSP graph over unchanged `schedule.ts`.
 
 ### M4: First playable Studio shell
 
-Goal: live loop-tweak workflow in browser over the same headless kernel.
+Goal: live loop-tweak workflow in browser over the same headless kernel (Model A: vanilla TS + PMD DOM controls + swappable GPU canvas + Rust/WASM playback).
 
-- [x] Immutable project edits for adding and removing notes and changing voice params. Edited v1 JSON renders.
-- [ ] Studio command layer + undo over project edits
-- [ ] Minimal shell wired to M1 wireframe (`Transport` + `Editor` + auto-generated `Inspector` fallback)
-- [ ] Real-time playback parity check against CLI WAV export
+- [x] Immutable project edits for adding and removing notes and changing voice params.
+- [ ] Command layer + undo (`addNote`, `removeNote`, clip placement, param edits) + Rust transport clock & voice pool
+- [ ] Minimal hybrid shell wired to M1 wireframe (PMD DOM `Transport` + auto-generated `Inspector`, swappable GPU canvas `Pattern Grid` + `Bar-Cell Arranger` over `place` rows, zero idle rAF on pause)
+- [ ] Real-time playback parity check against CLI WAV export (tolerance-bounded) + Playwright axe/geometry/idle-rAF sweep
 
-**Done when:** edit notes and tweak params live without restart, export matches CLI render.
+**Done when:** edit notes and tweak params live without restart, export matches CLI render within float tolerance.
 
 ## Icebox
 
@@ -68,13 +69,14 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 
 | idea | unlock trigger |
 |------|----------------|
-| Hybrid ~20 ms transient WAV + modal sustain | M2 modal attacks sound too soft on a real beat |
-| Hash-pinned MIT SoundFont node (`MS Basic.sf2` via `rustysynth`/FluidSynth) | A real song needs GM/orchestral texture |
+| Hybrid ~20 ms transient WAV + modal sustain | M3 modal attacks sound too soft on a real beat |
 | Offline DDSP sample-to-patch fitter (`PyTorch` + MR-STFT/JTFS) | M3 preset schema is stable |
 | Sidechain mix stage | A real beat needs kick-ducked bus |
+| Timeline audio-stem clips (long WAV regions) | A real song needs vocals or bounced stems on the timeline |
 | Studio sharing, packs, `studio.lock`, layered declarative config | 2+ real Studio mods exist |
 | Niri strip shell: Seed/Grow/Sound workspaces, focused pane + peeks, docks/floats, role swap | v1 3-pane shell edits one full song end to end |
 | 3x3 proximity jump, gamepad bindings, command palette, onboarding window | v1 3-pane shell edits one full song end to end |
+| Native Rust `wgpu` desktop GUI (replacing browser shell) | Model A browser/PWA shell hits real platform ceilings |
 | 960 vs 1360 PPQ test, render CLI Nix flake, spaced repetition deck | Dedicated side-quest round |
 
 ## Revisions
@@ -85,6 +87,7 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-11-27 | Pulled Rust/WASM DSP from Icebox as a measured Core slice, ahead of M2 voices | Owner wants resource-optimal and wasm-compatible core. TS hit 3.22 ms on a 2.667 ms block, wasm max 0.94 ms (`findings.md` Decision 12) |
 | 2026-11-27 | Pulled KDL from Icebox: canonical project file now, ahead of M2 voices (done as the Core slice) | Text-friendly composition is an intent. Switching with one demo file costs less than after real songs exist |
 | 2026-11-27 | Locked Studio v1 to JukeBox-first fixed 3 panes (Grid, Bar-Cell Arranger, Inspector) + Transport. Niri workspaces and extra input layers to Icebox | Slots draft + 10 gates caused choice paralysis. jukebox-exp layout is familiar, its regressions sit in coupled state, not layout |
+| 2026-11-30 | Pulled `rustysynth` (`.sf2`), stereo mix, and KDL `clip`/`place` + unknown-node preservation into M2; moved `noise`/`modal` into M3 flat DSP graph; locked Model A hybrid Studio + fuzz/Playwright verification | Rough composition first, custom DSP textures second (`findings.md` Decisions 13-15); JukeBox-Exp Probe A/B + PMD hardening proved Model A hybrid GPU+DOM and `fast-check` invariant value |
 | 2026-12-05 | Implemented the 960 PPQ timing kernel in Gritforge | Gritforge tests and renders run from a standalone checkout |
 | 2026-12-05 | Paused M2 for one M4 slice, then restored M2 to Active | Studio can edit project snapshots through core and render the resulting v1 JSON |
 | 2026-12-05 | Added the BeepBox-inspired chip voice test module | Pulse lead and triangle bass render from v1 JSON through `VoiceModule` |
