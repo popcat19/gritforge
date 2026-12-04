@@ -48,7 +48,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Penpot plugin from `studio/modules.json` builds v1 Inspector param rows. Layout is locked, do not reopen it before M4.
-- **Core (M2):** Listen to the stereo WAV from `first-beat.kdl` and confirm the mix. CLI render verified at 756,000 frames, 44.1 kHz, with no clipping.
+- **Core:** M2 complete. Owner listened to `first-beat.kdl` after the CLI rendered 756,000 stereo frames at 44.1 kHz with no clipping. M3 is next in `roadmap.md`.
 
 ## Render the first beat
 

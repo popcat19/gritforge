@@ -15,7 +15,6 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Penpot plugin reads `studio/modules.json` for the v1 Inspector | Penpot instantiates param rows for `sine` and `saw-lead` |
-| Core | M2 | Listen to `first-beat.kdl` stereo render | Confirm the rendered mix by ear |
 
 ## Milestones
 
@@ -39,7 +38,7 @@ Goal: replace BeepBox textures with a real multi-track beat rendered from a plai
 - [x] KDL as canonical project file (`src/project-kdl.ts`, `demo-project.kdl`), byte-identical render to the old JSON
 - [x] Stereo mix + generic param-slice ABI + `rustysynth` (`.sf2`) voice in `dsp/src/lib.rs` and `src/dsp-wasm.ts` (hash-checked external `.sf2` asset + synthetic test SF2)
 - [x] Author and render `first-beat.kdl` via `bun run render:project` (eight bars, 756,000 stereo frames at 44.1 kHz)
-- [ ] Listen to the rendered beat
+- [x] Listen to the rendered beat (owner confirmed)
 
 **Done when:** checked-in KDL beat renders via CLI to a clean stereo WAV and is listened to.
 
