@@ -36,8 +36,8 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Render | block seam (`createBlockRenderer`, no allocation in `process`), NaN/inf sample guard (`assertFiniteSamples`), gain, per-note envelope, peak normalize, mix-level distortion |
 | DSP engine | Rust in `dsp/`, wasm32 C ABI (`gf_params_ptr`, `gf_add_track_params`, `gf_sf2_alloc`/`gf_sf2_commit`, `gf_out_l_ptr`/`gf_out_r_ptr`), stereo equal-power pan, `rustysynth` `.sf2` playback, non-finite guard, `proptest` + `fast-check` invariants, parity 1.43e-6. `bun run build:dsp`, `bun run bench:dsp` |
 | Modules | VoiceModule manifest with declared params. sine, saw-lead, fm, beepbox-chip built in |
-| Project | schema v1, immutable track note and voice param edits, KDL canonical file (`src/project-kdl.ts`), inline `pattern` or named `clip`/`place`, preserved opaque `unknownNodes`, golden render regression tests |
-| Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. |
+| Project | schema v1, immutable inline note and voice param edits, KDL canonical file (`src/project-kdl.ts`), inline `pattern` or named `clip`/`place`, preserved opaque `unknownNodes`, golden render regression tests |
+| Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. `first-beat.kdl` eight-bar stereo beat, verified by CLI. |
 | Docs | `roadmap.md`, `conventions.md`, `findings.md`, `studio/modules-spec.md`, `studio/workflow-intents.md`, `studio/mobile-ux-gates.md`, render pipeline page in `~/.agent/diagrams/` |
 | Studio v1 | locked: JukeBox-first fixed 3 panes (Pattern Grid, Bar-Cell Arranger, Inspector) + Transport. Model A hybrid (PMD DOM controls + swappable GPU canvas + Rust/WASM playback) verified via `JukeBox-Exp` Probe A/B and `PMD` hardening. Wireframe at `~/.agent/diagrams/gritforge-studio-v1-ux.html`. Niri workspaces deferred |
 
@@ -48,7 +48,24 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Penpot plugin from `studio/modules.json` builds v1 Inspector param rows. Layout is locked, do not reopen it before M4.
-- **Core (M2):** Author and render one multi-track KDL beat via `bun run render:project` (stereo WAV proof-of-done for M2).
+- **Core (M2):** Listen to the stereo WAV from `first-beat.kdl` and confirm the mix. CLI render verified at 756,000 frames, 44.1 kHz, with no clipping.
+
+## Render the first beat
+
+`first-beat.kdl` pins TimGM6mb from Debian’s `timgm6mb-soundfont` 1.3-5 package. The CLI checks the SoundFont SHA-256 before rendering.
+
+```bash
+(
+  set -euo pipefail
+  beat_tmp=$(mktemp -d)
+  trap 'rm -rf "$beat_tmp"' EXIT
+  curl -fsSL https://deb.debian.org/debian/pool/main/t/timgm6mb-soundfont/timgm6mb-soundfont_1.3-5_all.deb -o "$beat_tmp/font.deb"
+  ar p "$beat_tmp/font.deb" data.tar.xz | tar -xJf - -C "$beat_tmp" ./usr/share/sounds/sf2/TimGM6mb.sf2
+  install -Dm644 "$beat_tmp/usr/share/sounds/sf2/TimGM6mb.sf2" samples/timgm6mb.sf2
+)
+bun run build:dsp
+bun run render:project first-beat.kdl /tmp/gritforge-first-beat.wav
+```
 
 ## Parked
 

@@ -36,6 +36,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/project-kdl.ts`: Purpose: format and parse project schema v1 as KDL, the canonical project file.
 - `src/project-kdl.test.ts`: Purpose: KDL layout, one-line diff, round trip, and strict parse error tests.
 - `demo-project.kdl`: Purpose: two-track demo project for `bun run render:project`.
+- `first-beat.kdl`: Purpose: eight-bar beat with reusable clips, hash-pinned GM instruments, and an FM lead. LLM-built.
 - `src/render-project.ts`: Purpose: block renderer for a Project (setup allocates, process writes preallocated buffers) and one-shot renderProject.
 - `src/dsp-wasm.ts`: Purpose: load the Rust DSP wasm and expose it as a mono/stereo BlockRenderer with generic param-slice ABI and SoundFont (.sf2) voices.
 - `src/dsp-wasm.test.ts`: Purpose: tests for Rust/WASM generic param-slice ABI, stereo pan mix, wav16Stereo, and rustysynth SF2 playback.

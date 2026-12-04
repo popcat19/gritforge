@@ -1,0 +1,130 @@
+// Purpose: first multitrack KDL beat, using GM instruments and built-in FM. LLM-built.
+gritforge-project version=1 tempo=112
+
+soundfont "gm" path="samples/timgm6mb.sf2" sha256="c5378b62028c920cb11e4803327983fee2f2cdff5dc89c708e39da417e51c854"
+
+clip "drums" length=3840 {
+    note start=0 length=240 pitch=36 velocity=0.93
+    note start=0 length=120 pitch=42 velocity=0.58
+    note start=480 length=120 pitch=42 velocity=0.36
+    note start=730 length=120 pitch=42 velocity=0.28
+    note start=960 length=240 pitch=38 velocity=0.82
+    note start=960 length=120 pitch=42 velocity=0.52
+    note start=1450 length=240 pitch=36 velocity=0.72
+    note start=1450 length=120 pitch=42 velocity=0.42
+    note start=1920 length=120 pitch=42 velocity=0.57
+    note start=2170 length=240 pitch=36 velocity=0.86
+    note start=2410 length=120 pitch=46 velocity=0.44
+    note start=2880 length=240 pitch=38 velocity=0.88
+    note start=2880 length=120 pitch=42 velocity=0.55
+    note start=3370 length=120 pitch=42 velocity=0.33
+}
+
+clip "drum-fill" length=3840 {
+    note start=0 length=240 pitch=36 velocity=0.94
+    note start=0 length=120 pitch=42 velocity=0.58
+    note start=480 length=120 pitch=42 velocity=0.36
+    note start=960 length=240 pitch=38 velocity=0.84
+    note start=960 length=120 pitch=42 velocity=0.52
+    note start=1450 length=240 pitch=36 velocity=0.72
+    note start=1450 length=120 pitch=42 velocity=0.42
+    note start=1920 length=120 pitch=42 velocity=0.57
+    note start=2170 length=240 pitch=36 velocity=0.86
+    note start=2410 length=120 pitch=46 velocity=0.44
+    note start=2880 length=240 pitch=38 velocity=0.89
+    note start=3130 length=120 pitch=38 velocity=0.38
+    note start=3360 length=180 pitch=45 velocity=0.72
+    note start=3600 length=180 pitch=43 velocity=0.81
+}
+
+clip "bass" length=15360 {
+    note start=0 length=690 pitch=38 velocity=0.91
+    note start=1450 length=420 pitch=45 velocity=0.71
+    note start=2170 length=630 pitch=38 velocity=0.86
+    note start=3370 length=380 pitch=36 velocity=0.66
+    note start=3840 length=690 pitch=34 velocity=0.91
+    note start=5290 length=420 pitch=41 velocity=0.72
+    note start=6010 length=640 pitch=34 velocity=0.84
+    note start=7210 length=370 pitch=33 velocity=0.67
+    note start=7680 length=690 pitch=31 velocity=0.91
+    note start=9130 length=420 pitch=38 velocity=0.73
+    note start=9850 length=630 pitch=43 velocity=0.82
+    note start=11050 length=370 pitch=32 velocity=0.66
+    note start=11520 length=690 pitch=33 velocity=0.92
+    note start=12970 length=400 pitch=40 velocity=0.72
+    note start=13690 length=560 pitch=33 velocity=0.85
+    note start=14880 length=220 pitch=37 velocity=0.71
+}
+
+clip "keys" length=15360 {
+    note start=480 length=1280 pitch=53 velocity=0.73
+    note start=480 length=1280 pitch=57 velocity=0.65
+    note start=480 length=1280 pitch=60 velocity=0.69
+    note start=480 length=1280 pitch=64 velocity=0.76
+    note start=2410 length=410 pitch=57 velocity=0.52
+    note start=2410 length=410 pitch=64 velocity=0.65
+    note start=4320 length=1280 pitch=53 velocity=0.70
+    note start=4320 length=1280 pitch=57 velocity=0.64
+    note start=4320 length=1280 pitch=60 velocity=0.70
+    note start=4320 length=1280 pitch=62 velocity=0.73
+    note start=6250 length=410 pitch=57 velocity=0.49
+    note start=6250 length=410 pitch=65 velocity=0.62
+    note start=8160 length=1280 pitch=53 velocity=0.69
+    note start=8160 length=1280 pitch=57 velocity=0.63
+    note start=8160 length=1280 pitch=58 velocity=0.68
+    note start=8160 length=1280 pitch=62 velocity=0.74
+    note start=10090 length=410 pitch=58 velocity=0.56
+    note start=10090 length=410 pitch=69 velocity=0.65
+    note start=12000 length=1280 pitch=55 velocity=0.71
+    note start=12000 length=1280 pitch=58 velocity=0.61
+    note start=12000 length=1280 pitch=61 velocity=0.70
+    note start=12000 length=1280 pitch=64 velocity=0.74
+    note start=13930 length=410 pitch=58 velocity=0.52
+    note start=13930 length=410 pitch=61 velocity=0.62
+}
+
+clip "lead" length=15360 {
+    note start=1450 length=270 pitch=69 velocity=0.70 attackMs=3 releaseMs=45
+    note start=1920 length=420 pitch=72 velocity=0.86 attackMs=3 releaseMs=70
+    note start=2410 length=260 pitch=76 velocity=0.67 attackMs=3 releaseMs=48
+    note start=3130 length=570 pitch=74 velocity=0.78 attackMs=3 releaseMs=85
+    note start=4810 length=390 pitch=69 velocity=0.70 attackMs=3 releaseMs=60
+    note start=5530 length=240 pitch=72 velocity=0.65 attackMs=3 releaseMs=48
+    note start=6010 length=640 pitch=77 velocity=0.83 attackMs=3 releaseMs=85
+    note start=9130 length=270 pitch=74 velocity=0.73 attackMs=3 releaseMs=48
+    note start=9610 length=420 pitch=77 velocity=0.82 attackMs=3 releaseMs=70
+    note start=10090 length=260 pitch=81 velocity=0.64 attackMs=3 releaseMs=48
+    note start=10810 length=570 pitch=79 velocity=0.80 attackMs=3 releaseMs=85
+    note start=12600 length=380 pitch=76 velocity=0.71 attackMs=3 releaseMs=60
+    note start=13190 length=250 pitch=73 velocity=0.77 attackMs=3 releaseMs=45
+    note start=13690 length=600 pitch=74 velocity=0.83 attackMs=3 releaseMs=90
+}
+
+track "Kit" gain=0.83 pan=0 soundfont="gm" {
+    voice "sf2" bank=0 preset=0 channel=9
+    place clip="drums" at=0
+    place clip="drums" at=3840
+    place clip="drums" at=7680
+    place clip="drum-fill" at=11520
+    place clip="drums" at=15360
+    place clip="drums" at=19200
+    place clip="drums" at=23040
+    place clip="drums" at=26880
+}
+
+track "Finger Bass" gain=0.75 pan=0 soundfont="gm" {
+    voice "sf2" bank=0 preset=33
+    place clip="bass" at=0
+    place clip="bass" at=15360
+}
+
+track "Electric Piano" gain=0.78 pan=-0.38 soundfont="gm" {
+    voice "sf2" bank=0 preset=4
+    place clip="keys" at=0
+    place clip="keys" at=15360
+}
+
+track "FM Lead" gain=0.48 pan=0.42 {
+    voice "fm" carrierRatio=1 modRatio=2 modIndex=1.8
+    place clip="lead" at=15360
+}
