@@ -1,5 +1,6 @@
 import { fm } from "../fm-voice.ts";
 import { distort, saw, sine, stack } from "../voice.ts";
+import { beepboxChipModule } from "./beepbox-chip.ts";
 import type { VoiceModule } from "./voice-module.ts";
 
 export const sineModule: VoiceModule = {
@@ -34,7 +35,7 @@ export const fmModule: VoiceModule = {
 	create: (v) => fm(v.carrierRatio!, v.modRatio!, v.modIndex!),
 };
 
-export const voiceModules: VoiceModule[] = [sineModule, sawLeadModule, fmModule];
+export const voiceModules: VoiceModule[] = [sineModule, sawLeadModule, fmModule, beepboxChipModule];
 
 export function getVoiceModule(id: string): VoiceModule {
 	const module = voiceModules.find((voiceModule) => voiceModule.id === id);

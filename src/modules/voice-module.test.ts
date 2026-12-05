@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { distort, saw, sine, stack } from "../voice.ts";
-import { sawLeadModule, sineModule, voiceModules } from "./builtin-voices.ts";
+import { getVoiceModule, sawLeadModule, sineModule, voiceModules } from "./builtin-voices.ts";
 import { defaults, instantiate } from "./voice-module.ts";
 
 const SR = 48000;
@@ -45,6 +45,29 @@ test("out of range values clamp and layers round to an integer", () => {
 	const r = instantiate(sawLeadModule, { layers: 2.6 });
 	const three = instantiate(sawLeadModule, { layers: 3 });
 	expect(r(330, 17, SR)).toBeCloseTo(three(330, 17, SR), 12);
+});
+
+test("chip pulse width changes the duty cycle while keeping the mean at zero", () => {
+	const module = getVoiceModule("beepbox-chip");
+	const samples = (pulseWidth: number) => {
+		const voice = instantiate(module, { pulseWidth });
+		return Array.from({ length: 100 }, (_, i) => voice(480, i, SR));
+	};
+	for (const [width, count] of [[0.125, 13], [0.25, 25], [0.5, 50]]) {
+		const cycle = samples(width);
+		expect(cycle.filter((v) => v > 0)).toHaveLength(count);
+		expect(cycle.reduce((sum, v) => sum + v, 0)).toBeCloseTo(0, 10);
+	}
+});
+
+test("chip waveform selects distinct bounded voices", () => {
+	const module = getVoiceModule("beepbox-chip");
+	const cycles = [0, 1, 2].map((waveform) => {
+		const voice = instantiate(module, { waveform });
+		return Array.from({ length: 100 }, (_, i) => voice(480, i, SR));
+	});
+	for (const cycle of cycles) expect(cycle.every((v) => Math.abs(v) <= 1)).toBe(true);
+	for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) expect(cycles[a]).not.toEqual(cycles[b]);
 });
 
 test("unknown parameter ids are rejected", () => {

@@ -48,6 +48,16 @@ describe("renderProject", () => {
 		expect(before.slice(secondHalf).every((sample) => sample === 0)).toBe(true);
 	});
 
+	test("renders a chip voice and applies project parameter edits", () => {
+		const project = addTrack(emptyProject(120), track("beepbox-chip"));
+		const edited = setTrackVoiceParam(project, 0, "pulseWidth", 0.125);
+		const before = renderProject(project, 44100);
+		const after = renderProject(edited, 44100);
+		expect(before.some((sample) => sample !== 0)).toBe(true);
+		expect(after.every(Number.isFinite)).toBe(true);
+		expect(after).not.toEqual(before);
+	});
+
 	test("unknown moduleId throws", () => {
 		const p = addTrack(emptyProject(120), track("does-not-exist"));
 		expect(() => renderProject(p, 44100)).toThrow();

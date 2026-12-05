@@ -37,5 +37,62 @@
         "default": 4
       }
     ]
+  },
+  {
+    "id": "fm",
+    "kind": "voice",
+    "defaultValues": {
+      "carrierRatio": 1,
+      "modRatio": 2,
+      "modIndex": 5
+    },
+    "params": [
+      {
+        "id": "carrierRatio",
+        "label": "CarrierRatio",
+        "min": 0.1,
+        "max": 8,
+        "default": 1
+      },
+      {
+        "id": "modRatio",
+        "label": "ModRatio",
+        "min": 0.1,
+        "max": 8,
+        "default": 2
+      },
+      {
+        "id": "modIndex",
+        "label": "ModIndex",
+        "min": 0,
+        "max": 20,
+        "default": 5
+      }
+    ]
+  },
+  {
+    "id": "beepbox-chip",
+    "kind": "voice",
+    "defaultValues": {
+      "waveform": 0,
+      "pulseWidth": 0.5
+    },
+    "params": [
+      {
+        "id": "waveform",
+        "label": "Waveform (0 Pulse, 1 Triangle, 2 Saw)",
+        "min": 0,
+        "max": 2,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "pulseWidth",
+        "label": "Pulse Width",
+        "min": 0.125,
+        "max": 0.5,
+        "default": 0.5
+      }
+    ]
   }
 ]

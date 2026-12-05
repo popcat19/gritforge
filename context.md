@@ -17,7 +17,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/fm-voice.ts`: Purpose: two-operator FM synthesis voice.
 - `src/fm-voice.test.ts`: Purpose: FM voice output, modulation, and purity tests.
 - `src/modules/voice-module.ts`: Purpose: VoiceModule manifest, parameter normalization, and voice instantiation.
-- `src/modules/builtin-voices.ts`: Purpose: registry and lookup for sine, saw-lead, and FM voices.
+- `src/modules/builtin-voices.ts`: Purpose: registry and lookup for built-in voice modules.
+- `src/modules/beepbox-chip.ts`: Purpose: chip voice with pulse, triangle, and saw for Studio tests. LLM-built.
 - `src/modules/voice-module.test.ts`: Purpose: manifest contract tests.
 - `src/wav-read.ts`: Purpose: decode 16-bit PCM WAV to mono float with its sample rate.
 - `src/wav-read.test.ts`: Purpose: WAV decoder tests.
@@ -36,6 +37,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.
 - `src/render-project-cli.ts`: Purpose: CLI that renders a project JSON file to WAV.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
+- `demo-beepbox-chip.json`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
 - `studio/emit-modules.ts`: Purpose: emit studio/modules.json from the voice module registry for the Penpot plugin.
 - `studio/modules-spec.md`: Purpose: Penpot-compatible component contract mapping ParamSpec to controls.
 - `studio/modules.json`: Purpose: generated voice module manifest consumed by the Penpot plugin.

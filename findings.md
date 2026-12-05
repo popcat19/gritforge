@@ -31,6 +31,7 @@ Stop after any row. Each row works alone.
 12. **TS reference DSP first, WASM/native behind the same seam.** Pure TS/Bun has no real-time deadline for offline render and keeps custom modules zero-toolchain. Swap hot built-in primitives to Rust/WASM or Faust behind `VoiceModule` only when real-time `AudioWorklet` polyphony measurements require SIMD and zero GC pauses.
 13. **Gritforge owns its timing kernel.** The local kernel defines 960 PPQ and converts ticks to seconds and seconds to fractional sample positions. Scheduling rounds each note boundary to the nearest sample.
 14. **Studio edits a project snapshot through core.** `addTrackNote`, `removeTrackNote`, and `setTrackVoiceParam` return another v1 project. Voice param edits store only the edited override and use the same clamping and rounding as render.
+15. **One module can expose several chip waveforms.** `beepbox-chip` declares waveform and pulse width. The v1 project stores those numbers and Studio can edit them through the existing manifest.
 
 ## Open
 

@@ -34,9 +34,9 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Voices | sine, polyBLEP saw, FM, detune stack, tanh distort, sample playback |
 | Note fields | offset, rate, reverse, velocity, attackMs, releaseMs |
 | Render | gain option, per-note envelope, peak normalize, mix-level distortion |
-| Modules | VoiceModule manifest with declared params. sine, saw-lead, fm built in |
+| Modules | VoiceModule manifest with declared params. sine, saw-lead, fm, beepbox-chip built in |
 | Project | schema v1, immutable track note and voice param edits, edited JSON round trip |
-| Demos | `bun run render` chord. `bun run chop` amen chops. `bun run render:project` from JSON |
+| Demos | Chord (`bun run render`), amen chops (`bun run chop`), and chip voice (`bun run render:project demo-beepbox-chip.json out-project.wav`) |
 | Docs | `roadmap.md`, `conventions.md`, `findings.md`, `studio/modules-spec.md`, `studio/workflow-intents.md`, `studio/mobile-ux-gates.md`, render pipeline page in `~/.agent/diagrams/` |
 | Studio intents | wireframe/flowchart work active: desktop + keyboard first (handheld-safe), 3-tier acoustic texture ladder, Gridforge seam alignment |
 
