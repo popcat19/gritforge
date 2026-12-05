@@ -1,6 +1,6 @@
 # Conventions
 
-Purpose: key gridforge principles this prototype follows. Sources: `~/gridforge/ideas/vision.md` and the Studio slots draft. Gridforge decides. Gritforge only tests.
+Purpose: Gritforge design principles. Design references include `~/gridforge/ideas/vision.md` and the Studio slots draft.
 
 ## Headless first
 
@@ -56,7 +56,7 @@ Why: debug by rendering and asserting. No click path to reproduce a bug. A host 
 
 ## Gritforge only
 
-- LLM-built, disposable. Never merge code into gridforge.
+- LLM-built. Optional Gridforge ports are hand-written.
 - Findings go to docs as decisions. Open questions stay open.
 - `~/gridforge` is read only.
 - No layout until the user picks one.

@@ -79,3 +79,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | date | change | why |
 |------|--------|-----|
 | 2026-11-25 | Created roadmap with M1 Studio wireframe lead + 1 Core / 1 Studio WIP cap | Ground progression in Gridforge seams and stop feature bloat |
+| 2026-12-05 | Implemented the 960 PPQ timing kernel in Gritforge | Gritforge tests and renders run from a standalone checkout |

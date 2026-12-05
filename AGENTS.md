@@ -1,6 +1,6 @@
 # AGENTS
 
-Purpose: disposable LLM-built prototype of the gridforge idea.
+Purpose: standalone LLM-built audio tool based on the Gridforge idea.
 
 ## Entry points
 
@@ -11,8 +11,8 @@ Purpose: disposable LLM-built prototype of the gridforge idea.
 | `context.md` | rules and one-line purpose per source file |
 | `findings.md` | decisions in port order for hand-writing gridforge |
 | `conventions.md` | key gridforge principles: headless first, core and Studio apart |
-| `src/kernel.ts` | gridforge time re-export, PPQ 960 |
-| `~/gridforge/ideas/vision.md` | the idea this prototype tests (read only) |
+| `src/kernel.ts` | time conversions, PPQ 960 |
+| `~/gridforge/ideas/vision.md` | design reference (read only) |
 | `~/syncthing-shared/gridforge-studio-slots.md` | Studio slot and mod contract |
 | `~/syncthing-shared/Designing Gridforge’s Modular Audio Framework ch1-trim.md` | Gridforge architectural seam mapping and anti-v0-bloat rules |
 
@@ -21,14 +21,14 @@ Purpose: disposable LLM-built prototype of the gridforge idea.
 ```bash
 bun install
 bun test ./src
-bunx tsc -p .
+bunx --package typescript@5.9.3 tsc -p .
 bun run render
 ```
 
 ## Source layout
 
 ```
-src/kernel.ts                  # re-export from ../../gridforge/time.ts
+src/kernel.ts                  # time conversions, PPQ 960
 src/pattern.ts                 # immutable Pattern and Note ops, ticks
 src/schedule.ts                # pattern to sample events via kernel
 src/voice.ts                   # Voice type, sine, saw, stack, distort
@@ -61,9 +61,9 @@ studio/                        # module spec, emitter, workflow intents, mobile 
 
 ## Sync
 
-New device: clone gritforge next to gridforge, then `bun install`.
+New device: clone this repo, then `bun install`.
 
 ## Deploy
 
-Remote: GitHub `popcat19/gritforge`. Pages workflow (`.github/workflows/pages.yml`) is manual (`workflow_dispatch`) only; push CI is disabled.
-CI has no ../gridforge checkout. Build into `site/` locally and commit, or vendor the kernel before CI builds.
+GitHub `popcat19/gritforge` serves the committed `site/` directory.
+Run `.github/workflows/pages.yml` manually with `workflow_dispatch`.

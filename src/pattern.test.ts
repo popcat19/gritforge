@@ -22,6 +22,11 @@ test("schedule maps ticks to samples via kernel", () => {
 	expect(schedule(q, 120, 48000)).toEqual([{ startSample: 24000, endSample: 48000, pitch: 60 }]);
 });
 
+test("schedule rounds fractional sample positions at each note boundary", () => {
+	const q = addNote(p, { start: 16, length: 1, pitch: 60 });
+	expect(schedule(q, 120, 44100)).toEqual([{ startSample: 368, endSample: 390, pitch: 60 }]);
+});
+
 test("addNote accepts chop fields and validates them", () => {
 	const q = addNote(p, { start: 0, length: 120, pitch: 60, offset: 0.25, rate: 1.5, reverse: true, velocity: 0.8 });
 	expect(q.notes[0]).toMatchObject({ offset: 0.25, rate: 1.5, reverse: true, velocity: 0.8 });

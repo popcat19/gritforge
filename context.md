@@ -1,14 +1,14 @@
 # gritforge
 
-Disposable LLM-built prototype of the gridforge idea. Gridforge stays hand-written and is imported read-only. Findings go back as written decisions, never as merged code.
+Standalone LLM-built audio tool based on the Gridforge idea. Findings document decisions for an optional hand-written Gridforge port.
 
 Rules: grow one kernel-backed slice per round. No layout until the user picks it. PMD applies to any UI.
 
 - `status.md`: Purpose: live state, intent, next step, and resume steps for any new session or device.
 - `roadmap.md`: Purpose: living milestone tracker with 1 Core + 1 Studio WIP cap, proof-of-done gates, and Icebox unlock triggers.
 - `findings.md`: Purpose: decisions from gritforge in the order to rewrite them by hand in gridforge.
-- `conventions.md`: Purpose: key gridforge principles this prototype follows, including headless first.
-- `src/kernel.ts`: Purpose: re-export gridforge time functions, set PPQ 960.
+- `conventions.md`: Purpose: Gritforge design principles, including headless first.
+- `src/kernel.ts`: Purpose: define 960 PPQ and convert ticks and seconds for scheduling. LLM-built.
 - `src/pattern.ts`: Purpose: immutable Pattern and Note operations in ticks.
 - `src/pattern.test.ts`: Purpose: immutable Pattern and Note operation tests.
 - `src/schedule.ts`: Purpose: pattern to sample-position events via kernel time.
