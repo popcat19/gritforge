@@ -35,7 +35,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Note fields | offset, rate, reverse, velocity, attackMs, releaseMs |
 | Render | gain option, per-note envelope, peak normalize, mix-level distortion |
 | Modules | VoiceModule manifest with declared params. sine, saw-lead, fm built in |
-| Project | schema v1, JSON round trip, forward compatible |
+| Project | schema v1, immutable track note and voice param edits, edited JSON round trip |
 | Demos | `bun run render` chord. `bun run chop` amen chops. `bun run render:project` from JSON |
 | Docs | `roadmap.md`, `conventions.md`, `findings.md`, `studio/modules-spec.md`, `studio/workflow-intents.md`, `studio/mobile-ux-gates.md`, render pipeline page in `~/.agent/diagrams/` |
 | Studio intents | wireframe/flowchart work active: desktop + keyboard first (handheld-safe), 3-tier acoustic texture ladder, Gridforge seam alignment |
@@ -47,7 +47,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. Che
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** settle open questions in `studio/workflow-intents.md` + Studio UX wireframes/flowcharts, then Penpot plugin from `studio/modules.json`.
-- **Core (M2):** stateless `noise` + closed-form `modal` / ratio-harmonic voices in `src/voice.ts`, then NaN/inf render guard and first real textured JSON beat.
+- **Core (M2):** resume stateless `noise` + closed-form `modal` / ratio-harmonic voices, then the NaN/inf render guard and first textured JSON beat.
 
 ## Parked
 

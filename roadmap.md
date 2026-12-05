@@ -53,7 +53,8 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 
 Goal: live loop-tweak workflow in browser over the same headless kernel.
 
-- [ ] Command layer + undo (`addNote`, `removeNote`, param edits)
+- [x] Immutable project edits for adding and removing notes and changing voice params. Edited v1 JSON renders.
+- [ ] Studio command layer + undo over project edits
 - [ ] Minimal shell wired to M1 wireframe (`Transport` + `Editor` + auto-generated `Inspector` fallback)
 - [ ] Real-time playback parity check against CLI WAV export
 
@@ -80,3 +81,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 |------|--------|-----|
 | 2026-11-25 | Created roadmap with M1 Studio wireframe lead + 1 Core / 1 Studio WIP cap | Ground progression in Gridforge seams and stop feature bloat |
 | 2026-12-05 | Implemented the 960 PPQ timing kernel in Gritforge | Gritforge tests and renders run from a standalone checkout |
+| 2026-12-05 | Paused M2 for one M4 slice, then restored M2 to Active | Studio can edit project snapshots through core and render the resulting v1 JSON |

@@ -35,3 +35,9 @@ export const fmModule: VoiceModule = {
 };
 
 export const voiceModules: VoiceModule[] = [sineModule, sawLeadModule, fmModule];
+
+export function getVoiceModule(id: string): VoiceModule {
+	const module = voiceModules.find((voiceModule) => voiceModule.id === id);
+	if (!module) throw new RangeError(`unknown module ${id}`);
+	return module;
+}

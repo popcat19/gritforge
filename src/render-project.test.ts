@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { PPQ, secondsToSample, ticksToSeconds } from "./kernel.ts";
 import { renderProject } from "./render-project.ts";
-import { addTrack, emptyProject, type ProjectTrack } from "./project.ts";
+import { addTrack, addTrackNote, emptyProject, setTrackVoiceParam, type Project, type ProjectTrack } from "./project.ts";
 
 const track = (moduleId: string, params: Record<string, number> = {}): ProjectTrack => ({
 	voice: { moduleId, params },
@@ -31,6 +31,21 @@ describe("renderProject", () => {
 		const two = renderProject(twoTracks, 44100);
 		const peak = (a: Float32Array) => Math.max(...a.map(Math.abs));
 		expect(peak(two)).toBeGreaterThan(peak(one));
+	});
+
+	test("renders project edits after a v1 JSON round trip", () => {
+		const original = addTrack(emptyProject(120), track("saw-lead"));
+		const withNote = addTrackNote(original, 0, { start: PPQ / 2, length: PPQ / 2, pitch: 67 });
+		const edited = setTrackVoiceParam(withNote, 0, "drive", 12);
+		const restored: Project = JSON.parse(JSON.stringify(edited));
+		const before = renderProject(original, 44100);
+		const after = renderProject(restored, 44100);
+		const secondHalf = after.length / 2;
+		expect(restored.version).toBe(1);
+		expect(after.length).toBe(before.length);
+		expect(after.slice(0, secondHalf)).not.toEqual(before.slice(0, secondHalf));
+		expect(after.slice(secondHalf).some((sample) => sample !== 0)).toBe(true);
+		expect(before.slice(secondHalf).every((sample) => sample === 0)).toBe(true);
 	});
 
 	test("unknown moduleId throws", () => {

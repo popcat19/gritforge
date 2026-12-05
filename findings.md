@@ -30,13 +30,14 @@ Stop after any row. Each row works alone.
 11. **Format-agnostic core, pluggable serialization.** Core operates on typed plain objects (`src/project.ts`). JSON stays the zero-dep canonical and machine format (stable key order, sorted notes, one note per line for clean Git diffs). KDL or TOML loaders belong at the host/CLI boundary if human-edited timelines or node graphs need them later.
 12. **TS reference DSP first, WASM/native behind the same seam.** Pure TS/Bun has no real-time deadline for offline render and keeps custom modules zero-toolchain. Swap hot built-in primitives to Rust/WASM or Faust behind `VoiceModule` only when real-time `AudioWorklet` polyphony measurements require SIMD and zero GC pauses.
 13. **Gritforge owns its timing kernel.** The local kernel defines 960 PPQ and converts ticks to seconds and seconds to fractional sample positions. Scheduling rounds each note boundary to the nearest sample.
+14. **Studio edits a project snapshot through core.** `addTrackNote`, `removeTrackNote`, and `setTrackVoiceParam` return another v1 project. Voice param edits store only the edited override and use the same clamping and rounding as render.
 
 ## Open
 
 - **Rulesets and modifiers.** Current `ProjectNote[]` is one static representation. Proving Gridforge's differentiator needs a second ruleset (step grid or pattern text) and one modifier (groove or transpose).
 - **Stateful voices.** A stateless voice has no phase or filter memory. Closed-form modal resonators, ratio harmonics, and hashed noise fit stateless `Voice`, while time-varying filtered noise (breath, snare wires), biquad filterbanks, supersaw random phase, bellows pitch bend, and waveguide delay/feedback need per-note state.
 - **Sidechain.** Kick envelope scales other voices. Needs a mix stage with cross-track input.
-- **Command layer.** `addNote` and `removeNote` are proto-commands. No names, no log, no undo.
+- **Command layer.** Project edits return new v1 snapshots. Command history and undo remain open. Track and note indices refer to the supplied snapshot. Note insertion can reorder the indices.
 - **960 vs 1360 PPQ.** Not tested here. All timing assumes 960.
 - **Where do modules ship.** Same repo as the renderer here. Whether kernel and Studio mods ship together is undecided. Defer lockfile/registry/pack-sharing machinery until real modules exist (avoid v0 bloat).
 - **Crash recovery.** Synth and watchdog must be separate PIDs. A synth crash does not kill the watchdog. Browser constraints: Web Audio runs in the page process, no fork. Worklet or shared worker only, same PID.

@@ -13,15 +13,16 @@ export function defaults(m: VoiceModule): Record<string, number> {
 	return Object.fromEntries(m.params.map((p) => [p.id, p.default]));
 }
 
+export function normalizeParamValue(param: ParamSpec, value: number): number {
+	const clamped = Math.min(param.max, Math.max(param.min, value));
+	return param.integer ? Math.round(clamped) : clamped;
+}
+
 export function instantiate(m: VoiceModule, overrides: Record<string, number> = {}): Voice {
 	const known = new Set(m.params.map((p) => p.id));
 	for (const id of Object.keys(overrides)) if (!known.has(id)) throw new RangeError(`unknown param ${id} for ${m.id}`);
 	const values = Object.fromEntries(
-		m.params.map((p) => {
-			const raw = overrides[p.id] ?? p.default;
-			const clamped = Math.min(p.max, Math.max(p.min, raw));
-			return [p.id, p.integer ? Math.round(clamped) : clamped];
-		}),
+		m.params.map((p) => [p.id, normalizeParamValue(p, overrides[p.id] ?? p.default)]),
 	);
 	return m.create(values);
 }
