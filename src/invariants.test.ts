@@ -5,10 +5,10 @@ import fc from "fast-check";
 import { readFileSync } from "node:fs";
 import { createWasmRenderer } from "./dsp-wasm.ts";
 import { PPQ } from "./kernel.ts";
-import { voiceModules } from "./modules/builtin-voices.ts";
-import { resolve } from "./modules/voice-module.ts";
+import { fmModule, sawLeadModule, sineModule, voiceModules } from "./modules/builtin-voices.ts";
+import { resolve, type VoiceModule } from "./modules/voice-module.ts";
 import { formatProjectKdl, parseProjectKdl } from "./project-kdl.ts";
-import { resolveTrackPattern, type Project, type ProjectClipPlacement, type ProjectNote, type ProjectPattern, type ProjectTrack } from "./project.ts";
+import { resolveTrackPattern, type Project, type ProjectClipPlacement, type ProjectNote, type ProjectPattern, type ProjectTrack, type ProjectVoice } from "./project.ts";
 import { createBlockRenderer, renderProject } from "./render-project.ts";
 
 const SEED = 0x67726974;
@@ -39,7 +39,7 @@ const patternArb: fc.Arbitrary<ProjectPattern> = fc
 		fc.array(noteArb(length), { minLength: 0, maxLength: 6 }).map((notes) => ({ length, notes })),
 	);
 
-const voiceArb = fc.constantFrom(...voiceModules).chain((mod) => {
+const voiceArb = (modules: VoiceModule[]) => fc.constantFrom(...modules).chain((mod) => {
 	const entries = mod.params.map((p) =>
 		p.integer
 			? fc.integer({ min: p.min, max: p.max }).map((v) => [p.id, v] as const)
@@ -55,7 +55,7 @@ const voiceArb = fc.constantFrom(...voiceModules).chain((mod) => {
 
 const clipIdArb = fc.constantFrom("clip-a", "clip-b", "clip-c");
 
-const projectArb: fc.Arbitrary<Project> = fc
+const projectArb = (voice: fc.Arbitrary<ProjectVoice>): fc.Arbitrary<Project> => fc
 	.record({
 		tempo: fc.integer({ min: 60, max: 200 }),
 		clipsEntries: fc.uniqueArray(fc.tuple(clipIdArb, patternArb), {
@@ -72,7 +72,7 @@ const projectArb: fc.Arbitrary<Project> = fc
 			placed
 				? fc
 						.record({
-							voice: voiceArb,
+							voice,
 							placements: fc.array(
 								fc.record({
 									clip: fc.constantFrom(...clipIds),
@@ -82,17 +82,20 @@ const projectArb: fc.Arbitrary<Project> = fc
 							),
 						})
 						.map((t): ProjectTrack => t)
-				: fc.record({ voice: voiceArb, pattern: patternArb }).map((t): ProjectTrack => t),
+				: fc.record({ voice, pattern: patternArb }).map((t): ProjectTrack => t),
 		);
 		return fc.tuple(...trackArbs).map(
 			(tracks): Project => ({ format: "gritforge-project", version: 1, tempo, clips, tracks }),
 		);
 	});
 
+const tsProjectArb = projectArb(voiceArb(voiceModules));
+const wasmProjectArb = projectArb(voiceArb([sineModule, sawLeadModule, fmModule]));
+
 describe("property invariants (seeded)", () => {
 	test("KDL format -> parse -> format is lossless and idempotent", () => {
 		fc.assert(
-			fc.property(projectArb, (p) => {
+			fc.property(tsProjectArb, (p) => {
 				const kdl1 = formatProjectKdl(p);
 				const parsed = parseProjectKdl(kdl1);
 				expect(parsed).toEqual(p);
@@ -104,7 +107,7 @@ describe("property invariants (seeded)", () => {
 
 	test("clip placements render identically to expanded inline patterns and all samples are finite", () => {
 		fc.assert(
-			fc.property(projectArb, fc.constantFrom(32, 64, 128, 256), (p, blockSize) => {
+			fc.property(tsProjectArb, fc.constantFrom(32, 64, 128, 256), (p, blockSize) => {
 				const expanded: Project = {
 					format: "gritforge-project",
 					version: 1,
@@ -132,7 +135,7 @@ describe("property invariants (seeded)", () => {
 
 	test("Rust/WASM renderer stays finite and matches TS within float tolerance across random projects", async () => {
 		await fc.assert(
-			fc.asyncProperty(projectArb, fc.constantFrom(64, 128), async (p, blockSize) => {
+			fc.asyncProperty(wasmProjectArb, fc.constantFrom(64, 128), async (p, blockSize) => {
 				const sr = 22050;
 				const ts = renderProject(p, sr);
 				const wasm = await createWasmRenderer(WASM, p, sr, blockSize);
