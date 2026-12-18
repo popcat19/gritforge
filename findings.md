@@ -49,6 +49,8 @@ Stop after any row. Each row works alone.
 
 ## Standalone and Studio decisions
 
+- **Reserve touch space in Studio.** A 44 px rounded input missed a corner hit in Chromium. Keep the entire native input rectangular and paint the rounded 28 px field or 24 px rail inside it. `bun run test:inspector` checks the four corners of each region and exercises touch and keyboard separately.
+
 - **Gritforge owns its timing kernel.** The local kernel defines 960 PPQ and converts ticks to seconds and seconds to fractional sample positions. Scheduling rounds each note boundary to the nearest sample.
 - **Studio edits a project snapshot through core.** `addTrackNote`, `removeTrackNote`, and `setTrackVoiceParam` return another v1 project. Voice param edits store only the edited override and use the same clamping and rounding as render.
 - **One module can expose several chip waveforms.** `beepbox-chip` declares waveform and pulse width. The v1 project stores those numbers and Studio can edit them through the existing manifest.

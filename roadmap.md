@@ -14,7 +14,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
-| Studio | M1 | Penpot plugin reads `studio/modules.json` for the v1 Inspector | Penpot instantiates param rows for `sine` and `saw-lead` |
+| Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
 
 ## Milestones
 
@@ -24,7 +24,8 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 
 - [x] Settle open questions in `studio/workflow-intents.md` (v1-relevant: bar cells chosen. Rest deferred to Icebox)
 - [x] Finish Studio UX wireframes and flowcharts: JukeBox-first fixed 3-pane v1 (`~/.agent/diagrams/gritforge-studio-v1-ux.html`), passes v1 gate subset in `studio/mobile-ux-gates.md`
-- [ ] Penpot plugin reads `studio/modules.json` and builds component instances
+- [x] Studio Inspector preview reads `studio/modules.json`. `bun run test:inspector` checks keyboard editing, 44 px targets, edge taps and rail dragging in Chromium.
+- [ ] Penpot plugin reads `studio/modules.json` and builds component instances (draft recorded in tracker, reproducible plugin still open)
 
 **Done when:** picked wireframe + flowchart exist and Penpot instantiates modules from `studio/modules.json`.
 
@@ -91,3 +92,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-05 | Implemented the 960 PPQ timing kernel in Gritforge | Gritforge tests and renders run from a standalone checkout |
 | 2026-12-05 | Paused M2 for one M4 slice, then restored M2 to Active | Studio can edit project snapshots through core and render the resulting v1 JSON |
 | 2026-12-05 | Added the BeepBox-inspired chip voice test module | Pulse lead and triangle bass render from v1 JSON through `VoiceModule` |
+| 2026-12-18 | Checked M1 Inspector inputs in an isolated DOM preview | Penpot geometry alone cannot verify keyboard editing or touch dispatch. Project commands and playback stay in M4. |

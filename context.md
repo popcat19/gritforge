@@ -52,6 +52,10 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
 - `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
 - `studio/emit-modules.ts`: Purpose: emit studio/modules.json from the voice module registry for the Penpot plugin.
+- `studio/inspector.html`: Purpose: Preview voice controls without playback or project edits. LLM-built.
+- `studio/inspector.ts`: Purpose: Pair manifest-driven numeric fields and rails in the Studio preview. LLM-built.
+- `studio/inspector.css`: Purpose: Keep PMD rail geometry inside separate Studio touch regions. LLM-built.
+- `studio/inspector-browser.ts`: Purpose: Check manifest rows, keyboard editing and disjoint touch targets in Chromium. LLM-built.
 - `studio/modules-spec.md`: Purpose: Penpot-compatible component contract mapping ParamSpec to controls.
 - `studio/modules.json`: Purpose: generated voice module manifest consumed by the Penpot plugin.
 - `studio/workflow-intents.md`: Purpose: session-agnostic brainstorm of what Studio is for, before any module drafting. LLM-built.

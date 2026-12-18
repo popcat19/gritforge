@@ -1,33 +1,23 @@
 # Studio Modules
 
-Purpose: Penpot-compatible component spec for gritforge studio modules. Maps kernel `ParamSpec` to visual controls. Headless first, UI optional.
+Purpose: Penpot-compatible component contract mapping ParamSpec to controls. LLM-built.
 
-## Contract
+## Inspector
 
-A module card shows: id, kind badge, param controls built from `params` array. No hardcoded layouts. The manifest is the single source.
+Run `bun studio/emit-modules.ts` from the repo root after changing a voice. The preview and Penpot use `studio/modules.json`. Core imports neither UI.
 
-| ParamSpec | Control | Notes |
-|-----------|---------|-------|
-| `integer: true` | stepper or snap slider | round on input |
-| `min 0..1, max 0..1` | knob | continuous, default arc |
-| `max <= 16` | slider | labeled ticks |
-| large range | slider + numeric readout | log scale optional |
+- `module-card`: id, kind badge and rows in manifest order. Use 16 px insets and 12 px vertical gaps. Show “No parameters” for an empty list.
+- `param-row`: visible label and bounds, numeric field, then rail. Reserve separate 44 px minimum targets with 8 px gaps, including for integer params. See `mobile-ux-gates.md` gates 1 and 5.
+- `control-slider`: 12 px bars, 4 × 24 px handle. The entire rail takes taps and horizontal drags. The field and rail share bounds and default.
 
-## Components
+## Browser proof
 
-- `module-card`: frame, auto-layout vertical, padding 16, gap 12
-- `param-row`: label + control, gap 8
-- `control-knob`: circle, 270deg arc, value in center
-- `control-slider`: track + thumb + value readout
-- `kind-badge`: pill, text "voice" / "note", semantic color
+Run `bun run inspector`. Tab between controls. Enter or blur commits a field, Escape restores the last committed value. Arrow keys step the value. Home and End take the rail to its bounds.
 
-## Penpot Variants
+The preview uses steps of 1 for integer params and SpreadCents, 0.001 for continuous params with a maximum of 1 or less, and 0.1 otherwise. The rail snaps committed values to those steps. These increments are local to the preview. Core still clamps continuous values without quantizing them.
 
-- `module-card` has variant per module id (sine, saw-lead)
-- Each variant shows that module's params, built from JSON
+Run `bun run test:inspector` with Chromium on PATH or set `CHROMIUM_PATH`. The test compares the manifest to the voice registry, then checks all cards and exercises saw-lead. No project writes or playback.
 
-## Next
+## Penpot proof
 
-- Emit `studio/modules.json` from `src/modules/builtin-voices.ts`
-- Penpot plugin reads JSON, creates component instances
-- Keep gritforge headless: UI only renders the contract
+The tracked draft has `module-card` variants for sine and saw-lead. The remaining plugin proof is to rebuild both from the manifest on a fresh page.

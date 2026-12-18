@@ -47,7 +47,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
-- **Studio (M1):** Penpot plugin from `studio/modules.json` builds v1 Inspector param rows. Layout is locked, do not reopen it before M4.
+- **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
 - **Core:** M2 complete. Owner listened to `first-beat.kdl` after the CLI rendered 756,000 stereo frames at 44.1 kHz with no clipping. M3 is next in `roadmap.md`.
 
 ## Render the first beat
@@ -76,7 +76,9 @@ Full Icebox with unlock triggers lives in `roadmap.md`. Open design questions li
 - `studio/modules-spec.md`: component contract mapping ParamSpec to controls
 - `studio/emit-modules.ts`: emits `studio/modules.json` from the registry
 - `studio/modules.json`: current manifest, Penpot plugin input
-- Next: Penpot plugin reads modules.json, creates component instances
+- `bun run inspector`: local preview of all four voices. Edits stay in the page, with no playback.
+- `bun run test:inspector`: manifest drift and 24 disjoint label, field and rail regions (44 px minimum). Checks saw-lead keyboard input at 1280 px and emulated edge taps and drag at 360 and 320 px. Requires Chromium on PATH or `CHROMIUM_PATH`.
+- Next: regenerate `sine` and `saw-lead` component instances in Penpot.
 
 ## Resume on a new device
 

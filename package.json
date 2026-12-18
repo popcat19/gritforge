@@ -4,6 +4,8 @@
 	"private": true,
 	"scripts": {
 		"test": "bun test ./src",
+		"inspector": "bun studio/inspector.html",
+		"test:inspector": "bun run studio/inspector-browser.ts",
 		"render": "bun run src/render-cli.ts",
 		"chop": "bun run src/chop-cli.ts",
 		"render:project": "bun run src/render-project-cli.ts",
@@ -12,7 +14,8 @@
 	},
 	"devDependencies": {
 		"@types/bun": "latest",
-		"fast-check": "^4.11.0"
+		"fast-check": "^4.11.0",
+		"playwright-core": "1.66.1"
 	},
 	"dependencies": {
 		"@bgotink/kdl": "^0.4.2"
