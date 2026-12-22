@@ -1,6 +1,8 @@
 //! Purpose: block DSP engine mirroring src/render.ts and src/voice.ts plus stereo mix and SoundFont (.sf2) voices via rustysynth.
 //! Allocates at setup only. Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
 
+pub mod pitch;
+
 use rustysynth::{SoundFont, Synthesizer, SynthesizerSettings};
 use std::f64::consts::PI;
 use std::io::Cursor;

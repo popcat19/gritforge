@@ -15,6 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
+| Core | M3 | Prove pitch breakpoints in Rust DSP | Render a kick/pop using the tested curve |
 
 ## Milestones
 
@@ -47,6 +48,7 @@ Goal: replace BeepBox textures with a real multi-track beat rendered from a plai
 
 Goal: prove Gridforge's differentiator (pi-style seams without forking).
 
+- [x] Evaluate elapsed-ms pitch breakpoints in Rust with explicit linear-Hz or linear-semitone interpolation (`cd dsp && cargo test pitch::`). No voice wiring.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
