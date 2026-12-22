@@ -14,7 +14,13 @@ pub struct Hit {
     decay_per_second: f64,
     attack_ms: f64,
     release_ms: f64,
-    noise_seed: Option<u32>,
+    attack: Option<Attack>,
+}
+
+#[derive(Clone, Copy)]
+enum Attack {
+    Bright(u32),
+    Tight(u32),
 }
 
 // Ricochet kick and snap (v=0) phase derivatives: (initial excess Hz, decay per second).
@@ -25,7 +31,7 @@ pub const KICK: Hit = Hit {
     decay_per_second: 14.0,
     attack_ms: 0.32,
     release_ms: 25.0,
-    noise_seed: None,
+    attack: None,
 };
 pub const POP: Hit = Hit {
     base_hz: 183.0,
@@ -34,7 +40,7 @@ pub const POP: Hit = Hit {
     decay_per_second: 32.0,
     attack_ms: 0.4,
     release_ms: 12.0,
-    noise_seed: None,
+    attack: None,
 };
 
 #[derive(Clone, Default)]
@@ -53,19 +59,65 @@ impl BandPass {
 }
 
 #[derive(Clone)]
+enum AttackFilter {
+    Bright(BandPass),
+    Tight {
+        first: f64,
+        second: f64,
+        delay: [f64; 6],
+    },
+}
+
+impl AttackFilter {
+    fn next(&mut self, white: f64) -> f64 {
+        match self {
+            Self::Bright(filter) => filter.next(white),
+            Self::Tight {
+                first,
+                second,
+                delay,
+            } => {
+                // Two low-pass stages tame the hiss. A six-sample difference removes DC.
+                *first += 0.38 * (white - *first);
+                *second += 0.38 * (*first - *second);
+                delay.rotate_right(1);
+                let delayed = std::mem::replace(&mut delay[0], *second);
+                (*second - delayed) * 0.5
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
 struct NoiseAttack {
     state: u32,
-    filter: BandPass,
+    filter: AttackFilter,
+    frames: usize,
+    rise: usize,
+    level: f64,
 }
 
 impl NoiseAttack {
-    const FRAMES: usize = SAMPLE_RATE / 50;
-    const RISE: usize = SAMPLE_RATE / 2000;
-
-    fn new(seed: u32) -> Self {
-        Self {
-            state: seed,
-            filter: BandPass::default(),
+    fn new(attack: Attack) -> Self {
+        match attack {
+            Attack::Bright(state) => Self {
+                state,
+                filter: AttackFilter::Bright(BandPass::default()),
+                frames: SAMPLE_RATE / 50,
+                rise: SAMPLE_RATE / 2000,
+                level: 0.15,
+            },
+            Attack::Tight(state) => Self {
+                state,
+                filter: AttackFilter::Tight {
+                    first: 0.0,
+                    second: 0.0,
+                    delay: [0.0; 6],
+                },
+                frames: SAMPLE_RATE / 200,
+                rise: SAMPLE_RATE / 4000,
+                level: 0.13,
+            },
         }
     }
 
@@ -75,17 +127,24 @@ impl NoiseAttack {
             .wrapping_mul(1_664_525)
             .wrapping_add(1_013_904_223);
         let white = self.state as i32 as f64 / 2_147_483_648.0;
-        let rise = release.map_or(frame, |r| r.start).min(Self::RISE) as f64 / Self::RISE as f64;
-        let decay = (Self::FRAMES - frame) as f64 / (Self::FRAMES - Self::RISE) as f64;
+        let rise = release.map_or(frame, |r| r.start).min(self.rise) as f64 / self.rise as f64;
+        let decay = (self.frames - frame) as f64 / (self.frames - self.rise) as f64;
         let gate = release.map_or(1.0, |r| r.fade(frame));
-        0.15 * rise * decay.min(1.0).powi(2) * gate * self.filter.next(white)
+        self.level * rise * decay.min(1.0).powi(2) * gate * self.filter.next(white)
     }
 }
 
 impl Hit {
+    pub fn with_tight_click(self, seed: u32) -> Self {
+        Self {
+            attack: Some(Attack::Tight(seed)),
+            ..self
+        }
+    }
+
     pub fn with_noise_attack(self, seed: u32) -> Self {
         Self {
-            noise_seed: Some(seed),
+            attack: Some(Attack::Bright(seed)),
             ..self
         }
     }
@@ -111,7 +170,7 @@ impl Hit {
             PitchCurve::new(&points, Interpolation::LinearSemitones).expect("valid built-in pitch");
         Renderer {
             hit: self,
-            attack: self.noise_seed.map(NoiseAttack::new),
+            attack: self.attack.map(NoiseAttack::new),
             release: None,
             body: Sine {
                 pitch: Arc::new(pitch),
@@ -192,7 +251,7 @@ impl Renderer {
         let tail = self.clone();
         self.body.frame = 0;
         self.body.cycles = 0.0;
-        self.attack = self.hit.noise_seed.map(NoiseAttack::new);
+        self.attack = self.hit.attack.map(NoiseAttack::new);
         self.release = None;
         tail
     }
@@ -207,10 +266,8 @@ impl Renderer {
                 None => self.hit.gain(frame),
             };
             let mut value = gain * self.body.next();
-            if frame < NoiseAttack::FRAMES {
-                if let Some(attack) = &mut self.attack {
-                    value += attack.next(frame, self.release);
-                }
+            if let Some(attack) = self.attack.as_mut().filter(|a| frame < a.frames) {
+                value += attack.next(frame, self.release);
             }
             *sample = value as f32;
         }
@@ -291,6 +348,26 @@ mod tests {
     }
 
     #[test]
+    fn tight_click_is_shorter_quieter_and_darker_than_bright_noise() {
+        let dry = render(KICK);
+        let bright = render(KICK.with_noise_attack(42));
+        let tight = render(KICK.with_tight_click(42));
+        assert_bits(&tight[240..], &dry[240..]);
+        assert_ne!(&tight[..240], &render(KICK.with_tight_click(0))[..240]);
+        let measure = |hit: &[f32]| {
+            let delta: Vec<_> = (0..240).map(|i| hit[i] - dry[i]).collect();
+            let energy = delta.iter().map(|x| x * x).sum::<f32>();
+            // First differences weight high frequencies. Normalize to separate tone from volume.
+            let treble = delta.windows(2).map(|p| (p[1] - p[0]).powi(2)).sum::<f32>();
+            ((energy / 240.0).sqrt(), treble / energy)
+        };
+        let (level, treble) = measure(&tight);
+        let (bright_level, bright_treble) = measure(&bright);
+        assert!(level > 0.005 && level < bright_level * 0.5);
+        assert!(treble < bright_treble * 0.6);
+    }
+
+    #[test]
     fn attack_filter_passes_mid_highs_and_rejects_bass_and_treble() {
         let response = |hz: f64| {
             let mut filter = BandPass::default();
@@ -318,8 +395,8 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(32))]
         #[test]
-        fn partitioned_attack_matches_one_block(seed: u32, sizes in prop::collection::vec(1usize..300, 1..16)) {
-            let hit = KICK.with_noise_attack(seed);
+        fn partitioned_attack_matches_one_block(seed: u32, tight: bool, sizes in prop::collection::vec(1usize..300, 1..16)) {
+            let hit = if tight { KICK.with_tight_click(seed) } else { KICK.with_noise_attack(seed) };
             let mut voice = hit.start();
             let mut expected = [f32::NAN; 1100];
             hit.start().render(&mut expected);
@@ -436,7 +513,12 @@ mod tests {
 
     #[test]
     fn retrigger_resets_voice_and_keeps_independent_releasing_tail() {
-        for hit in [KICK, POP, KICK.with_noise_attack(42)] {
+        for hit in [
+            KICK,
+            POP,
+            KICK.with_noise_attack(42),
+            KICK.with_tight_click(42),
+        ] {
             let fresh = render(hit);
             for gate in [0, 7, 131, hit.frames - 17, hit.frames + 1] {
                 let mut voice = hit.start();
@@ -472,7 +554,12 @@ mod tests {
 
     #[test]
     fn repeated_release_and_retrigger_during_fade_do_not_restart_tail() {
-        for hit in [KICK, POP, KICK.with_noise_attack(42)] {
+        for hit in [
+            KICK,
+            POP,
+            KICK.with_noise_attack(42),
+            KICK.with_tight_click(42),
+        ] {
             let mut voice = hit.start();
             let mut reference = hit.start();
             for v in [&mut voice, &mut reference] {

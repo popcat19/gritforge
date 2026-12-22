@@ -1,4 +1,4 @@
-//! Purpose: write a dry kick followed by a pop or layered kick as mono PCM16 WAV. LLM-built.
+//! Purpose: write a kick/pop demo or compare dry, bright and tight kicks as mono PCM16 WAV. LLM-built.
 
 use gritforge_dsp::percussion::{KICK, POP, SAMPLE_RATE};
 use std::fs::File;
@@ -9,20 +9,24 @@ fn main() -> io::Result<()> {
     let usage = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: kick-pop [--ab] OUTPUT.wav",
+            "usage: kick-pop [--ab|--abc] OUTPUT.wav",
         )
     };
     let first = args.next().ok_or_else(usage)?;
-    let (path, second) = if first == "--ab" {
-        (args.next().ok_or_else(usage)?, KICK.with_noise_attack(42))
+    let kicks = [KICK, KICK.with_noise_attack(42), KICK.with_tight_click(42)];
+    let (path, hits) = if first == "--abc" {
+        (args.next().ok_or_else(usage)?, &kicks[..])
+    } else if first == "--ab" {
+        (args.next().ok_or_else(usage)?, &kicks[..2])
     } else {
-        (first, POP)
+        (first, &[KICK, POP][..])
     };
     if args.next().is_some() {
         return Err(usage());
     }
     let gap = SAMPLE_RATE / 4;
-    let bytes = ((KICK.frames() + gap + second.frames()) * 2) as u32;
+    let total = hits.iter().map(|hit| hit.frames()).sum::<usize>() + gap * (hits.len() - 1);
+    let bytes = (total * 2) as u32;
     let mut wav = BufWriter::new(File::create(path)?);
     wav.write_all(b"RIFF")?;
     wav.write_all(&(36 + bytes).to_le_bytes())?;
@@ -38,7 +42,8 @@ fn main() -> io::Result<()> {
     wav.write_all(&bytes.to_le_bytes())?;
 
     let mut block = [0.0; 128];
-    for (hit, frames) in [(KICK, KICK.frames() + gap), (second, second.frames())] {
+    for (i, hit) in hits.iter().enumerate() {
+        let frames = hit.frames() + if i + 1 < hits.len() { gap } else { 0 };
         let mut renderer = hit.start();
         for start in (0..frames).step_by(block.len()) {
             let count = (frames - start).min(block.len());
