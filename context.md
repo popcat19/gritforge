@@ -46,7 +46,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/.cargo/config.toml`: Purpose: use wasm-ld as the wasm32 linker.
 - `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
 - `dsp/src/pitch.rs`: Purpose: evaluate pitch breakpoints in elapsed milliseconds with explicit Hz or semitone interpolation. LLM-built.
-- `dsp/src/percussion.rs`: Purpose: render kick and pop sine bodies from elapsed-ms pitch curves. LLM-built.
+- `dsp/src/percussion.rs`: Purpose: render, release and retrigger independent kick and pop sine bodies from prepared pitch curves. LLM-built.
 - `dsp/examples/kick-pop.rs`: Purpose: write a native kick, silence and pop demo as mono PCM16 WAV. LLM-built.
 - `dsp/src/bin/bench.rs`: Purpose: native timing of the dumped stress workload.
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.

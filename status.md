@@ -35,7 +35,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Note fields | offset, rate, reverse, velocity, attackMs, releaseMs |
 | Render | block seam (`createBlockRenderer`, no allocation in `process`), NaN/inf sample guard (`assertFiniteSamples`), gain, per-note envelope, peak normalize, mix-level distortion |
 | DSP engine | Rust in `dsp/`, wasm32 C ABI (`gf_params_ptr`, `gf_add_track_params`, `gf_sf2_alloc`/`gf_sf2_commit`, `gf_out_l_ptr`/`gf_out_r_ptr`), stereo equal-power pan, `rustysynth` `.sf2` playback, non-finite guard, `proptest` + `fast-check` invariants, parity 1.43e-6. `bun run build:dsp`, `bun run bench:dsp` |
-| Pitch curves | Rust `PitchCurve` evaluates elapsed ms without per-query allocation. At 55 ms the shaped-body test gives 100 Hz in linear semitones and 125 Hz in linear Hz. The native kick/pop proof integrates sampled Hz with one sine oscillator and independent gain fades. |
+| Pitch curves | Rust `PitchCurve` evaluates elapsed ms without per-query allocation. At 55 ms the shaped-body test gives 100 Hz in linear semitones and 125 Hz in linear Hz. Native kick/pop hits share prepared pitch on retrigger. Overlapping voices keep independent phase and gain across block boundaries. |
 | Modules | VoiceModule manifest with declared params. sine, saw-lead, fm, beepbox-chip built in |
 | Project | schema v1, immutable inline note and voice param edits, KDL canonical file (`src/project-kdl.ts`), inline `pattern` or named `clip`/`place`, preserved opaque `unknownNodes`, golden render regression tests |
 | Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. `first-beat.kdl` eight-bar stereo beat, verified by CLI. |
@@ -49,7 +49,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** Listen to the native kick and pop bodies before choosing the next DSP slice.
+- **Core (M3):** Choose the next proof against the accepted dry kick/pop baseline. Native overlap, retrigger and release tests pass.
 
 ## Render the kick and pop
 
@@ -58,6 +58,8 @@ cd dsp
 cargo run --example kick-pop -- target/kick-pop.wav
 cargo test percussion:: -- --nocapture
 ```
+
+The dry kick and pop are accepted as a technical baseline. `Hit::start` prepares pitch before rendering. Split a block at the event sample. `Renderer::release` fades from the gain at that sample over 1,200 kick frames or 576 pop frames unless the natural fade ends sooner. `Renderer::retrigger` restarts at phase and gain zero and returns the old voice for the caller to render and mix alongside it. Neither operation allocates.
 
 Replace the output path to write elsewhere. The 48 kHz mono PCM16 WAV contains a 400 ms kick, 250 ms of silence and a 150 ms pop. The dry kick sine differs from the analytic Ricochet body by at most 0.002821 in the measured render (test limit 0.005 across 19,200 samples). The comparison excludes gain, saturation and click. No noise, wire sample, project voice or WASM ABI changes.
 

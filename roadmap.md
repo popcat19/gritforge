@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
-| Core | M3 | Prove pitch breakpoints in Rust DSP | Listen to the native kick/pop demo |
+| Core | M3 | Native kick/pop lifecycle proof complete | Choose the next M3 proof against the accepted dry baseline |
 
 ## Milestones
 
@@ -50,6 +50,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 
 - [x] Evaluate elapsed-ms pitch breakpoints in Rust with explicit linear-Hz or linear-semitone interpolation (`cd dsp && cargo test pitch::`). No voice wiring in the evaluator.
 - [x] Render kick and pop bodies through one phase-integrating sine with separate fades (`cd dsp && cargo run --example kick-pop -- target/kick-pop.wav`). Native proof only, no percussion layers or project voice.
+- [x] Accept the dry kick/pop for technical use. Verify same-sound overlaps, sample-accurate retriggers, short gate releases and bit-identical block partitions (`cd dsp && cargo test percussion::`). Full-length demo WAV unchanged.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
