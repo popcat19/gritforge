@@ -14,10 +14,14 @@
 	},
 	"devDependencies": {
 		"@types/bun": "latest",
+		"authoring-kit": "git+https://github.com/popcat19/authoring-kit.git#d8a1158c27e90fd317b83ac1268b5cebfe6a7646",
 		"fast-check": "^4.11.0",
 		"playwright-core": "1.66.1"
 	},
 	"dependencies": {
-		"@bgotink/kdl": "^0.4.2"
+		"@bgotink/kdl": "0.4.2"
+	},
+	"patchedDependencies": {
+		"vscode-jsonrpc@8.2.0": "patches/vscode-jsonrpc@8.2.0.patch"
 	}
 }

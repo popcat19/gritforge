@@ -49,7 +49,13 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** Compare dry A with mild and strong saturation in `dsp/target/kick-saturation.wav`. Listen for changes in punch and tail at matched body RMS.
+- **Core (M3):** Offline song completion and diagnostics verified in Helix. Choose the next M3 proof.
+
+## Edit a song in Helix
+
+From the repo root, run `bun install --frozen-lockfile` once with dev dependencies, then `hx --health kdl` and `hx demo-project.kdl`. The local `.helix/languages.toml` starts `bun src/project-lsp.ts --stdio`. Install `kdlfmt` separately for formatting. The server needs no audio device, samples, WASM build or network after install.
+
+In insert mode use Ctrl-x inside a voice ID, parameter or clip reference. On the saw-lead line, change `drive=4` to `drv=4` and request completion after `dr`. Accept `drive` to repair just the key. A new parameter includes its default. The editor reports the first project structure error, then checks voice parameters and warns when playback rounds or clamps a value. Song rules use the `gritforge-project` header. The kit handles KDL syntax and cursor positions. The server never starts playback or writes the song.
 
 ## Render the kick and pop
 
@@ -71,7 +77,7 @@ Replace the output path to write elsewhere. The 48 kHz mono PCM16 WAV contains a
 
 `kick-abc.wav` keeps A and B unchanged, then adds C at 1,300 ms. `KICK.with_tight_click(42)` uses the same noise seed, two stages of smoothing and a six-sample difference. The quieter click rises for 0.25 ms and ends at 5 ms. The remaining 395 ms match A bit for bit. In five alternating A/C pairs, the listener heard no difference. B sounded like a separate hi-hat.
 
-`kick-saturation.wav` uses the dry kick with no noise for all three hits. Dry starts at 0 ms, mild at 650 ms and strong at 1,300 ms. The example applies `gain * tanh(drive * sample)` after the envelope with drives 2 and 6. Each drive gets one fixed gain matching dry RMS over 20 to 200 ms (frames 960 through 9,599). All three bodies measure −13.93 dBFS RMS in the WAV. Attack and tail levels can differ.
+`kick-saturation.wav` uses the dry kick with no noise for all three hits. Dry starts at 0 ms, mild at 650 ms and strong at 1,300 ms. The example applies `gain * tanh(drive * sample)` after the envelope with drives 2 and 6. Each drive gets one fixed gain matching dry RMS over 20 to 200 ms (frames 960 through 9,599). All three bodies measure −13.93 dBFS RMS in the WAV. Attack and tail levels can differ. The listener picked strong C for its character. Dry A remains the reference.
 
 ## Render the first beat
 

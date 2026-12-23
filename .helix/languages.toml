@@ -1,0 +1,9 @@
+# Purpose: Attach the song language server to KDL in this workspace. LLM-built.
+[language-server.gritforge-kdl]
+command = "bun"
+args = ["src/project-lsp.ts", "--stdio"]
+
+[[language]]
+name = "kdl"
+roots = ["package.json"]
+language-servers = ["gritforge-kdl"]

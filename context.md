@@ -35,6 +35,12 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/project.test.ts`: Purpose: tests for project round trips, edit validation, and immutable snapshots.
 - `src/project-kdl.ts`: Purpose: format and parse project schema v1 as KDL, the canonical project file.
 - `src/project-kdl.test.ts`: Purpose: KDL layout, one-line diff, round trip, and strict parse error tests.
+- `src/project-source.test.ts`: Purpose: verify source ranges from the same project validation used by the CLI. LLM-built.
+- `src/project-authoring.ts`: Purpose: complete song KDL and locate project and voice diagnostics without rendering. LLM-built.
+- `src/project-authoring.test.ts`: Purpose: check song completions and diagnostics against real KDL cursor positions. LLM-built.
+- `src/project-lsp.ts`: Purpose: serve Gritforge song editing over LSP stdio. LLM-built.
+- `patches/vscode-jsonrpc@8.2.0.patch`: Purpose: drop the inaccurate `implements Map` declaration for custom iterators under TS 5.9.3. No runtime changes. LLM-built.
+- `.helix/languages.toml`: Purpose: attach the song language server to KDL in this workspace. LLM-built.
 - `demo-project.kdl`: Purpose: two-track demo project for `bun run render:project`.
 - `first-beat.kdl`: Purpose: eight-bar beat with reusable clips, hash-pinned GM instruments, and an FM lead. LLM-built.
 - `src/render-project.ts`: Purpose: block renderer for a Project (setup allocates, process writes preallocated buffers) and one-shot renderProject.

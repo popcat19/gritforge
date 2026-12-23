@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
-| Core | M3 | Native kick saturation comparison rendered | Listen to dry, mild and strong hits at matched body RMS |
+| Core | M3 | Headless KDL authoring verified | Choose the next M3 proof |
 
 ## Milestones
 
@@ -55,7 +55,8 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Compare A/B. B sounded like a separate hi-hat. Render a quieter, darker 5 ms click C alongside unchanged A/B (`cd dsp && cargo run --example kick-pop -- --abc target/kick-abc.wav`).
 - [x] Keep dry A as the reference. The listener could not distinguish tight C from A in five alternating pairs.
 - [x] Render dry, mild and strong kicks with matched 20 to 200 ms body RMS (`cd dsp && cargo run --example kick-pop -- --saturation target/kick-saturation.wav`).
-- [ ] Listen for attack and tail changes and decide whether to keep a saturated variant.
+- [x] Strong saturation C (drive 6) won for character. Dry A stays the comparison reference.
+- [x] Use the voice registry and project validator for contextual KDL completions and diagnostics. Helix completed `drv=7` to `drive=7` and cleared the error offline.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
@@ -103,3 +104,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-05 | Added the BeepBox-inspired chip voice test module | Pulse lead and triangle bass render from v1 JSON through `VoiceModule` |
 | 2026-12-18 | Checked M1 Inspector inputs in an isolated DOM preview | Penpot geometry alone cannot verify keyboard editing or touch dispatch. Project commands and playback stay in M4. |
 | 2026-12-22 | Followed the completed kick attack comparison with an M3 saturation test | Dry A and tight C sounded alike. Match body RMS to compare changes in punch and tail. |
+| 2026-12-23 | Followed the completed saturation comparison with one headless KDL authoring slice | Use the same parameter bounds and project checks while editing and rendering. |
