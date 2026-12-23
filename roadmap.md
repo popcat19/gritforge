@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
-| Core | M3 | Kick comparison complete, dry A selected | Choose the next M3 proof |
+| Core | M3 | Native kick saturation comparison rendered | Listen to dry, mild and strong hits at matched body RMS |
 
 ## Milestones
 
@@ -54,6 +54,8 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Render a native A/B (`cd dsp && cargo run --example kick-pop -- --ab target/kick-ab.wav`). Dry kick at 0–400 ms, silence to 650 ms, same kick at 650–1,050 ms with seeded band-pass noise for the first 20 ms. No normalization. Sustain matches bit for bit.
 - [x] Compare A/B. B sounded like a separate hi-hat. Render a quieter, darker 5 ms click C alongside unchanged A/B (`cd dsp && cargo run --example kick-pop -- --abc target/kick-abc.wav`).
 - [x] Keep dry A as the reference. The listener could not distinguish tight C from A in five alternating pairs.
+- [x] Render dry, mild and strong kicks with matched 20 to 200 ms body RMS (`cd dsp && cargo run --example kick-pop -- --saturation target/kick-saturation.wav`).
+- [ ] Listen for attack and tail changes and decide whether to keep a saturated variant.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
@@ -100,3 +102,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-05 | Paused M2 for one M4 slice, then restored M2 to Active | Studio can edit project snapshots through core and render the resulting v1 JSON |
 | 2026-12-05 | Added the BeepBox-inspired chip voice test module | Pulse lead and triangle bass render from v1 JSON through `VoiceModule` |
 | 2026-12-18 | Checked M1 Inspector inputs in an isolated DOM preview | Penpot geometry alone cannot verify keyboard editing or touch dispatch. Project commands and playback stay in M4. |
+| 2026-12-22 | Followed the completed kick attack comparison with an M3 saturation test | Dry A and tight C sounded alike. Match body RMS to compare changes in punch and tail. |

@@ -49,7 +49,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** Use dry kick A as the reference for the next sound test. The A/B/C comparison is complete.
+- **Core (M3):** Compare dry A with mild and strong saturation in `dsp/target/kick-saturation.wav`. Listen for changes in punch and tail at matched body RMS.
 
 ## Render the kick and pop
 
@@ -58,6 +58,8 @@ cd dsp
 cargo run --example kick-pop -- target/kick-pop.wav
 cargo run --example kick-pop -- --ab target/kick-ab.wav
 cargo run --example kick-pop -- --abc target/kick-abc.wav
+cargo run --example kick-pop -- --saturation target/kick-saturation.wav
+cargo test --example kick-pop
 cargo test percussion:: -- --nocapture
 ```
 
@@ -68,6 +70,8 @@ Replace the output path to write elsewhere. The 48 kHz mono PCM16 WAV contains a
 `kick-ab.wav` uses the same format and gain with no normalization. A is dry at 0–400 ms. Silence runs from 400–650 ms. B is the same kick at 650–1,050 ms. `KICK.with_noise_attack(42)` adds noise through a seven-tap band-pass filter from 650–670 ms. The layer rises for 0.5 ms and decays quadratically. From frame 960 of B the sustain is bit-identical to A. Release stops the rise and applies the gate fade without extending the attack. Retrigger resets the seed and filter while the returned tail keeps its own state. No project voice or WASM ABI changes.
 
 `kick-abc.wav` keeps A and B unchanged, then adds C at 1,300 ms. `KICK.with_tight_click(42)` uses the same noise seed, two stages of smoothing and a six-sample difference. The quieter click rises for 0.25 ms and ends at 5 ms. The remaining 395 ms match A bit for bit. In five alternating A/C pairs, the listener heard no difference. B sounded like a separate hi-hat.
+
+`kick-saturation.wav` uses the dry kick with no noise for all three hits. Dry starts at 0 ms, mild at 650 ms and strong at 1,300 ms. The example applies `gain * tanh(drive * sample)` after the envelope with drives 2 and 6. Each drive gets one fixed gain matching dry RMS over 20 to 200 ms (frames 960 through 9,599). All three bodies measure −13.93 dBFS RMS in the WAV. Attack and tail levels can differ.
 
 ## Render the first beat
 
