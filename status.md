@@ -49,7 +49,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** Listen to the kick A/B/C. B sounded like a separate hi-hat. Check whether C blends into the kick.
+- **Core (M3):** Use dry kick A as the reference for the next sound test. The A/B/C comparison is complete.
 
 ## Render the kick and pop
 
@@ -67,7 +67,7 @@ Replace the output path to write elsewhere. The 48 kHz mono PCM16 WAV contains a
 
 `kick-ab.wav` uses the same format and gain with no normalization. A is dry at 0–400 ms. Silence runs from 400–650 ms. B is the same kick at 650–1,050 ms. `KICK.with_noise_attack(42)` adds noise through a seven-tap band-pass filter from 650–670 ms. The layer rises for 0.5 ms and decays quadratically. From frame 960 of B the sustain is bit-identical to A. Release stops the rise and applies the gate fade without extending the attack. Retrigger resets the seed and filter while the returned tail keeps its own state. No project voice or WASM ABI changes.
 
-`kick-abc.wav` keeps A and B unchanged, then adds C at 1,300 ms. `KICK.with_tight_click(42)` uses the same noise seed, two stages of smoothing and a six-sample difference. The quieter click rises for 0.25 ms and ends at 5 ms. The remaining 395 ms match A bit for bit. Listening pending.
+`kick-abc.wav` keeps A and B unchanged, then adds C at 1,300 ms. `KICK.with_tight_click(42)` uses the same noise seed, two stages of smoothing and a six-sample difference. The quieter click rises for 0.25 ms and ends at 5 ms. The remaining 395 ms match A bit for bit. In five alternating A/C pairs, the listener heard no difference. B sounded like a separate hi-hat.
 
 ## Render the first beat
 

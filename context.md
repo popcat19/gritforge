@@ -47,7 +47,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
 - `dsp/src/pitch.rs`: Purpose: evaluate pitch breakpoints in elapsed milliseconds with explicit Hz or semitone interpolation. LLM-built.
 - `dsp/src/percussion.rs`: Purpose: render, release and retrigger kick and pop sine bodies with bright or tight seeded attacks. LLM-built.
-- `dsp/examples/kick-pop.rs`: Purpose: write a kick/pop demo or compare dry, bright and tight kicks as mono PCM16 WAV. LLM-built.
+- `dsp/examples/kick-pop.rs`: Purpose: write a kick/pop demo or compare the dry reference kick with bright and tight attacks as mono PCM16 WAV. LLM-built.
 - `dsp/src/bin/bench.rs`: Purpose: native timing of the dumped stress workload.
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.
 - `src/invariants.test.ts`: Purpose: seeded fast-check invariants for KDL round-trip and TS block rendering across the full voice registry, plus WASM parity for voices implemented in both backends.

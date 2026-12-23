@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
-| Core | M3 | Native kick A/B/C rendered | Compare the tighter click with the bright attack and dry kick |
+| Core | M3 | Kick comparison complete, dry A selected | Choose the next M3 proof |
 
 ## Milestones
 
@@ -53,7 +53,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Accept the dry kick/pop for technical use. Verify same-sound overlaps, sample-accurate retriggers, short gate releases and bit-identical block partitions (`cd dsp && cargo test percussion::`). Full-length demo WAV unchanged.
 - [x] Render a native A/B (`cd dsp && cargo run --example kick-pop -- --ab target/kick-ab.wav`). Dry kick at 0–400 ms, silence to 650 ms, same kick at 650–1,050 ms with seeded band-pass noise for the first 20 ms. No normalization. Sustain matches bit for bit.
 - [x] Compare A/B. B sounded like a separate hi-hat. Render a quieter, darker 5 ms click C alongside unchanged A/B (`cd dsp && cargo run --example kick-pop -- --abc target/kick-abc.wav`).
-- [ ] Listen to A/B/C and decide which attack to keep.
+- [x] Keep dry A as the reference. The listener could not distinguish tight C from A in five alternating pairs.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
