@@ -1,8 +1,8 @@
 // Purpose: check that JukeBox songs convert to the right notes and settings, and that nothing is dropped silently.
 
 import { expect, test } from "bun:test";
-import { formatProjectKdl, parseProjectKdl } from "../../project-kdl.ts";
 import { resolveTrackPattern } from "../../project.ts";
+import { formatProjectKdl, parseProjectKdl } from "../../project-kdl.ts";
 import { resolve } from "../voice-module.ts";
 import { jukeboxFmModule } from "./fm.ts";
 import { importJukebox } from "./import.ts";
