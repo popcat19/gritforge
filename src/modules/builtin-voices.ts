@@ -52,12 +52,16 @@ export const fmRatioModule: VoiceModule = {
 // Patch in dsp/src/kick.rs. Ignores note pitch and needs a 400 ms note to ring in full.
 export const kickModule: VoiceModule = { id: "kick", kind: "voice", params: [], ownsEnvelope: true };
 
+// Patch in dsp/src/fm4.rs.
+export const fm4Module: VoiceModule = { id: "fm4", kind: "voice", params: [], ownsEnvelope: true };
+
 export const voiceModules: VoiceModule[] = [
 	sineModule,
 	sawLeadModule,
 	fmModule,
 	fmRatioModule,
 	kickModule,
+	fm4Module,
 	beepboxChipModule,
 ];
 

@@ -125,6 +125,12 @@
     "params": []
   },
   {
+    "id": "fm4",
+    "kind": "voice",
+    "defaultValues": {},
+    "params": []
+  },
+  {
     "id": "beepbox-chip",
     "kind": "voice",
     "defaultValues": {

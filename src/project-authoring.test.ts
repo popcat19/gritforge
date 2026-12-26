@@ -86,7 +86,7 @@ test("diagnostics highlight original UTF-16 keys and values, warn on normalizati
 });
 
 test("all shipped songs validate without loading external audio", async () => {
-	for (const name of ["demo-project", "demo-beepbox-chip", "demo-fm-pluck", "demo-kick", "first-beat"]) {
+	for (const name of ["demo-project", "demo-beepbox-chip", "demo-fm-pluck", "demo-kick", "demo-fm4", "first-beat"]) {
 		const text = await Bun.file(new URL(`../${name}.kdl`, import.meta.url)).text();
 		expect(issues(text).filter((issue) => issue.severity === 1)).toEqual([]);
 	}

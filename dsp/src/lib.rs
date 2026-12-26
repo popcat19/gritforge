@@ -1,6 +1,7 @@
 //! Purpose: block DSP engine mirroring src/render.ts and src/voice.ts plus stereo mix and SoundFont (.sf2) voices via rustysynth.
 //! Allocates at setup only. Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
 
+pub mod fm4;
 pub mod kick;
 pub mod patch;
 mod player;
@@ -20,6 +21,7 @@ pub const VOICE_FM: u32 = 2;
 pub const VOICE_SF2: u32 = 3;
 pub const VOICE_FM_RATIO: u32 = 4;
 pub const VOICE_KICK: u32 = 5;
+pub const VOICE_FM4: u32 = 6;
 
 pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
@@ -33,6 +35,7 @@ pub enum Voice {
     FmRatio { carrier: f64, modr: f64, index: f64, decay_ms: f64, sustain: f64 },
     Sf2 { sf_id: usize, bank: i32, preset: i32, channel: i32 },
     Kick,
+    Fm4,
 }
 
 impl Voice {
@@ -60,6 +63,7 @@ impl Voice {
                 sustain: p(4, 0.1).clamp(0.0, 1.0),
             },
             VOICE_KICK => Voice::Kick,
+            VOICE_FM4 => Voice::Fm4,
             VOICE_SF2 => Voice::Sf2 {
                 sf_id: p(0, 0.0).max(0.0) as usize,
                 bank: (p(1, 0.0) as i32).clamp(0, 128),
@@ -96,7 +100,7 @@ impl Voice {
                 let depth = index * (sustain + (1.0 - sustain) * (-1000.0 * t / decay_ms).exp());
                 (carrier * phase + depth * (modr * phase).sin()).sin()
             }
-            Voice::Sf2 { .. } | Voice::Kick => 0.0,
+            Voice::Sf2 { .. } | Voice::Kick | Voice::Fm4 => 0.0,
         }
     }
 }
@@ -356,8 +360,12 @@ impl Engine {
             }
             _ => None,
         };
-        let player = matches!(voice, Voice::Kick).then(|| {
-            let (parts, output) = kick::strong_kick();
+        let recipe = match voice {
+            Voice::Kick => Some(kick::strong_kick()),
+            Voice::Fm4 => Some(fm4::fm4()),
+            _ => None,
+        };
+        let player = recipe.map(|(parts, output)| {
             Player::new(Patch::new(&parts, output, self.sample_rate).expect("valid built-in patch"), self.out.len())
         });
         self.tracks.push(Track {
@@ -706,6 +714,7 @@ mod tests {
         prop_oneof![
             Just(Voice::Sine),
             Just(Voice::Kick),
+            Just(Voice::Fm4),
             (1u32..=8, 0.0f64..40.0, 0.25f64..12.0)
                 .prop_map(|(layers, spread, drive)| Voice::from_params(VOICE_SAW_LEAD, layers as f64, spread, drive)),
             (0.25f64..8.0, 0.0f64..16.0, 0.0f64..12.0)

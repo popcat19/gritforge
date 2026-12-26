@@ -1,7 +1,7 @@
 //! Purpose: time 64 patch notes against the handwritten fm-ratio voice, on one CPU thread.
 
 use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape, Stage};
-use gritforge_dsp::{Engine, Voice, EVENT_STRIDE, VOICE_FM_RATIO};
+use gritforge_dsp::{Engine, Voice, EVENT_STRIDE, VOICE_FM_RATIO, VOICE_FM4, VOICE_KICK};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -50,18 +50,23 @@ fn time_patch(name: &str, parts: &[Part]) {
     });
 }
 
-fn main() {
-    println!("{NOTES} notes, {BLOCK} samples per block, budget {:.3} ms", BLOCK as f64 / SR * 1000.0);
+fn time_voice(name: &str, voice: Voice) {
     let mut engine = Engine::new(SR, BLOCK, TOTAL);
-    let voice = Voice::from_slice(VOICE_FM_RATIO, &[1.0, 3.0, 1.7, 40.0, 0.05]);
     let track = engine.add_track(voice, NOTES);
     for (i, e) in engine.tracks[track].events.chunks_exact_mut(EVENT_STRIDE).enumerate() {
         e.copy_from_slice(&[0.0, TOTAL as f64, 110.0 + i as f64, 1.0, 0.0, 0.0]);
     }
-    report("fm-ratio, handwritten", |at| {
+    report(name, |at| {
         engine.process(at, BLOCK);
         black_box(&engine.out);
     });
+}
+
+fn main() {
+    println!("{NOTES} notes, {BLOCK} samples per block, budget {:.3} ms", BLOCK as f64 / SR * 1000.0);
+    time_voice("fm-ratio, handwritten", Voice::from_slice(VOICE_FM_RATIO, &[1.0, 3.0, 1.7, 40.0, 0.05]));
+    time_voice("kick, in a song", Voice::from_slice(VOICE_KICK, &[]));
+    time_voice("fm4, in a song", Voice::from_slice(VOICE_FM4, &[]));
     time_patch("same sound as a patch", &pluck(Osc::default()));
     time_patch("with the feedback knob", &pluck(Osc { feedback: Fixed(1.0), ..Osc::default() }));
     time_patch("with a wired loop", &pluck(Osc { phase: Previous(1), ..Osc::default() }));

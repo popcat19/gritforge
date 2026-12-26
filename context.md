@@ -56,6 +56,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
 - `dsp/src/patch.rs`: Purpose: play one sound described as a flat list of wired parts, sorted once at load.
 - `dsp/src/player.rs`: Purpose: play a track's events through one patch, reusing a fixed pool of notes.
+- `dsp/src/fm4.rs`: Purpose: describe a 4-operator FM sound with feedback as a patch.
 - `dsp/src/kick.rs`: Purpose: describe the strong kick as a patch.
 - `dsp/tests/patch-alloc.rs`: Purpose: prove that starting, retriggering, releasing and playing patch notes never allocates.
 - `dsp/examples/patch-cost.rs`: Purpose: time patch notes against the handwritten `fm-ratio` voice.
