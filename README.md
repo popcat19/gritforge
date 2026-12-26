@@ -39,6 +39,8 @@ If you save a mistake, the last good version keeps playing. Ctrl+C stops.
 
 Open Helix from this folder and it completes sound names and knobs as you type.
 
+To add a sound, copy a folder in `src/modules/`, for example `jukebox`, and give it a new `id` in `voice.json`. Restart `play` and Helix to pick it up.
+
 ## Not there yet
 
 - No window with a piano roll. Songs are text for now.

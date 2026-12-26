@@ -1,8 +1,7 @@
-// Purpose: declare the JukeBox and Slarmoo's Box 4-operator FM voice and describe its sound as a patch.
+// Purpose: describe the JukeBox and Slarmoo's Box 4-operator FM sound as a patch.
 // Wiring tables and level formulas come from Slarmoo's Box, MIT, see LICENSE.md.
 
 import type { Input, Part, Patch } from "../../patch.ts";
-import type { ParamSpec, VoiceModule } from "../voice-module.ts";
 
 type PerOp<T> = [T, T, T, T];
 
@@ -29,7 +28,7 @@ const ALGORITHMS: [carriers: number, tunedWith: PerOp<number>, modulatedBy: PerO
 	[3, T3, [[2, 3, 4], [3, 4], [4], []]],
 ];
 
-const ALL = [1, 2, 3, 4];
+const ops = [1, 2, 3, 4];
 // Operators fed back into each one.
 const FEEDBACKS: PerOp<number[]>[] = [
 	[[1], [], [], []],
@@ -55,7 +54,7 @@ const FEEDBACKS: PerOp<number[]>[] = [
 	[[2], [3], [4], [1]],
 	[[4], [1], [2], [3]],
 	[[], [], [], [1, 2, 3]],
-	[ALL, ALL, ALL, ALL],
+	[ops, ops, ops, ops],
 ];
 
 const TAU = 2 * Math.PI;
@@ -69,7 +68,7 @@ const BASE = (0.03 * Math.SQRT2) / 0.2;
 // Loudness of an operator slider from 0 to 15. A negative slider flips the wave.
 const slider = (v: number) => (Math.sign(v) * (16 ** (Math.abs(v) / 15) - 1)) / 15;
 
-function patch(v: Record<string, number>): Patch {
+export function patch(v: Record<string, number>): Patch {
 	const [carriers, tunedWith, modulatedBy] = ALGORITHMS[v.algorithm! - 1]!;
 	const feedbackFrom = FEEDBACKS[v.feedbackType! - 1]!;
 	const feedback = ((0.3 * v.feedback!) / 15) * TAU;
@@ -121,25 +120,3 @@ function patch(v: Record<string, number>): Patch {
 		output: "out",
 	};
 }
-
-const ops = [1, 2, 3, 4];
-const ratio = (op: number): ParamSpec => ({ id: `ratio${op}`, label: `Ratio${op}`, min: 0.125, max: 250, default: 1 });
-const level = (op: number): ParamSpec => ({ id: `level${op}`, label: `Level${op}`, min: -15, max: 15, default: op === 1 ? 15 : 0 });
-
-// A negative level flips that operator's wave.
-export const jukeboxFmModule: VoiceModule = {
-	id: "jukebox-fm",
-	kind: "voice",
-	ownsEnvelope: true,
-	patch,
-	params: [
-		{ id: "algorithm", label: "Algorithm", min: 1, max: 15, default: 1, integer: true },
-		{ id: "feedbackType", label: "FeedbackType", min: 1, max: 24, default: 1, integer: true },
-		{ id: "feedback", label: "Feedback", min: 0, max: 15, default: 0 },
-		...ops.map(ratio),
-		...ops.map(level),
-		{ id: "twang", label: "Twang", min: 0, max: 256, default: 0 },
-		{ id: "fadeInMs", label: "FadeInMs", min: 0, max: 1000, default: 0 },
-		{ id: "fadeOutMs", label: "FadeOutMs", min: 0, max: 10000, default: 10 },
-	],
-};

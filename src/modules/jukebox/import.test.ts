@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { resolveTrackPattern } from "../../project.ts";
 import { formatProjectKdl, parseProjectKdl } from "../../project-kdl.ts";
 import { resolve } from "../voice-module.ts";
-import { jukeboxFmModule } from "./fm.ts";
+import { getVoiceModule } from "../registry.ts";
 import { importJukebox } from "./import.ts";
 
 const point = (tick: number, volume = 100, pitchBend = 0) => ({ tick, volume, pitchBend });
@@ -60,7 +60,7 @@ test("FM settings map to in-range voice parameters", () => {
 			twang: 4, fadeInMs: 0, fadeOutMs: 50,
 		},
 	});
-	expect(resolve(jukeboxFmModule, track.voice.params)).toEqual(track.voice.params);
+	expect(resolve(getVoiceModule("jukebox-fm"), track.voice.params)).toEqual(track.voice.params);
 });
 
 test("everything left out is listed, and silent operators are not", () => {

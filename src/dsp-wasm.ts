@@ -2,7 +2,7 @@
 // Takes wasm and SoundFont bytes from the host. Uses only WebAssembly, so it runs in Bun, browsers and AudioWorklets.
 
 import { resolve } from "./modules/voice-module.ts";
-import { voiceModules } from "./modules/builtin-voices.ts";
+import { voiceModules } from "./modules/registry.ts";
 import { encodePatch } from "./patch.ts";
 import { resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";

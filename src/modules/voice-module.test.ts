@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { distort, saw, sine, stack } from "../voice.ts";
-import { getVoiceModule, sawLeadModule, sineModule, voiceModules } from "./builtin-voices.ts";
+import { getVoiceModule, voiceModules } from "./registry.ts";
 import { defaults, instantiate, resolve } from "./voice-module.ts";
 
 const SR = 48000;
+const sineModule = getVoiceModule("sine");
+const sawLeadModule = getVoiceModule("saw-lead");
 
 test("defaults lists every declared parameter at its default", () => {
 	expect(defaults(sawLeadModule)).toEqual({ layers: 4, spreadCents: 12, drive: 4 });
@@ -13,7 +15,6 @@ test("defaults lists every declared parameter at its default", () => {
 test("every module has unique id and defaults inside min and max", () => {
 	expect(new Set(voiceModules.map((m) => m.id)).size).toBe(voiceModules.length);
 	for (const m of voiceModules) {
-		expect(m.kind).toBe("voice");
 		for (const p of m.params) {
 			expect(p.default).toBeGreaterThanOrEqual(p.min);
 			expect(p.default).toBeLessThanOrEqual(p.max);

@@ -2,7 +2,7 @@
 
 import type { Document, Entry, Identifier, Node, Value } from "@bgotink/kdl";
 import { hasWasmVoice } from "./dsp-wasm.ts";
-import { voiceModules } from "./modules/builtin-voices.ts";
+import { voiceModules } from "./modules/registry.ts";
 import { normalizeParamValue, type ParamSpec } from "./modules/voice-module.ts";
 import { type Project, type ProjectSoundFont, resolveTrackPattern } from "./project.ts";
 import { ProjectKdlError, parseProjectDocument } from "./project-kdl.ts";
@@ -58,6 +58,8 @@ function checkVoice(track: Node, stereo: boolean): Issue[] {
 		}
 	} else if (!module) {
 		return [{ element: name, message: `unknown module ${id}`, severity: 1 }];
+	} else if (!module.create && !hasWasmVoice(module.id)) {
+		issues.push({ element: name, message: `${id} has no sound yet: its folder needs a voice.ts`, severity: 1 });
 	} else if (!hasWasmVoice(module.id)) {
 		issues.push(
 			stereo

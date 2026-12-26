@@ -1,0 +1,3 @@
+# Purpose: load the sound folders before any test runs.
+[test]
+preload = ["./src/modules/load-voices.ts"]

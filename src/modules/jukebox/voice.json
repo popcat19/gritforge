@@ -1,0 +1,21 @@
+{
+	"id": "jukebox-fm",
+	"description": "The 4-operator FM instrument from JukeBox and Slarmoo's Box. A negative level flips that operator's wave.",
+	"ownsEnvelope": true,
+	"params": [
+		{ "id": "algorithm", "label": "Algorithm", "min": 1, "max": 15, "default": 1, "integer": true },
+		{ "id": "feedbackType", "label": "FeedbackType", "min": 1, "max": 24, "default": 1, "integer": true },
+		{ "id": "feedback", "label": "Feedback", "min": 0, "max": 15, "default": 0 },
+		{ "id": "ratio1", "label": "Ratio1", "min": 0.125, "max": 250, "default": 1 },
+		{ "id": "ratio2", "label": "Ratio2", "min": 0.125, "max": 250, "default": 1 },
+		{ "id": "ratio3", "label": "Ratio3", "min": 0.125, "max": 250, "default": 1 },
+		{ "id": "ratio4", "label": "Ratio4", "min": 0.125, "max": 250, "default": 1 },
+		{ "id": "level1", "label": "Level1", "min": -15, "max": 15, "default": 15 },
+		{ "id": "level2", "label": "Level2", "min": -15, "max": 15, "default": 0 },
+		{ "id": "level3", "label": "Level3", "min": -15, "max": 15, "default": 0 },
+		{ "id": "level4", "label": "Level4", "min": -15, "max": 15, "default": 0 },
+		{ "id": "twang", "label": "Twang", "min": 0, "max": 256, "default": 0 },
+		{ "id": "fadeInMs", "label": "FadeInMs", "min": 0, "max": 1000, "default": 0 },
+		{ "id": "fadeOutMs", "label": "FadeOutMs", "min": 0, "max": 10000, "default": 10 }
+	]
+}

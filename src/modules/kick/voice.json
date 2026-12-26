@@ -1,0 +1,6 @@
+{
+	"id": "kick",
+	"description": "A strong driven kick. Ignores pitch and needs a 400 ms note to ring in full.",
+	"ownsEnvelope": true,
+	"params": []
+}

@@ -17,12 +17,16 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/fm-voice.ts`: Purpose: two-operator FM voices, one with a fixed-Hz modulator and one with a pitch-following ratio and fading modulation.
 - `src/fm-voice.test.ts`: Purpose: FM voice output, modulation, and purity tests.
 - `src/modules/voice-module.ts`: Purpose: VoiceModule manifest, parameter normalization, and voice instantiation.
-- `src/modules/builtin-voices.ts`: Purpose: registry and lookup for built-in voice modules.
-- `src/modules/jukebox/fm.ts`: Purpose: declare the JukeBox and Slarmoo's Box 4-operator FM voice and describe its sound as a patch.
+- `src/modules/registry.ts`: Purpose: hold the voices a host has loaded. Reads no files, so browsers can fill it their own way.
+- `src/modules/find-voices.ts`: Purpose: find sound folders by their `voice.json`, and leave out broken or clashing ones with a reason.
+- `src/modules/find-voices.test.ts`: Purpose: tests for found, broken and clashing sound folders.
+- `src/modules/load-voices.ts`: Purpose: fill the registry from the folders beside it. Import it once in every Bun entry point.
+- `src/modules/<folder>/voice.json`: name, description and knobs of one sound, readable without running code.
+- `src/modules/<folder>/voice.ts`: the sound itself. Exports `create` (TS and mono) or `patch` (wired parts for the Rust engine). `kick` and `fm4` have none, the engine plays them by name.
+- `bunfig.toml`: Purpose: load the sound folders before any test runs.
 - `src/modules/jukebox/import.ts`: Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
 - `src/modules/jukebox/LICENSE.md`: Slarmoo's Box MIT license, the source of the FM tables and level formulas.
 - `src/import-jukebox-cli.ts`: Purpose: convert a JukeBox or Slarmoo's Box song JSON file to project KDL and print what was left out.
-- `src/modules/beepbox-chip.ts`: Purpose: chip voice with pulse, triangle, and saw for Studio tests. LLM-built.
 - `src/modules/voice-module.test.ts`: Purpose: manifest contract tests.
 - `src/wav-read.ts`: Purpose: decode 16-bit PCM WAV to mono float with its sample rate.
 - `src/wav-read.test.ts`: Purpose: WAV decoder tests.
@@ -79,7 +83,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
 - `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
 - `demo-fm-pluck.kdl`: Purpose: render FM plucks and a bass from the `fm-ratio` voice. LLM-built.
-- `studio/emit-modules.ts`: Purpose: emit studio/modules.json from the voice module registry for the Penpot plugin.
+- `studio/emit-modules.ts`: Purpose: emit studio/modules.json from the `voice.json` files, without running module code, for the Penpot plugin.
 - `studio/inspector.html`: Purpose: Preview voice controls without playback or project edits. LLM-built.
 - `studio/inspector.ts`: Purpose: Pair manifest-driven numeric fields and rails in the Studio preview. LLM-built.
 - `studio/inspector.css`: Purpose: Keep PMD rail geometry inside separate Studio touch regions. LLM-built.

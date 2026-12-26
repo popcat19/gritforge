@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { getLocation, InvalidKdlError, parse } from "@bgotink/kdl";
+import "./modules/load-voices.ts";
 import type { WasmSoundFontMap } from "./dsp-wasm.ts";
 import type { Project } from "./project.ts";
 import { checkProject } from "./project-check.ts";

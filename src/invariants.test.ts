@@ -5,7 +5,7 @@ import fc from "fast-check";
 import { readFileSync } from "node:fs";
 import { createWasmRenderer } from "./dsp-wasm.ts";
 import { PPQ } from "./kernel.ts";
-import { fmModule, fmRatioModule, kickModule, sawLeadModule, sineModule, voiceModules } from "./modules/builtin-voices.ts";
+import { getVoiceModule, voiceModules } from "./modules/registry.ts";
 import { resolve, type VoiceModule } from "./modules/voice-module.ts";
 import { formatProjectKdl, parseProjectKdl } from "./project-kdl.ts";
 import { resolveTrackPattern, type Project, type ProjectClipPlacement, type ProjectNote, type ProjectPattern, type ProjectTrack, type ProjectVoice } from "./project.ts";
@@ -90,7 +90,7 @@ const projectArb = (voice: fc.Arbitrary<ProjectVoice>): fc.Arbitrary<Project> =>
 	});
 
 const tsProjectArb = projectArb(voiceArb(voiceModules.filter((m) => m.create)));
-const wasmProjectArb = projectArb(voiceArb([sineModule, sawLeadModule, fmModule, fmRatioModule]));
+const wasmProjectArb = projectArb(voiceArb(["sine", "saw-lead", "fm", "fm-ratio"].map(getVoiceModule)));
 
 describe("property invariants (seeded)", () => {
 	test("KDL format -> parse -> format is lossless and idempotent", () => {

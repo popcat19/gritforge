@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { diagnostics } from "authoring-kit/diagnostics";
 import { cursorAt, positionAt } from "authoring-kit/source";
-import { voiceModules } from "./modules/builtin-voices.ts";
+import { voiceModules } from "./modules/registry.ts";
 import { projectProvider } from "./project-authoring.ts";
 
 const header = "gritforge-project version=1 tempo=120\n";

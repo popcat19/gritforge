@@ -1,0 +1,8 @@
+{
+	"id": "beepbox-chip",
+	"description": "Pulse, triangle and saw chip waves. Mono songs only.",
+	"params": [
+		{ "id": "waveform", "label": "Waveform (0 Pulse, 1 Triangle, 2 Saw)", "min": 0, "max": 2, "default": 0, "integer": true },
+		{ "id": "pulseWidth", "label": "Pulse Width", "min": 0.125, "max": 0.5, "default": 0.5 }
+	]
+}

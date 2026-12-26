@@ -5,7 +5,7 @@ import { getLocation, type Node } from "@bgotink/kdl";
 import type { Cursor, Diagnostic, Provider, Source, Suggestion } from "authoring-kit";
 import { diagnostic } from "authoring-kit/diagnostics";
 import { positionAt } from "authoring-kit/source";
-import { voiceModules } from "./modules/builtin-voices.ts";
+import { voiceModules } from "./modules/registry.ts";
 import type { ProjectSoundFont } from "./project.ts";
 import { bounds, checkProject, soundFontKeys } from "./project-check.ts";
 import { HEADER, NOTE_KEYS } from "./project-kdl.ts";
@@ -74,7 +74,7 @@ function suggestions({ document, text }: Source, cursor: Cursor): Suggestion[] {
 		if (!location) return [];
 		const start = positionAt(text, location.start.offset);
 		if (start.line === cursor.range.start.line && start.character === cursor.range.start.character) {
-			if (inTrack && name === "voice") return [...voiceModules.map((m) => quoted(m.id)), quoted("sf2")];
+			if (inTrack && name === "voice") return [...voiceModules.map((m) => ({ ...quoted(m.id), detail: m.description })), quoted("sf2")];
 			if (root && (name === "clip" || name === "soundfont")) return [];
 			if (root && name === "track" && /^#*"/.test(text.slice(location.start.offset))) return [];
 		}

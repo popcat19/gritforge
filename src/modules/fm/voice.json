@@ -1,0 +1,9 @@
+{
+	"id": "fm",
+	"description": "Two-operator FM whose modulator stays at a fixed Hz. New songs usually want fm-ratio.",
+	"params": [
+		{ "id": "carrierRatio", "label": "CarrierRatio", "min": 0.1, "max": 8, "default": 1 },
+		{ "id": "modRatio", "label": "ModHz", "min": 0.1, "max": 8, "default": 2 },
+		{ "id": "modIndex", "label": "ModIndex", "min": 0, "max": 20, "default": 5 }
+	]
+}

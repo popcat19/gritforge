@@ -1,0 +1,6 @@
+{
+	"id": "fm4",
+	"description": "Four-operator FM with feedback: a growling body and a short bright attack.",
+	"ownsEnvelope": true,
+	"params": []
+}

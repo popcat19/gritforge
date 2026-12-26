@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { chromium, type Locator, type Page } from "playwright-core";
-import { voiceModules } from "../src/modules/builtin-voices.ts";
+import "../src/modules/load-voices.ts";
+import { voiceModules } from "../src/modules/registry.ts";
 import { defaults } from "../src/modules/voice-module.ts";
 import inspector from "./inspector.html";
 import modules from "./modules.json";
@@ -26,6 +27,8 @@ async function keyboard(page: Page) {
 			`missing focus on ${control}`,
 		);
 	}
+	// Tab continues from the clicked heading, so cards above it do not matter.
+	await page.getByRole("heading", { name: "saw-lead" }).click();
 	for (const [name, initial, next, min, max, edit, expected] of [
 		["Layers", "4", "5", "1", "8", "5.7", "6"],
 		["SpreadCents", "12", "13", "0", "50", "54", "50"],
@@ -149,7 +152,7 @@ async function touch(page: Page) {
 
 assert.deepEqual(
 	modules,
-	voiceModules.map((m) => ({ id: m.id, kind: m.kind, defaultValues: defaults(m), params: m.params })),
+	voiceModules.map((m) => ({ id: m.id, kind: "voice", defaultValues: defaults(m), params: m.params })),
 );
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, routes: { "/": inspector } });
 try {

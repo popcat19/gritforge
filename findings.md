@@ -10,7 +10,7 @@ Purpose: decisions from gritforge, in the order to rewrite them by hand in gridf
 | 2 | Schedule: ticks to sample events | `src/schedule.ts` | 28 lines, core ~8 | ticks convert in one place only |
 | 3 | Voice: `(freq, index, rate) => sample` | `src/voice.ts` | 1 line type | what a voice can and cannot see |
 | 4 | Render: events + voice to buffer | `src/render.ts` | 20 lines, wav16 excluded | gain, envelope, mix are render's job |
-| 5 | Module manifest: id, kind, params | `src/modules/voice-module.ts` | 27 lines | how a UI builds controls from params |
+| 5 | Module manifest: id, description, params | `src/modules/voice-module.ts` | 27 lines | how a UI builds controls from params |
 | 6 | WAV encode and decode | `src/render.ts`, `src/wav-read.ts` | ~45 lines | host I/O stays out of core |
 
 Stop after any row. Each row works alone.

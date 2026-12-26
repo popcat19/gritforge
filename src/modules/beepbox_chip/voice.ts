@@ -1,7 +1,6 @@
 // Purpose: BeepBox-inspired chip voice for project and Studio tests. LLM-built.
 
-import { saw, type Voice } from "../voice.ts";
-import type { VoiceModule } from "./voice-module.ts";
+import { saw, type Voice } from "../../voice.ts";
 
 function pulse(width: number): Voice {
 	return (frequency, index, sampleRate) => {
@@ -23,18 +22,10 @@ const triangle: Voice = (frequency, index, sampleRate) => {
 	return 1 - 4 * Math.abs(phase - 0.5);
 };
 
-export const beepboxChipModule: VoiceModule = {
-	id: "beepbox-chip",
-	kind: "voice",
-	params: [
-		{ id: "waveform", label: "Waveform (0 Pulse, 1 Triangle, 2 Saw)", min: 0, max: 2, default: 0, integer: true },
-		{ id: "pulseWidth", label: "Pulse Width", min: 0.125, max: 0.5, default: 0.5 },
-	],
-	create(values) {
-		switch (values.waveform) {
-			case 1: return triangle;
-			case 2: return saw;
-			default: return pulse(values.pulseWidth);
-		}
-	},
-};
+export function create(values: Record<string, number>): Voice {
+	switch (values.waveform) {
+		case 1: return triangle;
+		case 2: return saw;
+		default: return pulse(values.pulseWidth);
+	}
+}

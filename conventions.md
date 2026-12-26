@@ -42,7 +42,8 @@ Why: debug by rendering and asserting. No click path to reproduce a bug. A host 
 
 ## Modules
 
-- A module declares `id`, `kind`, and `params` with `min`, `max`, `default`.
+- A sound is a folder in `src/modules/`. `voice.json` holds `id`, `description` and `params` with `min`, `max`, `default`. `voice.ts` holds the sound.
+- Once songs use a sound, never rename or remove its params, or change their defaults or meaning. Make a new sound instead.
 - A UI builds its controls from `params`. A module has no UI code.
 - Values clamp to range. Unknown param ids throw.
 

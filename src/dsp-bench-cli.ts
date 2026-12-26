@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Purpose: benchmark TS vs Rust wasm block rendering on a stress project, check parity, dump workload for the native bench.
 
+import "./modules/load-voices.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { PPQ } from "./kernel.ts";
 import { createWasmRenderer, trackSpecs } from "./dsp-wasm.ts";

@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createWasmRenderer, renderProjectWasmStereo } from "./dsp-wasm.ts";
 import { PPQ } from "./kernel.ts";
-import { voiceModules } from "./modules/builtin-voices.ts";
+import { voiceModules } from "./modules/registry.ts";
 import { encodePatch, type Patch } from "./patch.ts";
 import type { Project } from "./project.ts";
 
@@ -33,7 +33,7 @@ async function render(project: Project, blockSize?: number) {
 }
 
 async function withPatch<T>(patch: Patch, use: () => Promise<T>): Promise<T> {
-	voiceModules.push({ id: "test-patch", kind: "voice", params: [], ownsEnvelope: true, patch: () => patch });
+	voiceModules.push({ id: "test-patch", description: "", params: [], ownsEnvelope: true, patch: () => patch });
 	try {
 		return await use();
 	} finally {

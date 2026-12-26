@@ -1,5 +1,5 @@
 import { PPQ, secondsToSample, ticksToSeconds } from "./kernel.ts";
-import { getVoiceModule } from "./modules/builtin-voices.ts";
+import { getVoiceModule } from "./modules/registry.ts";
 import { instantiate } from "./modules/voice-module.ts";
 import { resolveTrackPattern, type Project } from "./project.ts";
 import { prepareEvents, renderInto, type PreparedEvent } from "./render.ts";

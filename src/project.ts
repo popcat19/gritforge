@@ -1,6 +1,6 @@
 // Purpose: serializable project schema and immutable project edits. LLM-built.
 
-import { getVoiceModule } from "./modules/builtin-voices.ts";
+import { getVoiceModule } from "./modules/registry.ts";
 import { normalizeParamValue } from "./modules/voice-module.ts";
 import { addNote, removeNote, type Note, type Pattern } from "./pattern.ts";
 
