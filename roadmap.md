@@ -80,6 +80,9 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] `hat`, `snare` and `filter-bass` as patches (`demo-drums.kdl`).
 - [x] Attack, decay, sustain and release knobs on those three, from one shared `adsr()` in `src/patch.ts`. Defaults stay within 0.2 dB of the first version.
 - [ ] Listen to `hat`, `snare`, `filter-bass` and `jukebox-noise` on a real song
+- [x] Open Furnace songs as notes (`bun run import song.fur`). Every cell of 373 demo songs matches Furnace's own text export. In *RESTART*, all 5,655 notes that start without a glide match the chip log to the tick, including 4 that are cut before they sound.
+- [ ] Play slides, glides, vibrato and volume moves inside notes. On OPL3 a pitch slide moves value/32 semitones per tick and a volume slide moves value/4 steps per tick, both from the first tick.
+- [ ] Add chip wave shapes and an OPL3 sound, then compare *RESTART* with Furnace's own render
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)

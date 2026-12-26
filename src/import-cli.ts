@@ -1,19 +1,21 @@
 #!/usr/bin/env bun
-// Purpose: convert a JukeBox or Slarmoo's Box song JSON file to project KDL and print what was left out.
+// Purpose: convert a song from another music tool to project KDL and print what was left out.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import "./modules/load-voices.ts";
+import { importFurnace } from "./modules/furnace/import.ts";
 import { importJukebox } from "./modules/jukebox/import.ts";
 import { findVoiceModule } from "./modules/registry.ts";
 import { formatProjectKdl } from "./project-kdl.ts";
 
 const [inPath, outPath] = process.argv.slice(2);
 if (!inPath || !outPath) {
-	console.error("usage: bun run import:jukebox <song.json> <song.kdl>");
+	console.error("usage: bun run import <song.json or song.fur> <song.kdl>");
 	process.exit(1);
 }
 try {
-	const { project, problems } = importJukebox(JSON.parse(readFileSync(inPath, "utf8")));
+	const file = readFileSync(inPath);
+	const { project, problems } = /\.fur$/i.test(inPath) ? importFurnace(file) : importJukebox(JSON.parse(file.toString("utf8")));
 	for (const line of problems) console.error(`${inPath}: ${line}`);
 	if (project.tracks.length === 0) throw new RangeError("no channel could be converted");
 	writeFileSync(outPath, formatProjectKdl(project), { flag: "wx" });

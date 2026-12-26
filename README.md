@@ -35,7 +35,7 @@ If you save a mistake, the last good version keeps playing. Ctrl+C stops.
 | Hear a song and my edits (Linux with PipeWire) | `bun run play song.kdl` |
 | Find mistakes in a song | `bun run check song.kdl` |
 | Make a WAV | `bun run render:project song.kdl out.wav` |
-| Bring in a JukeBox or Slarmoo's Box song | `bun run import:jukebox song.json song.kdl` |
+| Bring in a JukeBox, Slarmoo's Box or Furnace song | `bun run import song.json song.kdl` (or `song.fur`) |
 
 Open Helix from this folder and it completes sound names and knobs as you type.
 
@@ -46,6 +46,7 @@ If a song names a sound you do not have, that track stays silent and its setting
 ## Not there yet
 
 - No window with a piano roll. Songs are text for now.
+- Furnace songs bring only their notes, all on silent tracks for now.
 - JukeBox songs play only their 4-operator FM and noise channels. Other channels keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
 - No effects, note bends or automation.
 

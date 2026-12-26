@@ -10,7 +10,8 @@
 		"chop": "bun run src/chop-cli.ts",
 		"play": "bun run src/play-cli.ts",
 		"render:project": "bun run src/render-project-cli.ts",
-		"import:jukebox": "bun run src/import-jukebox-cli.ts",
+		"import": "bun run src/import-cli.ts",
+		"import:jukebox": "bun run src/import-cli.ts",
 		"check": "bun run src/render-project-cli.ts --check",
 		"build:dsp": "cd dsp && nix shell nixpkgs#lld -c cargo build --release --target wasm32-unknown-unknown",
 		"bench:dsp": "bun run src/dsp-bench-cli.ts && cd dsp && cargo run -q --release --bin bench -- target/stress.bin"
