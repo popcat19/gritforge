@@ -7,6 +7,10 @@
 		{ "id": "cutoffHz", "label": "CutoffHz", "min": 40, "max": 8000, "default": 260 },
 		{ "id": "sweepHz", "label": "SweepHz", "min": 0, "max": 12000, "default": 2600 },
 		{ "id": "sweepMs", "label": "SweepMs", "min": 5, "max": 2000, "default": 110 },
-		{ "id": "resonance", "label": "Resonance", "min": 0.5, "max": 12, "default": 2 }
+		{ "id": "resonance", "label": "Resonance", "min": 0.5, "max": 12, "default": 2 },
+		{ "id": "attackMs", "label": "AttackMs", "min": 0, "max": 2000, "default": 2 },
+		{ "id": "decayMs", "label": "DecayMs", "min": 5, "max": 4000, "default": 200 },
+		{ "id": "sustain", "label": "Sustain", "min": 0, "max": 1, "default": 1 },
+		{ "id": "releaseMs", "label": "ReleaseMs", "min": 0, "max": 5000, "default": 25 }
 	]
 }

@@ -36,6 +36,23 @@ export type Part =
 
 export type Patch = { parts: Record<string, Part>; output: string };
 
+/**
+ * Volume over a note: rise to full, fall to `sustain`, hold, then fade out when the note ends.
+ * After `decayMs` about a third of the fall is left, as with a `fade`.
+ */
+export function adsr(v: Record<string, number>, level: Input = 1, decayMs = v.decayMs!): Part {
+	const LENGTHS = 12;
+	return {
+		type: "envelope",
+		stages: [
+			{ ms: v.attackMs!, to: 1 },
+			{ ms: LENGTHS * decayMs, to: v.sustain!, bend: -LENGTHS },
+		],
+		release: { ms: v.releaseMs!, to: 0, bend: -2 },
+		level,
+	};
+}
+
 /** Layout is read by dsp/src/patch_data.rs. Change both together. */
 export function encodePatch({ parts, output }: Patch): number[] {
 	const indexes = new Map(Object.keys(parts).map((name, i) => [name, i]));

@@ -32,7 +32,11 @@
       "cutoffHz": 260,
       "sweepHz": 2600,
       "sweepMs": 110,
-      "resonance": 2
+      "resonance": 2,
+      "attackMs": 2,
+      "decayMs": 200,
+      "sustain": 1,
+      "releaseMs": 25
     },
     "params": [
       {
@@ -69,6 +73,34 @@
         "min": 0.5,
         "max": 12,
         "default": 2
+      },
+      {
+        "id": "attackMs",
+        "label": "AttackMs",
+        "min": 0,
+        "max": 2000,
+        "default": 2
+      },
+      {
+        "id": "decayMs",
+        "label": "DecayMs",
+        "min": 5,
+        "max": 4000,
+        "default": 200
+      },
+      {
+        "id": "sustain",
+        "label": "Sustain",
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      {
+        "id": "releaseMs",
+        "label": "ReleaseMs",
+        "min": 0,
+        "max": 5000,
+        "default": 25
       }
     ]
   },
@@ -163,7 +195,10 @@
     "kind": "voice",
     "defaultValues": {
       "toneHz": 8000,
-      "decayMs": 35
+      "decayMs": 35,
+      "attackMs": 0.5,
+      "sustain": 0,
+      "releaseMs": 5
     },
     "params": [
       {
@@ -179,6 +214,27 @@
         "min": 5,
         "max": 1000,
         "default": 35
+      },
+      {
+        "id": "attackMs",
+        "label": "AttackMs",
+        "min": 0,
+        "max": 2000,
+        "default": 0.5
+      },
+      {
+        "id": "sustain",
+        "label": "Sustain",
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      {
+        "id": "releaseMs",
+        "label": "ReleaseMs",
+        "min": 0,
+        "max": 5000,
+        "default": 5
       }
     ]
   },
@@ -439,7 +495,10 @@
       "bodyHz": 185,
       "body": 0.6,
       "rattle": 0.7,
-      "decayMs": 90
+      "decayMs": 90,
+      "attackMs": 0.5,
+      "sustain": 0,
+      "releaseMs": 8
     },
     "params": [
       {
@@ -469,6 +528,27 @@
         "min": 20,
         "max": 600,
         "default": 90
+      },
+      {
+        "id": "attackMs",
+        "label": "AttackMs",
+        "min": 0,
+        "max": 2000,
+        "default": 0.5
+      },
+      {
+        "id": "sustain",
+        "label": "Sustain",
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      {
+        "id": "releaseMs",
+        "label": "ReleaseMs",
+        "min": 0,
+        "max": 5000,
+        "default": 8
       }
     ]
   }

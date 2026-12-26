@@ -32,6 +32,21 @@ test("drums start without a click, die by themselves and end with the note", asy
 	}
 });
 
+test("attack, decay, sustain and release shape every drum and the bass", async () => {
+	for (const id of ["hat", "snare", "filter-bass"]) {
+		const held = await play(id, { attackMs: 0, decayMs: 20, sustain: 0.8, releaseMs: 0 });
+		expect(ms(held, 300, 480)).toBeGreaterThan(0.01);
+		expect(ms(held, 510, 900)).toBe(0);
+		const soft = await play(id, { attackMs: 200, decayMs: 20, sustain: 0.8, releaseMs: 0 });
+		expect(ms(soft, 0, 20)).toBeLessThan(0.3 * ms(soft, 180, 220));
+		const quiet = await play(id, { attackMs: 0, decayMs: 20, sustain: 0.1, releaseMs: 0 });
+		expect(ms(quiet, 300, 480)).toBeLessThan(0.3 * ms(held, 300, 480));
+		const ringing = await play(id, { attackMs: 0, decayMs: 20, sustain: 0.8, releaseMs: 300 });
+		expect(ms(ringing, 510, 600)).toBeGreaterThan(0.2 * ms(ringing, 300, 480));
+		expect(ms(ringing, 820, 990)).toBe(0);
+	}
+});
+
 test("knobs do what they say", async () => {
 	expect(ms(await play("hat", { decayMs: 300 }), 100, 300)).toBeGreaterThan(5 * ms(await play("hat"), 100, 300));
 	expect(brightness(await play("snare", { rattle: 1, body: 0 }))).toBeGreaterThan(3 * brightness(await play("snare", { rattle: 0 })));
