@@ -35,8 +35,10 @@ fn playing_notes_never_allocates() {
             release: Stage { ms: 2.0, to: 0.0, bend: -4.0 },
             level: Fixed(1.0),
         },
+        Part::Drive { input: From(0), drive: Fixed(6.0), level: Fixed(0.5) },
+        Part::Mix(vec![(From(5), Fixed(0.7)), (From(0), Fixed(0.3))]),
     ];
-    let mut patch = Patch::new(&parts, 0, 48_000.0).unwrap();
+    let mut patch = Patch::new(&parts, 6, 48_000.0).unwrap();
     let mut note = patch.note();
     let mut out = [0.0; 512];
     let before = CALLS.load(Ordering::Relaxed);

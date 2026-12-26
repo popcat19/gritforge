@@ -84,6 +84,8 @@ fn main() {
         }
         black_box(&mix);
     });
+    time_patch("drive then sine", &[Part::Osc(Osc { phase: From(1), ..Osc::default() }), Part::Drive { input: Fixed(0.3), drive: Fixed(6.0), level: Fixed(1.0) }]);
+    time_patch("mix then sine", &[Part::Osc(Osc { phase: From(1), ..Osc::default() }), Part::Mix(vec![(Fixed(0.3), Fixed(0.5)); 4])]);
     for (name, shape) in [("sine", Shape::Sine), ("saw", Shape::Saw), ("pulse", Shape::Pulse { width: Fixed(0.25) })] {
         time_patch(name, &[Part::Osc(Osc { shape, ..Osc::default() })]);
     }

@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
-| Core | M3 | Flat DSP node graph | Drive and mix parts, enough to rebuild the strong kick |
+| Core | M3 | Flat DSP node graph | Strong kick rebuilt from parts, within a stated tolerance, playing in a KDL song |
 
 ## Milestones
 
@@ -64,6 +64,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Play a patch as a flat sorted list of parts (`cd dsp && cargo test patch`). Output is identical at any block size, notes never allocate, and loops need a one-sample wire. 64 notes cost 0.22 ms per 128-sample block against 0.26 ms for handwritten `fm-ratio`.
 - [x] Oscillator part: sine, saw and pulse, note ratio or fixed Hz, pitch curves, phase input and self-feedback. The feedback knob costs 0.28 ms for 64 plucks against 0.35 ms for a wired loop.
 - [x] Envelope part: bendable stages in ms, hold and release, within 1e-8 of exact curves over 10 s. 64 envelopes cost 0.053 ms per block against 0.088 ms with `exp` on every sample.
+- [x] Drive and mix parts. For 64 notes, drive adds about 0.11 ms per block and a four-input mix 0.02 ms. Variable-length wiring raised a wired loop from 0.35 to 0.43 ms, so prefer the feedback knob.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)

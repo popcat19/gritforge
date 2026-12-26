@@ -75,22 +75,31 @@ pub enum Part {
     /// Starts at zero, plays `stages`, holds the last value, then plays `release` when the note ends.
     /// `level` scales the output.
     Envelope { stages: Vec<Stage>, release: Stage, level: Input },
+    /// `level * tanh(drive * input)`. Adds harmonics with no oversampling, so high notes can alias.
+    Drive { input: Input, drive: Input, level: Input },
+    /// Sum of every (input, level) pair. One pair acts as a volume knob.
+    Mix(Vec<(Input, Input)>),
     /// Outputs Hz, following the curve from the start of the note.
     Curve(Arc<PitchCurve>),
 }
 
 impl Part {
-    fn inputs(&self) -> [Input; 5] {
-        const UNUSED: Input = Input::Fixed(0.0);
-        match *self {
+    /// In the order `Patch::render` reads them.
+    fn inputs(&self) -> Vec<Input> {
+        match self {
             Part::Osc(Osc { shape, pitch, phase, feedback, level }) => {
                 let (Pitch::Ratio(pitch) | Pitch::Hz(pitch)) = pitch;
-                let width = if let Shape::Pulse { width } = shape { width } else { UNUSED };
-                [pitch, phase, level, feedback, width]
+                let mut inputs = vec![*pitch, *phase, *level, *feedback];
+                if let Shape::Pulse { width } = shape {
+                    inputs.push(*width);
+                }
+                inputs
             }
-            Part::Fade { start, end, ms } => [start, end, ms, UNUSED, UNUSED],
-            Part::Envelope { level, .. } => [level, UNUSED, UNUSED, UNUSED, UNUSED],
-            Part::Curve(_) => [UNUSED; 5],
+            Part::Fade { start, end, ms } => vec![*start, *end, *ms],
+            Part::Envelope { level, .. } => vec![*level],
+            Part::Drive { input, drive, level } => vec![*input, *drive, *level],
+            Part::Mix(pairs) => pairs.iter().flat_map(|&(input, level)| [input, level]).collect(),
+            Part::Curve(_) => Vec::new(),
         }
     }
 }
@@ -177,12 +186,14 @@ enum Kind {
     Osc { shape: Shape, follows_note: bool, feedback: bool },
     Fade,
     Envelope(Box<[Ramp]>),
+    Drive,
+    Mix,
     Curve(Arc<PitchCurve>),
 }
 
 struct Step {
     kind: Kind,
-    inputs: [usize; 5],
+    inputs: Box<[usize]>,
 }
 
 #[derive(Clone, Copy)]
@@ -191,6 +202,7 @@ enum State {
     Fade { remaining: f64, ms: f64, factor: f64 },
     Envelope(Level),
     Curve { frame: u64 },
+    None,
 }
 
 /// One playing note. Create it at setup, then `start` it as often as needed.
@@ -302,14 +314,16 @@ impl Patch {
                     level.play_from(&ramps, jumps);
                     (Kind::Envelope(ramps), State::Envelope(level))
                 }
+                Part::Drive { .. } => (Kind::Drive, State::None),
+                Part::Mix(_) => (Kind::Mix, State::None),
                 Part::Curve(curve) => (Kind::Curve(curve.clone()), State::Curve { frame: 0 }),
             };
             let position = |found: Option<usize>| found.expect("every input has a buffer");
-            let inputs = parts[part].inputs().map(|input| match input {
+            let inputs = parts[part].inputs().into_iter().map(|input| match input {
                 Input::Fixed(v) => position(fixed.iter().position(|&f| f == v)),
                 Input::Previous(p) => fixed.len() + position(late.iter().position(|&l| l == p)),
                 Input::From(p) => first_step + step_of[p],
-            });
+            }).collect();
             steps.push(Step { kind, inputs });
             first_states.push(state);
         }
@@ -367,26 +381,45 @@ impl Patch {
             }
             for (i, (step, state)) in self.steps.iter().zip(&mut note.states).enumerate() {
                 let (before, rest) = self.buffers.split_at_mut(self.first_step + i);
-                let [a, b, c, d, e] = step.inputs.map(|input| &before[input][..frames]);
+                let input = |n: usize| &before[step.inputs[n]][..frames];
                 let dest = &mut rest[0][..frames];
                 match (&step.kind, state) {
                     (&Kind::Osc { shape, follows_note, feedback }, State::Osc { cycles, last }) => {
-                        let knobs = Knobs { pitch: a, phase: b, level: c, feedback: d };
+                        let knobs = Knobs { pitch: input(0), phase: input(1), level: input(2), feedback: input(3) };
                         let scale = if follows_note { note.freq } else { 1.0 } / self.sample_rate;
                         match shape {
                             Shape::Sine => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, _, _| radians.sin()),
                             Shape::Saw => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, step, _| {
                                 saw(radians / TAU, step)
                             }),
-                            Shape::Pulse { .. } => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, step, i| {
-                                pulse(radians / TAU, step, e[i])
-                            }),
+                            Shape::Pulse { .. } => {
+                                let width = input(4);
+                                oscillate(dest, knobs, scale, feedback, cycles, last, |radians, step, i| {
+                                    pulse(radians / TAU, step, width[i])
+                                })
+                            }
                         }
                     }
                     (Kind::Envelope(ramps), State::Envelope(level)) => {
+                        let a = input(0);
                         for i in 0..frames {
                             dest[i] = finite(a[i] * level.value);
                             level.advance(ramps);
+                        }
+                    }
+                    (Kind::Drive, _) => {
+                        let (a, drive, level) = (input(0), input(1), input(2));
+                        for i in 0..frames {
+                            dest[i] = finite(level[i] * (drive[i] * a[i]).tanh());
+                        }
+                    }
+                    (Kind::Mix, _) => {
+                        dest.fill(0.0);
+                        for pair in 0..step.inputs.len() / 2 {
+                            let (a, level) = (input(2 * pair), input(2 * pair + 1));
+                            for i in 0..frames {
+                                dest[i] = finite(dest[i] + a[i] * level[i]);
+                            }
                         }
                     }
                     (Kind::Curve(curve), State::Curve { frame }) => {
@@ -396,6 +429,7 @@ impl Patch {
                         }
                     }
                     (Kind::Fade, State::Fade { remaining, ms, factor }) => {
+                        let (a, b, c) = (input(0), input(1), input(2));
                         for i in 0..frames {
                             if c[i] != *ms {
                                 *ms = c[i];
@@ -738,6 +772,29 @@ mod tests {
     }
 
     #[test]
+    fn drive_matches_the_strong_kick_formula() {
+        let osc = sine(Fixed(1.0), Fixed(0.0), Fixed(0.8));
+        let dry = play(std::slice::from_ref(&osc), 0, 55.0, &[4800]);
+        let wet = play(&[osc, Part::Drive { input: From(0), drive: Fixed(6.0), level: Fixed(0.5) }], 1, 55.0, &[4800]);
+        for (x, y) in dry.iter().zip(wet) {
+            assert_eq!(0.5 * (6.0 * x).tanh(), y);
+        }
+    }
+
+    #[test]
+    fn mix_sums_each_input_at_its_level() {
+        let oscs = [1.0, 2.0, 3.0].map(|ratio| sine(Fixed(ratio), Fixed(0.0), Fixed(1.0)));
+        let fade = Part::Fade { start: Fixed(1.0), end: Fixed(0.0), ms: Fixed(10.0) };
+        let mix = Part::Mix(vec![(From(1), Fixed(0.5)), (From(2), Fixed(-0.25)), (From(3), From(4)), (Fixed(0.1), Fixed(1.0))]);
+        let [a, b, c] = oscs.clone();
+        let parts = [mix, a, b, c, fade];
+        let out = |part| play(&parts, part, 220.0, &[1000]);
+        let (got, a, b, c, fade) = (out(0), out(1), out(2), out(3), out(4));
+        assert_close(&got, |i| 0.5 * a[i] - 0.25 * b[i] + c[i] * fade[i] + 0.1);
+        assert_eq!(play(&[Part::Mix(vec![])], 0, 220.0, &[100]), [0.0; 100]);
+    }
+
+    #[test]
     fn broken_patches_are_rejected_at_load() {
         let error = |parts: &[Part], output| Patch::new(parts, output, SR).err();
         let plain = sine(Fixed(1.0), Fixed(0.0), Fixed(1.0));
@@ -759,7 +816,7 @@ mod tests {
 
         #[test]
         fn any_block_sizes_give_identical_finite_output(
-            wires in prop::collection::vec((0u8..7, any::<bool>(), prop::array::uniform5((0u8..3, 0usize..6, -20.0f64..20.0))), 6),
+            wires in prop::collection::vec((0u8..9, any::<bool>(), prop::array::uniform5((0u8..3, 0usize..6, -20.0f64..20.0))), 6),
             freq in 20.0f64..8000.0,
             blocks in prop::collection::vec(1usize..200, 1..12),
             allow_loops in any::<bool>(),
@@ -782,6 +839,8 @@ mod tests {
                         release: stage(1.0, 0.0, 2.0),
                         level: a,
                     },
+                    7 => return Part::Drive { input: a, drive: b, level: c },
+                    8 => return Part::Mix(vec![(a, b), (c, d), (e, Fixed(0.5))]),
                     3 => Shape::Sine,
                     4 => Shape::Saw,
                     _ => Shape::Pulse { width: e },
