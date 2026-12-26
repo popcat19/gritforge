@@ -1,6 +1,6 @@
 //! Purpose: describe a 4-operator FM sound with feedback as a patch.
 
-use crate::patch::{Input, Input::*, Osc, Part, Pitch, Stage};
+use crate::patch::{Input, Input::*, KeySpeed, Osc, Part, Pitch, Stage};
 
 /// Parts and the index of the output. Two modulator and carrier pairs: a growling body and a short bright attack.
 pub fn fm4() -> (Vec<Part>, usize) {
@@ -20,6 +20,7 @@ pub fn fm4() -> (Vec<Part>, usize) {
             stages: vec![stage(1.0, 1.0, 0.0), stage(700.0, 0.35, -4.0)],
             release: stage(60.0, 0.0, -4.0),
             level: Fixed(1.0),
+            key_speed: KeySpeed::NONE,
         },
         fade(0.4, 0.12, 120.0),
         Part::Mix(vec![(From(2), Fixed(0.7)), (From(5), From(7))]),

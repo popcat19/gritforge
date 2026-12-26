@@ -18,10 +18,13 @@ export type Part =
 			hz?: Input;
 			phase?: Input;
 			feedback?: Input;
+			/** Feeds back the average of the last two outputs, as FM chips do. */
+			feedbackAverage?: boolean;
 			level?: Input;
 	  }
 	| { type: "fade"; start: Input; end: Input; ms: Input }
-	| { type: "envelope"; stages: Stage[]; release: Stage; level?: Input }
+	/** With `keySpeed`, stages run `(note / hz) ^ power` times faster, and never slower than written. */
+	| { type: "envelope"; stages: Stage[]; release: Stage; level?: Input; keySpeed?: { hz: number; power: number } }
 	| { type: "drive"; input: Input; drive: Input; level?: Input }
 	| { type: "mix"; inputs: [input: Input, level: Input][] }
 	| { type: "curve"; points: [ms: number, hz: number][]; between?: "hz" | "semitones" }
@@ -32,7 +35,9 @@ export type Part =
 	/** One random value from 0 to 1 for the whole note. */
 	| { type: "random"; seed: number }
 	/** `resonance` is Q, 0.707 is flat. `soft` is a gentle low pass that ignores it. */
-	| { type: "filter"; pass: "low" | "band" | "high" | "soft"; input: Input; hz: Input; resonance?: Input };
+	| { type: "filter"; pass: "low" | "band" | "high" | "soft"; input: Input; hz: Input; resonance?: Input }
+	/** Holds each value for `ms`, then returns to value number `repeat` (0 is the first), or holds the last one. */
+	| { type: "steps"; values: number[]; ms: number; repeat?: number };
 
 export type Patch = { parts: Record<string, Part>; output: string };
 
@@ -80,13 +85,22 @@ export function encodePatch({ parts, output }: Patch): number[] {
 					...(part.hz === undefined ? [0, ...input(part.ratio ?? 1)] : [1, ...input(part.hz)]),
 					...input(part.phase ?? 0),
 					...input(part.feedback ?? 0),
+					part.feedbackAverage ? 1 : 0,
 					...input(part.level ?? 1),
 				];
 			}
 			case "fade":
 				return [1, ...input(part.start), ...input(part.end), ...input(part.ms)];
 			case "envelope":
-				return [2, part.stages.length, ...part.stages.flatMap(stage), ...stage(part.release), ...input(part.level ?? 1)];
+				return [
+					2,
+					part.stages.length,
+					...part.stages.flatMap(stage),
+					...stage(part.release),
+					...input(part.level ?? 1),
+					part.keySpeed?.hz ?? 1,
+					part.keySpeed?.power ?? 0,
+				];
 			case "drive":
 				return [3, ...input(part.input), ...input(part.drive), ...input(part.level ?? 1)];
 			case "mix":
@@ -101,6 +115,8 @@ export function encodePatch({ parts, output }: Patch): number[] {
 				return [8, part.seed];
 			case "random":
 				return [9, part.seed];
+			case "steps":
+				return [11, part.repeat === undefined ? 0 : part.repeat + 1, part.ms, part.values.length, ...part.values];
 			case "filter":
 				return [
 					10,

@@ -446,11 +446,15 @@ impl Engine {
                     let len = end - start;
                     let from = block_start.saturating_sub(start);
                     if let Some(player) = tr.player.as_mut() {
-                        let to = (len + tail).min(block_end.saturating_sub(start));
+                        let ends = len + tail.min(player::limit(rel));
+                        let to = ends.min(block_end.saturating_sub(start));
+                        // A tail cut short fades out over its last 2 ms.
+                        let fade = if player::limit(rel) < tail { rel.min(0.002 * sr) } else { 0.0 };
                         if from < to {
                             let wave = player.render(g * GROUP_EVENTS + n, freq, len, from, to);
                             for (i, v) in wave.iter().enumerate() {
-                                let s = self.gain * vel * v;
+                                let left = (ends - from - i) as f64;
+                                let s = self.gain * vel * v * if left < fade { left / fade } else { 1.0 };
                                 if s.is_finite() {
                                     let idx = start + from + i - block_start;
                                     self.out[idx] += (s * tr.gain) as f32;

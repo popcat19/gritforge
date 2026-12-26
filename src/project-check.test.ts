@@ -59,7 +59,7 @@ test("a Rust-only voice renders in stereo and warns about ignored note fades", (
 	expect(check(kick)).toMatchObject({ stereo: true, issues: [] });
 	const faded = kick.replace("pitch=60", "pitch=60 attackMs=5");
 	expect(check(faded).issues).toEqual([
-		{ token: '"kick"', message: "kick ignores note attackMs and releaseMs", severity: 2 },
+		{ token: '"kick"', message: "kick ignores note attackMs", severity: 2 },
 	]);
 	const mixed = check(`${kick}\n` + chip.slice(header.length));
 	expect(mixed.issues).toMatchObject([{ token: '"beepbox-chip"', severity: 1 }]);

@@ -1,7 +1,7 @@
 //! Purpose: time 64 patch notes against the handwritten fm-ratio voice, on one CPU thread.
 
 use gritforge_dsp::filter::Pass;
-use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape, Stage};
+use gritforge_dsp::patch::{Input::*, KeySpeed, Osc, Part, Patch, Pitch, Shape, Stage};
 use gritforge_dsp::{Engine, Voice, EVENT_STRIDE, VOICE_FM_RATIO, VOICE_FM4, VOICE_KICK};
 use std::hint::black_box;
 use std::time::Instant;
@@ -72,7 +72,7 @@ fn main() {
     time_patch("with the feedback knob", &pluck(Osc { feedback: Fixed(1.0), ..Osc::default() }));
     time_patch("with a wired loop", &pluck(Osc { phase: Previous(1), ..Osc::default() }));
     let stage = |ms, to, bend| Stage { ms, to, bend };
-    let envelope = Part::Envelope { stages: vec![stage(5.0, 1.0, 0.0), stage(3900.0, 0.2, -4.0)], release: stage(20.0, 0.0, -4.0), level: Fixed(1.0) };
+    let envelope = Part::Envelope { stages: vec![stage(5.0, 1.0, 0.0), stage(3900.0, 0.2, -4.0)], release: stage(20.0, 0.0, -4.0), level: Fixed(1.0), key_speed: KeySpeed::NONE };
     time_patch("envelope", &[envelope]);
     let mut frame = [0u64; NOTES];
     let mut mix = [0f32; BLOCK];

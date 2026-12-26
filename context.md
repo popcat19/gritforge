@@ -28,7 +28,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/modules/jukebox/LICENSE.md`: Slarmoo's Box MIT license, the source of the FM tables and level formulas.
 - `src/modules/jukebox_noise/waves.ts`: Purpose: draw the noise tables of JukeBox and Slarmoo's Box, the same on every run.
 - `src/modules/jukebox_noise/waves.test.ts`: Purpose: check that every JukeBox noise table is drawn as in the source, and the same on every run.
-- `src/modules/furnace/read.ts`: Purpose: read the notes, order list and instrument names of a Furnace song file.
+- `src/modules/opl/voice.ts`: Purpose: describe the two-operator FM sound of the OPL, OPL2 and OPL3 chips as a patch, set by the chip's own numbers.
+- `src/modules/opl/voice.test.ts`: Purpose: check the OPL sound against the chip's rules for level, tuning, fades and waves.
+- `src/modules/furnace/read.ts`: Purpose: read the notes, order list and instruments of a Furnace song file.
 - `src/modules/furnace/chips.ts`: Purpose: name the sound chips of a Furnace song and count their channels, from papers/format.md in Furnace.
 - `src/modules/furnace/import.ts`: Purpose: convert a Furnace song into a Gritforge project, listing everything left out.
 - `src/modules/furnace/import.test.ts`: Purpose: check that Furnace songs are read and turned into notes at the time, pitch and level the chip plays them.

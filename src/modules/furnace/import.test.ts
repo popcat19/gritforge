@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { deflateSync } from "node:zlib";
 import { resolveTrackPattern } from "../../project.ts";
 import { convert, importFurnace } from "./import.ts";
-import { type Cell, type FurnaceSong, NOTE_OFF, readFurnace } from "./read.ts";
+import { type Cell, type FurnaceSong, type Instrument, type Macro, NOTE_OFF, type Operator, readFurnace } from "./read.ts";
 
 const u16 = (v: number) => [v & 255, v >> 8];
 const u32 = (v: number) => [...u16(v & 0xffff), ...u16(v >>> 16)];
@@ -14,7 +14,7 @@ const zeros = (count: number) => Array<number>(count).fill(0);
 const block = (id: string, body: number[]) => [...text(id).slice(0, 4), ...u32(body.length), ...body];
 
 /** A song file with one OPL2 chip, one instrument and one pattern on channel 1. */
-function file(rows: number[], { version = 232, patternBlock = "PATN" } = {}): Uint8Array {
+function file(rows: number[], { version = 232, patternBlock = "PATN", features = [] as number[] } = {}): Uint8Array {
 	const build = (instrumentAt: number, patternAt: number) =>
 		block("INFO", [
 			0, 6, 6, 1, ...f32(60), ...u16(8), ...u16(2), 4, 16, ...u16(1), ...u16(0), ...u16(0), ...u32(1),
@@ -26,11 +26,19 @@ function file(rows: number[], { version = 232, patternBlock = "PATN" } = {}): Ui
 		]);
 	const infoAt = 24;
 	const instrumentAt = infoAt + build(0, 0).length;
-	const instrument = block("INS2", [...u16(version), ...u16(14), ...text("XX").slice(0, 2), ...u16(1), 9, ...text("NA").slice(0, 2), ...u16(5), ...text("bell"), ...text("EN").slice(0, 2)]);
+	const instrument = block("INS2", [...u16(version), ...u16(14), ...text("XX").slice(0, 2), ...u16(1), 9, ...text("NA").slice(0, 2), ...u16(5), ...text("bell"), ...features, ...text("EN").slice(0, 2)]);
 	const pattern = block(patternBlock, [0, 0, ...u16(0), 0, ...rows]);
 	const header = [...text("-Furnace module-").slice(0, 16), ...u16(version), 0, 0, ...u32(infoAt)];
 	return Uint8Array.from([...header, ...build(instrumentAt, instrumentAt + instrument.length), ...instrument, ...pattern]);
 }
+
+const operator: Operator = {
+	multiple: 1, level: 0, attack: 15, decay: 0, sustain: 15, release: 15, hold: 1, vibrato: 0, tremolo: 0, keyRate: 0, keyLevel: 0, wave: 0, followsVolume: 2,
+};
+const instrument = (name: string, more: Partial<Instrument> = {}): Instrument => ({
+	name, type: 14, macros: new Map(), operatorMacros: [], fm: { algorithm: 0, feedback: 3, operators: [{ ...operator, level: 20 }, operator] }, ...more,
+});
+const macro = (values: number[], more: Partial<Macro> = {}): Macro => ({ values, speed: 1, plain: true, ...more });
 
 /** One OPL3 channel at 4 rows of 5 ticks per beat, so a tick is 48 PPQ ticks. */
 function song(rows: Record<number, Partial<Cell>>, more: Partial<FurnaceSong> = {}): FurnaceSong {
@@ -38,7 +46,7 @@ function song(rows: Record<number, Partial<Cell>>, more: Partial<FurnaceSong> = 
 	for (const [row, cell] of Object.entries(rows)) cells[Number(row)] = { effects: [], ...cell };
 	return {
 		name: "", tuning: 440, ticksPerSecond: 60, speeds: [5], grooves: [], rowsPerBeat: 4, patternLength: 16,
-		channels: ["opl3"], orders: [[0]], instruments: ["lead", "bass"], pattern: () => cells, moreSongs: 0, ...more,
+		channels: ["opl3"], orders: [[0]], instruments: [instrument("lead"), instrument("bass")], pattern: () => cells, moreSongs: 0, ...more,
 	};
 }
 const fx = (id: number, value?: number) => ({ id, ...(value !== undefined && { value }) });
@@ -56,7 +64,7 @@ test("a song file is read, packed or not", () => {
 		expect(read).toMatchObject({ name: "Tiny", tuning: 440, ticksPerSecond: 60, speeds: [6, 6], rowsPerBeat: 4, patternLength: 8 });
 		expect(read.channels).toEqual(Array(9).fill("opl2"));
 		expect(read.orders).toEqual([zeros(9), zeros(9)]);
-		expect(read.instruments).toEqual(["bell"]);
+		expect(read.instruments).toEqual([{ name: "bell", type: 14, macros: new Map(), operatorMacros: [] }]);
 		const rows = read.pattern(0, 0);
 		expect(rows[0]).toMatchObject({ note: C4, instrument: 0, volume: 0x30 });
 		expect(rows[4]).toEqual({ note: NOTE_OFF, effects: [] });
@@ -64,6 +72,7 @@ test("a song file is read, packed or not", () => {
 	}
 	const { project } = importFurnace(bytes);
 	expect(project.tempo).toBe(150);
+	// The instrument has a name but no FM settings.
 	expect(project.tracks[0]!.voice.moduleId).toBe("furnace-opl2");
 });
 
@@ -125,7 +134,7 @@ test("each instrument and side gets a track, and repeated music shares a clip", 
 	]);
 	expect(project.tracks.map((t) => +t.gain!.toFixed(3))).toEqual([1, 1, 1.414]);
 	expect(Object.keys(project.clips!)).toHaveLength(3);
-	expect(problems).toEqual(["opl3 sound is not supported yet, its notes are kept on silent tracks"]);
+	expect(problems).toEqual([]);
 });
 
 test("what is not converted is reported", () => {
@@ -133,7 +142,66 @@ test("what is not converted is reported", () => {
 	const { problems } = convert(song({ 0: { note: C4, effects } }, { channels: ["snes"], moreSongs: 1 }));
 	expect(problems).toEqual([
 		"glide between notes is ignored", "vibrato is ignored", "a sound setting changed by the song is ignored",
-		"snes sound is not supported yet, its notes are kept on silent tracks", "snes volumes are ignored",
+		"snes sounds that are not two-operator FM are not supported yet, their notes are kept on silent tracks", "snes volumes are ignored",
 		"only the first of 2 songs in the file is converted",
 	]);
+});
+
+test("instrument settings are read from the file", () => {
+	const fm = [0x32, 0x35, 0, 0, 0, ...[0x82, 0x96, 0x2c, 0xc3, 0x40, 0x5a, 0, 4], ...[1, 6, 15, 7, 0x40, 0xf4, 0, 6]];
+	const list = (id: number, values: number[], loop: number, size = 0) => [id, values.length, loop, 255, 0, size << 6, 0, 5, ...values];
+	const features = [
+		...text("FM").slice(0, 2), ...u16(fm.length), ...fm,
+		...text("MA").slice(0, 2), ...u16(2 + 9 + 1), ...u16(8), ...list(1, [244], 255, 1), 255,
+		...text("O2").slice(0, 2), ...u16(2 + 10 + 1), ...u16(8), ...list(3, [3, 2], 0), 255,
+	];
+	const [read] = readFurnace(file([0xff], { features })).instruments;
+	expect(read!.fm).toEqual({
+		algorithm: 3, feedback: 5,
+		operators: [
+			{ multiple: 2, level: 22, attack: 12, decay: 3, sustain: 5, release: 10, hold: 1, vibrato: 1, tremolo: 1, keyRate: 1, keyLevel: 2, wave: 4, followsVolume: 2 },
+			{ multiple: 1, level: 6, attack: 15, decay: 7, sustain: 15, release: 4, hold: 0, vibrato: 0, tremolo: 0, keyRate: 0, keyLevel: 0, wave: 6, followsVolume: 2 },
+		],
+	});
+	expect(read!.macros.get(1)).toEqual({ values: [-12], speed: 5, plain: true });
+	expect(read!.operatorMacros[1]!.get(3)).toEqual({ values: [3, 2], repeat: 0, speed: 5, plain: true });
+});
+
+test("chip settings and step lists become knobs of the opl sound", () => {
+	const lead = instrument("lead", {
+		macros: new Map([[0, macro([54, 63])], [1, macro([12, 0])], [9, macro([4, 7], { speed: 2 })]]),
+		operatorMacros: [new Map([[6, macro([27, 32], { speed: 3 })]]), new Map([[3, macro([3, 2], { repeat: 0, speed: 5 })]])],
+	});
+	const { project, problems } = convert(song({ 0: { note: C4 } }, { instruments: [lead] }));
+	const { moduleId, params } = project.tracks[0]!.voice;
+	expect(moduleId).toBe("opl");
+	const tick = 16.667;
+	expect(params).toMatchObject({
+		add: 0, attack1: 15, level2: 0, level2Start: 9, level2StartMs: tick, level1: 32, level1Start: 27, level1StartMs: 50,
+		feedback: 7, feedbackStart: 4, feedbackStartMs: 33.333, arpLength: 2, arp1: 12, arp2: 0, arpMs: tick,
+		multiple2Length: 2, multiple2Step1: 3, multiple2Step2: 2, multiple2Ms: 83.333,
+	});
+	expect(problems).toEqual([]);
+});
+
+test("a step to a fixed note is turned into an interval for each pitch", () => {
+	const hat = instrument("hat", { macros: new Map([[1, macro([0x40000000 + 60, 0])]]) });
+	const { project } = convert(song({ 0: { note: C4 }, 4: { note: C4 + 5 } }, { instruments: [hat] }));
+	expect(project.tracks.map((t) => [t.name, t.voice.params.arp1])).toEqual([["0 hat 60", 12], ["0 hat 65", 7]]);
+});
+
+test("a sound that restarts itself becomes several notes", () => {
+	const again = instrument("again", { macros: new Map([[14, macro([1, 0, 0, 0, 0, 1])]]) });
+	expect(notes(song({ 0: { note: C4 }, 2: { note: NOTE_OFF } }, { instruments: [again] }))).toEqual([[0, 240, 60], [240, 240, 60]]);
+});
+
+test("the next note on a channel cuts a tail that would still ring", () => {
+	const releases = (rows: Record<number, Partial<Cell>>) => {
+		const slow = instrument("slow", { fm: { algorithm: 0, feedback: 0, operators: [operator, { ...operator, release: 4 }] } });
+		const { project } = convert(song(rows, { instruments: [slow] }));
+		return project.tracks.flatMap((t) => resolveTrackPattern(project, t).notes.map((n) => n.releaseMs));
+	};
+	expect(releases({ 0: { note: C4 }, 2: { note: C4 } })).toEqual([2, undefined]);
+	// 3 rows of 5 ticks at 60 ticks a second.
+	expect(releases({ 0: { note: C4 }, 1: { note: NOTE_OFF }, 4: { note: C4 } })).toEqual([250, undefined]);
 });

@@ -1,4 +1,4 @@
-// Purpose: read the notes, order list and instrument names of a Furnace song file.
+// Purpose: read the notes, order list and instruments of a Furnace song file.
 // Layout from papers/format.md in Furnace. Written for file versions 157 to 239.
 
 import { inflateSync } from "node:zlib";
@@ -10,6 +10,25 @@ const OLD = "this song was saved by an old Furnace. Save it again with Furnace 0
 
 /** `note` 0 is C-(-5), then one per semitone. From `NOTE_OFF` up, the note ends. */
 export type Cell = { note?: number; instrument?: number; volume?: number; effects: { id: number; value?: number }[] };
+
+/** Chip settings of one FM operator, as stored. */
+export type Operator = Record<
+	"multiple" | "level" | "attack" | "decay" | "sustain" | "release" | "hold" | "vibrato" | "tremolo" | "keyRate" | "keyLevel" | "wave" | "followsVolume",
+	number
+>;
+
+/** Values applied one after another, `speed` ticks apart. */
+export type Macro = { values: number[]; repeat?: number; speed: number; plain: boolean };
+
+export type Instrument = {
+	name: string;
+	type: number;
+	fm?: { algorithm: number; feedback: number; operators: Operator[] };
+	/** By Furnace's macro number. */
+	macros: Map<number, Macro>;
+	/** The same for each operator, with numbers of their own. */
+	operatorMacros: Map<number, Macro>[];
+};
 
 export type FurnaceSong = {
 	name: string;
@@ -25,7 +44,7 @@ export type FurnaceSong = {
 	channels: string[];
 	/** Pattern index by order, then channel. */
 	orders: number[][];
-	instruments: string[];
+	instruments: Instrument[];
 	/** Rows of one pattern, sparse. */
 	pattern(channel: number, index: number): (Cell | undefined)[];
 	moreSongs: number;
@@ -49,6 +68,9 @@ class Reader {
 		this.step(size);
 	}
 	u8 = () => this.view.getUint8(this.step(1));
+	i8 = () => this.view.getInt8(this.step(1));
+	i16 = () => this.view.getInt16(this.step(2), true);
+	i32 = () => this.view.getInt32(this.step(4), true);
 	u16 = () => this.view.getUint16(this.step(2), true);
 	u32 = () => this.view.getUint32(this.step(4), true);
 	f32 = () => this.view.getFloat32(this.step(4), true);
@@ -58,6 +80,13 @@ class Reader {
 		while (this.u8() !== 0);
 		return new TextDecoder().decode(this.bytes.subarray(start, this.at - 1));
 	};
+	get done() {
+		return this.at >= this.bytes.length;
+	}
+	slice(size: number): Reader {
+		const start = this.step(size);
+		return new Reader(this.bytes.subarray(start, start + size));
+	}
 	/** Name of the block at a position. */
 	peek(at: number): string {
 		this.at = at;
@@ -67,9 +96,7 @@ class Reader {
 	block(at: number, id: string): Reader {
 		const found = this.peek(at);
 		if (found !== id) throw new RangeError(`expected block ${id} at byte ${at}, found ${JSON.stringify(found)}`);
-		const size = this.u32();
-		const start = this.step(size);
-		return new Reader(this.bytes.subarray(start, start + size));
+		return this.slice(this.u32());
 	}
 }
 
@@ -122,14 +149,65 @@ function readRows(r: Reader, length: number): (Cell | undefined)[] {
 	return rows;
 }
 
-function readInstrumentName(r: Reader): string {
-	r.skip(4);
+function readOperator(r: Reader): Operator {
+	const [pitch, level, attack, decay, scaling, sustain] = r.list(6, r.u8) as [number, number, number, number, number, number];
+	r.skip(1);
+	const wave = r.u8();
+	return {
+		multiple: pitch & 15,
+		level: level & 127,
+		attack: attack & 31,
+		decay: decay & 31,
+		sustain: sustain >> 4,
+		release: sustain & 15,
+		hold: level >> 7,
+		vibrato: (attack >> 5) & 1,
+		tremolo: decay >> 7,
+		keyRate: pitch >> 7,
+		keyLevel: (decay >> 5) & 3,
+		wave: wave & 7,
+		followsVolume: (scaling >> 5) & 3,
+	};
+}
+
+function readMacros(r: Reader): Map<number, Macro> {
+	const macros = new Map<number, Macro>();
+	const headerSize = r.u16();
 	for (;;) {
+		const start = r.at;
+		const id = r.u8();
+		if (id === 255) return macros;
+		const [length, loop, release, mode, kind, delay, speed] = r.list(7, r.u8) as [number, number, number, number, number, number, number];
+		r.at = start + headerSize;
+		const values = r.list(length, [r.u8, r.i8, r.i16, r.i32][kind >> 6]!);
+		// Shapes, delays and a separate part for the release are kept out, `mode` depends on the macro.
+		const plain = ((kind >> 1) & 3) === 0 && delay === 0 && release >= length && mode === 0;
+		macros.set(id, { values, ...(loop < length && { repeat: loop }), speed: speed || 1, plain });
+	}
+}
+
+function readInstrument(r: Reader): Instrument {
+	const version = r.u16();
+	const instrument: Instrument = { name: "", type: r.u16(), macros: new Map(), operatorMacros: [] };
+	for (;;) {
+		// The last feature may be left out when nothing follows it.
+		if (r.done) return instrument;
 		const feature = String.fromCharCode(r.u8(), r.u8());
-		if (feature === "EN") return "";
-		const size = r.u16();
-		if (feature === "NA") return r.text();
-		r.skip(size);
+		if (feature === "EN") return instrument;
+		const body = r.slice(r.u16());
+		if (feature === "NA") instrument.name = body.text();
+		else if (feature === "MA") instrument.macros = readMacros(body);
+		else if (/^O[1-4]$/.test(feature)) instrument.operatorMacros[Number(feature[1]) - 1] = readMacros(body);
+		else if (feature === "FM") {
+			const count = body.u8() & 15;
+			const wiring = body.u8();
+			body.skip(1);
+			// Four operators are often stored even when the chip is told to use two.
+			const used = body.u8() & 0x20 ? 4 : 2;
+			if (version >= 224) body.skip(1);
+			const operators = body.list(count, () => readOperator(body)).slice(0, used);
+			instrument.fm = { algorithm: (wiring >> 4) & 7, feedback: wiring & 7, operators };
+		}
 	}
 }
 
@@ -204,7 +282,7 @@ export function readFurnace(file: Uint8Array): FurnaceSong {
 		patternLength,
 		channels,
 		orders: Array.from({ length: orderCount }, (_, order) => byChannel.map((list) => list[order]!)),
-		instruments: instrumentsAt.map((at) => readInstrumentName(blocks.block(at, "INS2"))),
+		instruments: instrumentsAt.map((at) => readInstrument(blocks.block(at, "INS2"))),
 		pattern: (channel, index) => patterns.get(`${channel} ${index}`) ?? [],
 		moreSongs,
 	};

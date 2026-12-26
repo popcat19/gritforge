@@ -2,7 +2,7 @@
 
 import { PPQ } from "../../kernel.ts";
 import type { Project, ProjectNote, ProjectTrack } from "../../project.ts";
-import { type Cell, type FurnaceSong, NOTE_OFF, readFurnace } from "./read.ts";
+import { type Cell, type FurnaceSong, type Instrument, type Macro, NOTE_OFF, readFurnace } from "./read.ts";
 
 export type FurnaceImport = { project: Project; problems: string[] };
 
@@ -11,6 +11,20 @@ const MIDI_OFFSET = 48;
 const OPL = /^(opl[234]?|y8950)(-drums)?$/;
 const OPL_FULL_VOLUME = 63;
 const OPL_DB_PER_STEP = 0.75;
+const OPL_INSTRUMENT = 14;
+const VOLUME_MACRO = 0;
+const ARP_MACRO = 1;
+const FEEDBACK_MACRO = 9;
+const RESTART_MACRO = 14;
+const MULTIPLE_MACRO = 3;
+const LEVEL_MACRO = 6;
+// A fixed note in an arpeggio has this bit set.
+const FIXED = 0x40000000;
+const MAX_ARP = 8;
+const MAX_MULTIPLES = 4;
+/** Length of a chip fade at rate 1. Every rate above halves it. */
+const FADE_MS = 39280.64;
+const CUT_MS = 2;
 const IGNORED: Record<number, string> = {
 	0x00: "arpeggio", 0x01: "pitch slide", 0x02: "pitch slide", 0x03: "glide between notes", 0x04: "vibrato", 0x07: "tremolo",
 	0x0c: "retrigger", 0x83: "pan slide", 0x84: "pan wobble", 0xe1: "pitch slide", 0xe2: "pitch slide",
@@ -20,7 +34,7 @@ const IGNORED: Record<number, string> = {
 	0xd4: "volume glide", 0xdc: "delayed mute",
 };
 
-type Playing = { at: number; pitch: number; instrument: number; pan: number; loud: number; levels: number; ticks: number };
+type Playing = { at: number; pitch: number; instrument: number; pan: number; loud: number; levels: number; ticks: number; age: number };
 type Channel = {
 	instrument: number;
 	volume: number;
@@ -32,10 +46,89 @@ type Channel = {
 	/** Ticks until the note is cut. A cut longer than its row carries on into the next. */
 	cut: number;
 	playing?: Playing;
+	last?: Placed;
 };
-type Placed = { at: number; end: number; pitch: number; velocity: number };
+type Placed = {
+	at: number;
+	end: number;
+	pitch: number;
+	velocity: number;
+	/** Ticks from the end until the next note on the channel silences it. */
+	ring?: number;
+};
+type Sound = { chip: string; instrument: number; pan: number; fixedFor?: number; notes: Placed[] };
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/** The value a list of steps settles on, and the one it starts with. A longer list keeps only those two. */
+function settle(macro: Macro | undefined): { start: number; end: number; ticks: number; exact: boolean } | undefined {
+	if (!macro || macro.values.length === 0) return undefined;
+	const [start, end] = [macro.values[0]!, macro.values.at(-1)!];
+	const held = macro.values.findIndex((v) => v !== start);
+	const exact = macro.plain && macro.repeat === undefined && macro.values.slice(Math.max(held, 0)).every((v) => v === end);
+	return { start, end, ticks: Math.max(held, 0) * macro.speed, exact };
+}
+
+/** Ticks after the start of a note at which the sound starts again. */
+const restartsAt = (macro: Macro | undefined, tick: number) => {
+	if (!macro?.plain || tick === 0 || tick % macro.speed !== 0) return false;
+	const { values, repeat } = macro;
+	const step = tick / macro.speed;
+	if (step < values.length) return values[step] === 1;
+	return repeat !== undefined && values[repeat + ((step - repeat) % (values.length - repeat))] === 1;
+};
+
+/** Settings for the `opl` sound, or `undefined` when it cannot play this instrument. */
+function oplParams(instrument: Instrument | undefined, tickMs: number, pitch: number, problem: (text: string) => void): Record<string, number> | undefined {
+	const fm = instrument?.fm;
+	if (instrument?.type !== OPL_INSTRUMENT || fm?.operators.length !== 2) return undefined;
+	const params: Record<string, number> = { add: fm.algorithm & 1, feedback: fm.feedback };
+	const ms = (ticks: number) => Math.round(ticks * tickMs * 1000) / 1000;
+	const left = new Map<string, Macro>();
+	for (const [id, macro] of instrument.macros) left.set(`${id}`, macro);
+	for (const [op, macros] of instrument.operatorMacros.slice(0, 2).entries()) {
+		for (const [id, macro] of macros ?? []) left.set(`${id} ${op + 1}`, macro);
+	}
+	for (const [i, { followsVolume: _, ...operator }] of fm.operators.entries()) {
+		for (const [name, value] of Object.entries(operator)) params[`${name}${i + 1}`] = value;
+	}
+	const start = (key: string, param: string, convert = (v: number) => v) => {
+		const settled = settle(left.get(key));
+		if (!settled) return;
+		params[param] = convert(settled.end);
+		if (settled.ticks > 0) {
+			params[`${param}Start`] = convert(settled.start);
+			params[`${param}StartMs`] = ms(settled.ticks);
+		}
+		if (settled.exact) left.delete(key);
+	};
+	const louder = params.level2!;
+	start(`${VOLUME_MACRO}`, "level2", (v) => clamp(louder + OPL_FULL_VOLUME - v, 0, OPL_FULL_VOLUME));
+	start(`${LEVEL_MACRO} 1`, "level1");
+	start(`${MULTIPLE_MACRO} 1`, "multiple1");
+	start(`${FEEDBACK_MACRO}`, "feedback");
+	const multiples = left.get(`${MULTIPLE_MACRO} 2`);
+	if (multiples?.plain && multiples.repeat === 0 && multiples.values.length <= MAX_MULTIPLES) {
+		params.multiple2Length = multiples.values.length;
+		params.multiple2Ms = ms(multiples.speed);
+		for (const [i, v] of multiples.values.entries()) params[`multiple2Step${i + 1}`] = v;
+		left.delete(`${MULTIPLE_MACRO} 2`);
+	}
+	if (left.get(`${RESTART_MACRO}`)?.plain) left.delete(`${RESTART_MACRO}`);
+	const arp = left.get(`${ARP_MACRO}`);
+	if (arp?.plain && arp.values.length <= MAX_ARP) {
+		left.delete(`${ARP_MACRO}`);
+		params.arpLength = arp.values.length;
+		params.arpRepeat = arp.repeat === undefined ? 0 : arp.repeat + 1;
+		params.arpMs = ms(arp.speed);
+		// Furnace counts a fixed note from C-0, MIDI 12.
+		for (const [i, v] of arp.values.entries()) params[`arp${i + 1}`] = isFixed(v) ? Math.round((v & ~FIXED) + 12 - pitch) : v;
+	}
+	for (const _ of left) problem("a list of steps inside a sound is simplified");
+	return params;
+}
+
+const isFixed = (v: number) => v > 0 && (v & FIXED) !== 0;
 
 export function importFurnace(file: Uint8Array): FurnaceImport {
 	return convert(readFurnace(file));
@@ -65,7 +158,7 @@ export function convert(song: FurnaceSong): FurnaceImport {
 		cut: Number.POSITIVE_INFINITY,
 	}));
 	/** Notes of every instrument and pan position on a chip. */
-	const sounds = new Map<string, { chip: string; instrument: number; pan: number; notes: Placed[] }>();
+	const sounds = new Map<string, Sound>();
 
 	const finish = (channel: Channel, chip: string) => {
 		const p = channel.playing;
@@ -75,10 +168,13 @@ export function convert(song: FurnaceSong): FurnaceImport {
 		const velocity = p.ticks > 0 ? p.levels / p.ticks : p.loud;
 		if (end <= at) return problem("a note with no length is dropped");
 		if (velocity === 0) return problem("a note that is always silent is dropped");
-		const key = `${chip} ${p.instrument} ${p.pan}`;
+		// A step to a fixed note is a different interval from every pitch, so each pitch needs its own settings.
+		const fixed = song.instruments[p.instrument]?.macros.get(ARP_MACRO)?.values.some(isFixed);
+		const key = `${chip} ${p.instrument} ${p.pan} ${fixed ? p.pitch : ""}`;
 		let sound = sounds.get(key);
-		if (!sound) sounds.set(key, (sound = { chip, instrument: p.instrument, pan: p.pan, notes: [] }));
-		sound.notes.push({ at, end, pitch: p.pitch, velocity });
+		if (!sound) sounds.set(key, (sound = { chip, instrument: p.instrument, pan: p.pan, ...(fixed && { fixedFor: p.pitch }), notes: [] }));
+		channel.last = { at, end, pitch: p.pitch, velocity };
+		sound.notes.push(channel.last);
 	};
 	const level = (channel: Channel, chip: string) => {
 		if (!OPL.test(chip)) return 1;
@@ -93,10 +189,12 @@ export function convert(song: FurnaceSong): FurnaceImport {
 		if (cell.note === undefined) return;
 		finish(channel, chip);
 		if (cell.note >= NOTE_OFF) return;
+		if (channel.last) channel.last.ring = Math.round(now) - channel.last.end;
+		channel.last = undefined;
 		const { left, right, instrument, bend } = channel;
 		const pan = left + right > 0 ? (right - left) / (right + left) : 0;
 		const pitch = Math.round((cell.note - MIDI_OFFSET + bend + tuning) * 1000) / 1000;
-		channel.playing = { at: now, pitch, instrument, pan, loud: level(channel, chip), levels: 0, ticks: 0 };
+		channel.playing = { at: now, pitch, instrument, pan, loud: level(channel, chip), levels: 0, ticks: 0, age: 0 };
 	};
 
 	const starts: number[] = [];
@@ -149,7 +247,14 @@ export function convert(song: FurnaceSong): FurnaceImport {
 					if (cell && t === delay) begin(channel, chip, cell);
 					if (channel.cut-- === 0) finish(channel, chip);
 					channel.volume = clamp(channel.volume + channel.slide, 0, OPL_FULL_VOLUME);
+					const playing = channel.playing;
+					if (playing && OPL.test(chip) && restartsAt(song.instruments[playing.instrument]?.macros.get(RESTART_MACRO), playing.age)) {
+						finish(channel, chip);
+						if (channel.last) channel.last.ring = 0;
+						channel.playing = { ...playing, at: now, levels: 0, ticks: 0 };
+					}
 					if (channel.playing) {
+						channel.playing.age++;
 						channel.playing.levels += level(channel, chip);
 						channel.playing.ticks++;
 					}
@@ -163,19 +268,26 @@ export function convert(song: FurnaceSong): FurnaceImport {
 
 	const bounds = [...starts, now].map(Math.round);
 	const project: Project = { format: "gritforge-project", version: 1, tempo, clips: {}, tracks: [] };
-	const list = [...sounds.values()].sort((a, b) => a.chip.localeCompare(b.chip) || a.instrument - b.instrument || a.pan - b.pan);
+	const list = [...sounds.values()].sort((a, b) => a.chip.localeCompare(b.chip) || a.instrument - b.instrument || a.pan - b.pan || (a.fixedFor ?? 0) - (b.fixedFor ?? 0));
+	const msPerPosition = 60000 / (tempo * PPQ);
+	const silent = new Set<string>();
 	const severalChips = new Set(song.channels).size > 1;
 	for (const sound of list) {
 		const side = sound.pan === 0 ? "" : sound.pan < 0 ? " left" : " right";
 		const amount = Math.abs(sound.pan) === 1 || side === "" ? "" : ` ${Math.round(Math.abs(sound.pan) * 100)}`;
-		const title = `${sound.instrument} ${song.instruments[sound.instrument] ?? ""}`.trim();
-		const name = `${severalChips ? `${sound.chip} ` : ""}${title}${side}${amount}`;
+		const instrument = song.instruments[sound.instrument];
+		const title = `${sound.instrument} ${instrument?.name ?? ""}`.trim();
+		const params = OPL.test(sound.chip) ? oplParams(instrument, 1000 / song.ticksPerSecond, (sound.fixedFor ?? 0) - tuning, problem) : undefined;
+		if (!params) silent.add(sound.chip);
+		// How long the heard operator rings on, at most.
+		const tailMs = params ? FADE_MS / 2 ** (Math.min(params.add ? params.release1! : 15, params.release2!) - 1) : 0;
+		const name = `${severalChips ? `${sound.chip} ` : ""}${title}${side}${amount}${sound.fixedFor === undefined ? "" : ` ${Math.round(sound.fixedFor)}`}`;
 		const track: ProjectTrack = {
 			name,
 			// The mixer pans at equal power, the chip plays each side in full.
 			gain: 1 / Math.max(Math.cos(((sound.pan + 1) * Math.PI) / 4), Math.sin(((sound.pan + 1) * Math.PI) / 4)),
 			pan: sound.pan,
-			voice: { moduleId: `furnace-${sound.chip}`, params: {} },
+			voice: params ? { moduleId: "opl", params } : { moduleId: `furnace-${sound.chip}`, params: {} },
 			placements: [],
 		};
 		const clips = new Map<string, string>();
@@ -187,6 +299,8 @@ export function convert(song: FurnaceSong): FurnaceImport {
 					start: n.at - from,
 					length: n.end - n.at,
 					pitch: n.pitch,
+					...(n.ring !== undefined &&
+						n.ring * msPerPosition < tailMs && { releaseMs: Math.max(CUT_MS, Math.round(n.ring * msPerPosition * 1000) / 1000) }),
 					...(n.velocity < 1 && { velocity: Math.round(n.velocity * 10000) / 10000 }),
 				}))
 				.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
@@ -204,7 +318,7 @@ export function convert(song: FurnaceSong): FurnaceImport {
 		project.tracks.push(track);
 	}
 	for (const chip of new Set(list.map((s) => s.chip))) {
-		problem(`${chip} sound is not supported yet, its notes are kept on silent tracks`);
+		if (silent.has(chip)) problem(`${chip} sounds that are not two-operator FM are not supported yet, their notes are kept on silent tracks`);
 		if (!OPL.test(chip)) problem(`${chip} volumes are ignored`);
 	}
 	if (song.moreSongs > 0) problem(`only the first of ${song.moreSongs + 1} songs in the file is converted`);

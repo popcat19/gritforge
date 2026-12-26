@@ -8,7 +8,8 @@ export type VoiceManifest = {
 	id: string;
 	description: string;
 	params: ParamSpec[];
-	// The voice shapes its own start and end, so note attackMs and releaseMs do nothing.
+	// The voice shapes its own start and end, so note attackMs does nothing.
+	// A note releaseMs only limits how long the sound rings on after the note.
 	ownsEnvelope?: boolean;
 };
 

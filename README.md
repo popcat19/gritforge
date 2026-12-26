@@ -46,7 +46,7 @@ If a song names a sound you do not have, that track stays silent and its setting
 ## Not there yet
 
 - No window with a piano roll. Songs are text for now.
-- Furnace songs bring only their notes, all on silent tracks for now.
+- Furnace songs play only two-operator OPL, OPL2 and OPL3 sounds, without slides or vibrato yet. Other sounds keep their notes on silent tracks.
 - JukeBox songs play only their 4-operator FM and noise channels. Other channels keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
 - No effects, note bends or automation.
 

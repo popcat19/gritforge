@@ -40,7 +40,7 @@ impl Player {
                 free_at.push(0);
                 free_at.len() - 1
             });
-            free_at[slot] = end + self.tail();
+            free_at[slot] = end + self.tail().min(limit(events[i * EVENT_STRIDE + 5]));
             self.slot_of[i] = slot;
         }
         self.slots = free_at.iter().map(|_| Slot { note: self.patch.note(), event: usize::MAX, at: 0 }).collect();
@@ -61,6 +61,11 @@ impl Player {
         advance(&mut self.patch, slot, len, to, &mut self.scratch);
         &self.scratch[..to - from]
     }
+}
+
+/// A note's own release time in samples. A note without one lets the patch ring out.
+pub fn limit(release: f64) -> usize {
+    if release.is_finite() { release.max(0.0).ceil() as usize } else { usize::MAX }
 }
 
 fn advance(patch: &mut Patch, slot: &mut Slot, len: usize, end: usize, out: &mut [f64]) {

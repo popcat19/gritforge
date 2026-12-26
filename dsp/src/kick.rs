@@ -1,6 +1,6 @@
 //! Purpose: describe the strong kick as a patch.
 
-use crate::patch::{Input::*, Osc, Part, Pitch, Stage};
+use crate::patch::{Input::*, KeySpeed, Osc, Part, Pitch, Stage};
 use crate::percussion::KICK;
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ pub fn strong_kick() -> (Vec<Part>, usize) {
     let parts = vec![
         Part::Curve(Arc::new(KICK.pitch())),
         Part::Fade { start: Fixed(0.85), end: Fixed(0.0), ms: Fixed(1000.0 / 14.0) },
-        Part::Envelope { stages: vec![to(0.32, 1.0), to(374.66, 1.0), to(25.0, 0.0)], release: to(25.0, 0.0), level: From(1) },
+        Part::Envelope { stages: vec![to(0.32, 1.0), to(374.66, 1.0), to(25.0, 0.0)], release: to(25.0, 0.0), level: From(1), key_speed: KeySpeed::NONE },
         Part::Osc(Osc { pitch: Pitch::Hz(From(0)), level: From(2), ..Osc::default() }),
         Part::Drive { input: From(3), drive: Fixed(6.0), level: Fixed(LEVEL) },
     ];

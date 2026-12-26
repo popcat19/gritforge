@@ -450,6 +450,467 @@
     "params": []
   },
   {
+    "id": "opl",
+    "kind": "voice",
+    "defaultValues": {
+      "add": 0,
+      "feedback": 5,
+      "toneHz": 12000,
+      "level1": 20,
+      "multiple1": 1,
+      "wave1": 0,
+      "attack1": 15,
+      "decay1": 4,
+      "sustain1": 4,
+      "release1": 6,
+      "hold1": 1,
+      "tremolo1": 0,
+      "vibrato1": 0,
+      "keyRate1": 0,
+      "keyLevel1": 0,
+      "level2": 0,
+      "multiple2": 1,
+      "wave2": 0,
+      "attack2": 15,
+      "decay2": 3,
+      "sustain2": 6,
+      "release2": 7,
+      "hold2": 1,
+      "tremolo2": 0,
+      "vibrato2": 0,
+      "keyRate2": 0,
+      "keyLevel2": 0,
+      "level1Start": 0,
+      "level1StartMs": 0,
+      "level2Start": 0,
+      "level2StartMs": 0,
+      "multiple1Start": 0,
+      "multiple1StartMs": 0,
+      "feedbackStart": 0,
+      "feedbackStartMs": 0,
+      "multiple2Length": 0,
+      "multiple2Ms": 100,
+      "multiple2Step1": 1,
+      "multiple2Step2": 1,
+      "multiple2Step3": 1,
+      "multiple2Step4": 1,
+      "arpLength": 0,
+      "arpRepeat": 0,
+      "arpMs": 20,
+      "arp1": 0,
+      "arp2": 0,
+      "arp3": 0,
+      "arp4": 0,
+      "arp5": 0,
+      "arp6": 0,
+      "arp7": 0,
+      "arp8": 0
+    },
+    "params": [
+      {
+        "id": "add",
+        "label": "Add",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "feedback",
+        "label": "Feedback",
+        "min": 0,
+        "max": 7,
+        "default": 5,
+        "integer": true
+      },
+      {
+        "id": "toneHz",
+        "label": "ToneHz",
+        "min": 1000,
+        "max": 20000,
+        "default": 12000
+      },
+      {
+        "id": "level1",
+        "label": "Level1",
+        "min": 0,
+        "max": 63,
+        "default": 20,
+        "integer": true
+      },
+      {
+        "id": "multiple1",
+        "label": "Multiple1",
+        "min": 0,
+        "max": 15,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "wave1",
+        "label": "Wave1",
+        "min": 0,
+        "max": 7,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "attack1",
+        "label": "Attack1",
+        "min": 0,
+        "max": 15,
+        "default": 15,
+        "integer": true
+      },
+      {
+        "id": "decay1",
+        "label": "Decay1",
+        "min": 0,
+        "max": 15,
+        "default": 4,
+        "integer": true
+      },
+      {
+        "id": "sustain1",
+        "label": "Sustain1",
+        "min": 0,
+        "max": 15,
+        "default": 4,
+        "integer": true
+      },
+      {
+        "id": "release1",
+        "label": "Release1",
+        "min": 0,
+        "max": 15,
+        "default": 6,
+        "integer": true
+      },
+      {
+        "id": "hold1",
+        "label": "Hold1",
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "tremolo1",
+        "label": "Tremolo1",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "vibrato1",
+        "label": "Vibrato1",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "keyRate1",
+        "label": "KeyRate1",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "keyLevel1",
+        "label": "KeyLevel1",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "level2",
+        "label": "Level2",
+        "min": 0,
+        "max": 63,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "multiple2",
+        "label": "Multiple2",
+        "min": 0,
+        "max": 15,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "wave2",
+        "label": "Wave2",
+        "min": 0,
+        "max": 7,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "attack2",
+        "label": "Attack2",
+        "min": 0,
+        "max": 15,
+        "default": 15,
+        "integer": true
+      },
+      {
+        "id": "decay2",
+        "label": "Decay2",
+        "min": 0,
+        "max": 15,
+        "default": 3,
+        "integer": true
+      },
+      {
+        "id": "sustain2",
+        "label": "Sustain2",
+        "min": 0,
+        "max": 15,
+        "default": 6,
+        "integer": true
+      },
+      {
+        "id": "release2",
+        "label": "Release2",
+        "min": 0,
+        "max": 15,
+        "default": 7,
+        "integer": true
+      },
+      {
+        "id": "hold2",
+        "label": "Hold2",
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "tremolo2",
+        "label": "Tremolo2",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "vibrato2",
+        "label": "Vibrato2",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "keyRate2",
+        "label": "KeyRate2",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "keyLevel2",
+        "label": "KeyLevel2",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "level1Start",
+        "label": "Level1Start",
+        "min": 0,
+        "max": 63,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "level1StartMs",
+        "label": "Level1StartMs",
+        "min": 0,
+        "max": 1000,
+        "default": 0
+      },
+      {
+        "id": "level2Start",
+        "label": "Level2Start",
+        "min": 0,
+        "max": 63,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "level2StartMs",
+        "label": "Level2StartMs",
+        "min": 0,
+        "max": 1000,
+        "default": 0
+      },
+      {
+        "id": "multiple1Start",
+        "label": "Multiple1Start",
+        "min": 0,
+        "max": 15,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "multiple1StartMs",
+        "label": "Multiple1StartMs",
+        "min": 0,
+        "max": 1000,
+        "default": 0
+      },
+      {
+        "id": "feedbackStart",
+        "label": "FeedbackStart",
+        "min": 0,
+        "max": 7,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "feedbackStartMs",
+        "label": "FeedbackStartMs",
+        "min": 0,
+        "max": 1000,
+        "default": 0
+      },
+      {
+        "id": "multiple2Length",
+        "label": "Multiple2Length",
+        "min": 0,
+        "max": 4,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "multiple2Ms",
+        "label": "Multiple2Ms",
+        "min": 1,
+        "max": 1000,
+        "default": 100
+      },
+      {
+        "id": "multiple2Step1",
+        "label": "Multiple2Step1",
+        "min": 0,
+        "max": 15,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "multiple2Step2",
+        "label": "Multiple2Step2",
+        "min": 0,
+        "max": 15,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "multiple2Step3",
+        "label": "Multiple2Step3",
+        "min": 0,
+        "max": 15,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "multiple2Step4",
+        "label": "Multiple2Step4",
+        "min": 0,
+        "max": 15,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "arpLength",
+        "label": "ArpLength",
+        "min": 0,
+        "max": 8,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "arpRepeat",
+        "label": "ArpRepeat",
+        "min": 0,
+        "max": 8,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "arpMs",
+        "label": "ArpMs",
+        "min": 1,
+        "max": 1000,
+        "default": 20
+      },
+      {
+        "id": "arp1",
+        "label": "Arp1",
+        "min": -120,
+        "max": 120,
+        "default": 0
+      },
+      {
+        "id": "arp2",
+        "label": "Arp2",
+        "min": -120,
+        "max": 120,
+        "default": 0
+      },
+      {
+        "id": "arp3",
+        "label": "Arp3",
+        "min": -120,
+        "max": 120,
+        "default": 0
+      },
+      {
+        "id": "arp4",
+        "label": "Arp4",
+        "min": -120,
+        "max": 120,
+        "default": 0
+      },
+      {
+        "id": "arp5",
+        "label": "Arp5",
+        "min": -120,
+        "max": 120,
+        "default": 0
+      },
+      {
+        "id": "arp6",
+        "label": "Arp6",
+        "min": -120,
+        "max": 120,
+        "default": 0
+      },
+      {
+        "id": "arp7",
+        "label": "Arp7",
+        "min": -120,
+        "max": 120,
+        "default": 0
+      },
+      {
+        "id": "arp8",
+        "label": "Arp8",
+        "min": -120,
+        "max": 120,
+        "default": 0
+      }
+    ]
+  },
+  {
     "id": "saw-lead",
     "kind": "voice",
     "defaultValues": {

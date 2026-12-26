@@ -1,7 +1,7 @@
 //! Purpose: prove that starting, retriggering, releasing and playing patch notes never allocates.
 
 use gritforge_dsp::filter::Pass;
-use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape, Stage};
+use gritforge_dsp::patch::{Input::*, KeySpeed, Osc, Part, Patch, Pitch, Shape, Stage};
 use gritforge_dsp::pitch::{Interpolation, PitchCurve};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -35,6 +35,7 @@ fn playing_notes_never_allocates() {
             stages: vec![Stage { ms: 1.0, to: 1.0, bend: 0.0 }, Stage { ms: 3.0, to: 0.5, bend: -4.0 }],
             release: Stage { ms: 2.0, to: 0.0, bend: -4.0 },
             level: Fixed(1.0),
+            key_speed: KeySpeed::NONE,
         },
         Part::Drive { input: From(0), drive: Fixed(6.0), level: Fixed(0.5) },
         Part::Mix(vec![(From(5), Fixed(0.7)), (From(9), Fixed(0.3)), (From(10), From(8))]),

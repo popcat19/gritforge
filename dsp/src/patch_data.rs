@@ -2,7 +2,7 @@
 //! Layout: output part, then every part as a tag and its fields. An input is two numbers, a kind and a value.
 
 use crate::filter::Pass;
-use crate::patch::{Input, Osc, Part, Pitch, Shape, Stage};
+use crate::patch::{Input, KeySpeed, Osc, Part, Pitch, Shape, Stage};
 use crate::pitch::{Interpolation, PitchCurve};
 use std::sync::Arc;
 
@@ -56,10 +56,16 @@ impl Reader<'_> {
                 },
                 phase: self.input()?,
                 feedback: self.input()?,
+                feedback_average: self.index()? == 1,
                 level: self.input()?,
             }),
             1 => Part::Fade { start: self.input()?, end: self.input()?, ms: self.input()? },
-            2 => Part::Envelope { stages: self.list(Self::stage)?, release: self.stage()?, level: self.input()? },
+            2 => Part::Envelope {
+                stages: self.list(Self::stage)?,
+                release: self.stage()?,
+                level: self.input()?,
+                key_speed: KeySpeed { hz: self.number()?, power: self.number()? },
+            },
             3 => Part::Drive { input: self.input()?, drive: self.input()?, level: self.input()? },
             4 => Part::Mix(self.list(|r| Some((r.input()?, r.input()?)))?),
             5 => {
@@ -84,6 +90,11 @@ impl Reader<'_> {
                     _ => return None,
                 };
                 Part::Filter { pass, input: self.input()?, hz: self.input()?, resonance: self.input()? }
+            }
+            11 => {
+                // 0 holds the last value, anything else is one more than the value to return to.
+                let repeat = self.index()?.checked_sub(1);
+                Part::Steps { repeat, ms: self.number()?, values: self.list(Self::number)?.into() }
             }
             _ => return None,
         })
@@ -120,14 +131,14 @@ mod tests {
     fn saw_and_pulse_read_back_as_written() {
         let numbers = [
             2.0, // output
-            0.0, 1.0, 0.0, 0.0, 2.0, 0.0, 0.1, 0.0, 0.2, 0.0, 0.5, // saw at ratio 2
-            0.0, 2.0, 0.0, 0.3, 1.0, 0.0, 330.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, // pulse at 330 Hz, phase from the saw
+            0.0, 1.0, 0.0, 0.0, 2.0, 0.0, 0.1, 0.0, 0.2, 0.0, 0.0, 0.5, // saw at ratio 2
+            0.0, 2.0, 0.0, 0.3, 1.0, 0.0, 330.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, // pulse at 330 Hz, phase from the saw
             4.0, 2.0, 1.0, 0.0, 0.0, 0.7, 2.0, 1.0, 0.0, 0.4, // mix with the last pulse sample
         ];
         let (parts, output) = read(&numbers).unwrap();
         let fixed = Input::Fixed;
         let expected = [
-            Part::Osc(Osc { shape: Shape::Saw, pitch: Pitch::Ratio(fixed(2.0)), phase: fixed(0.1), feedback: fixed(0.2), level: fixed(0.5) }),
+            Part::Osc(Osc { shape: Shape::Saw, pitch: Pitch::Ratio(fixed(2.0)), phase: fixed(0.1), feedback: fixed(0.2), feedback_average: false, level: fixed(0.5) }),
             Part::Osc(Osc { shape: Shape::Pulse { width: fixed(0.3) }, pitch: Pitch::Hz(fixed(330.0)), phase: Input::From(0), ..Osc::default() }),
             Part::Mix(vec![(Input::From(0), fixed(0.7)), (Input::Previous(1), fixed(0.4))]),
         ];
@@ -141,7 +152,7 @@ mod tests {
         #[test]
         fn any_numbers_are_read_or_refused_without_a_panic(
             numbers in proptest::collection::vec(
-                prop_oneof![8 => (0u8..11).prop_map(f64::from), 1 => any::<f64>(), 1 => Just(4_294_967_295.0)], 0..60
+                prop_oneof![8 => (0u8..12).prop_map(f64::from), 1 => any::<f64>(), 1 => Just(4_294_967_295.0)], 0..60
             ),
         ) {
             if let Some((parts, output)) = read(&numbers) {

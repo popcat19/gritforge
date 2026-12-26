@@ -3,6 +3,14 @@
 use crate::poly_blep;
 use std::f64::consts::TAU;
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Feedback {
+    Off,
+    Last,
+    /// The average of the last two outputs.
+    Average,
+}
+
 pub struct Knobs<'a> {
     pub pitch: &'a [f64],
     pub phase: &'a [f64],
@@ -16,21 +24,23 @@ pub fn oscillate(
     dest: &mut [f64],
     knobs: Knobs,
     scale: f64,
-    feedback: bool,
+    feedback: Feedback,
     cycles: &mut f64,
-    last: &mut f64,
+    last: &mut [f64; 2],
     wave: impl Fn(f64, f64, usize) -> f64,
 ) {
     for (i, out) in dest.iter_mut().enumerate() {
         let step = knobs.pitch[i] * scale;
         let mut radians = TAU * *cycles + knobs.phase[i];
         // Reading `last` makes each sample wait for the one before, so skip it when unused.
-        if feedback {
-            radians += knobs.feedback[i] * *last;
+        match feedback {
+            Feedback::Off => {}
+            Feedback::Last => radians += knobs.feedback[i] * last[0],
+            Feedback::Average => radians += knobs.feedback[i] * 0.5 * (last[0] + last[1]),
         }
         *out = finite(knobs.level[i] * wave(radians, step, i));
-        if feedback {
-            *last = *out;
+        if feedback != Feedback::Off {
+            *last = [*out, last[0]];
         }
         *cycles = finite((*cycles + step).fract());
     }

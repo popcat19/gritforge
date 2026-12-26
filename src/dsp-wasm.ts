@@ -94,7 +94,11 @@ export function trackSpecs(
 		const voice = wasmVoices.get(m.id);
 		if (!voice && !m.patch) throw new RangeError(`no wasm voice for ${m.id}`);
 		const events = new Float64Array(prepared.length * STRIDE);
-		prepared.forEach((e, i) => events.set([e.start, e.end, e.freq, e.vel, e.atk, e.rel], i * STRIDE));
+		prepared.forEach((e, i) => {
+			// A sound with its own envelope rings out unless the note says when it must be silent.
+			const release = m.ownsEnvelope && scheduled[i]!.releaseMs === undefined ? Number.POSITIVE_INFINITY : e.rel;
+			events.set([e.start, e.end, e.freq, e.vel, e.atk, release], i * STRIDE);
+		});
 		if (m.patch) return { kind: VOICE_PATCH, params: encodePatch(m.patch(v)), gain, pan, events };
 		return { kind: voice!.kind, params: voice!.params.map((id) => v[id]!), gain, pan, events };
 	});

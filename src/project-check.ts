@@ -88,10 +88,10 @@ function checkIgnoredFades(track: Node, p: Project, index: number): Issue[] {
 	const t = p.tracks[index];
 	const module = t && findVoiceModule(t.voice.moduleId);
 	if (!module?.ownsEnvelope) return [];
-	const ignored = resolveTrackPattern(p, t).notes.some((n) => n.attackMs !== undefined || n.releaseMs !== undefined);
+	const ignored = resolveTrackPattern(p, t).notes.some((n) => n.attackMs !== undefined);
 	if (!ignored) return [];
 	const element = track.children?.findNodeByName("voice")?.getArgumentEntry(0)?.value;
-	return [{ element, message: `${module.id} ignores note attackMs and releaseMs`, severity: 2 }];
+	return [{ element, message: `${module.id} ignores note attackMs`, severity: 2 }];
 }
 
 export function checkProject(document: Document, options: CheckOptions = {}): CheckResult {
