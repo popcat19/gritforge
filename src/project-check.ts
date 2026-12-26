@@ -1,0 +1,106 @@
+// Purpose: Find problems that would stop or distort a render, shared by the CLI and editor. LLM-built.
+
+import type { Document, Entry, Identifier, Node, Value } from "@bgotink/kdl";
+import { hasWasmVoice } from "./dsp-wasm.ts";
+import { voiceModules } from "./modules/builtin-voices.ts";
+import { normalizeParamValue, type ParamSpec } from "./modules/voice-module.ts";
+import type { Project, ProjectSoundFont } from "./project.ts";
+import { ProjectKdlError, parseProjectDocument } from "./project-kdl.ts";
+import type { SoundFontProblem } from "./soundfont-file.ts";
+
+// SF2 uses trackSpecs directly rather than the built-in module registry.
+export const soundFontKeys = ["bank", "preset", "channel"];
+
+// Severity follows LSP: 1 stops the render, 2 is a warning.
+export type Issue = { element?: Identifier | Value | Entry; message: string; severity: 1 | 2 };
+
+export type CheckOptions = {
+	stereo?: boolean;
+	soundFontProblem?: (spec: ProjectSoundFont) => SoundFontProblem | undefined;
+};
+
+export type CheckResult = { issues: Issue[]; stereo: boolean; project?: Project };
+
+export function needsStereo(p: Project): boolean {
+	return p.tracks.some((t) => t.voice.moduleId === "sf2" || t.pan !== undefined || t.gain !== undefined);
+}
+
+export function bounds(p: ParamSpec): string {
+	return `${p.integer ? "integer" : "number"} ${p.min}..${p.max}, default ${p.default}`;
+}
+
+function checkNumbers(node: Node): Issue[] {
+	const issues: Issue[] = [];
+	for (const [key, entry] of node.getPropertyEntryMap()) {
+		const value = entry.getValue();
+		if (typeof value === "number" && !Number.isFinite(value)) {
+			issues.push({ element: entry.value, message: `${key} must be finite`, severity: 1 });
+		}
+	}
+	const known = node.children?.nodes.filter((n) => ["pattern", "place", "note", "voice"].includes(n.getName())) ?? [];
+	return [...issues, ...known.flatMap(checkNumbers)];
+}
+
+function checkVoice(track: Node, stereo: boolean): Issue[] {
+	const voice = track.children?.findNodeByName("voice");
+	if (!voice) return [];
+	const issues: Issue[] = [];
+	const id = voice.getArgument(0);
+	const name = voice.getArgumentEntry(0)?.value;
+	const module = voiceModules.find((m) => m.id === id);
+	if (id === "sf2") {
+		if (!track.hasProperty("soundfont")) {
+			issues.push({ element: name, message: "sf2 track requires a soundfont id", severity: 1 });
+		}
+	} else if (!module) {
+		return [{ element: name, message: `unknown module ${id}`, severity: 1 }];
+	} else if (!hasWasmVoice(module.id)) {
+		issues.push(
+			stereo
+				? { element: name, message: `${id} cannot play in stereo yet`, severity: 1 }
+				: { element: name, message: `${id} is mono only: --stereo, gain and pan will fail`, severity: 2 },
+		);
+	}
+	for (const [key, entry] of voice.getPropertyEntryMap()) {
+		const param = module?.params.find((p) => p.id === key);
+		const value = entry.getValue();
+		if (!param && !(id === "sf2" && soundFontKeys.includes(key))) {
+			issues.push({ element: entry.name ?? entry, message: `unknown param ${key} for ${id}`, severity: 1 });
+		} else if (param && typeof value === "number" && Number.isFinite(value)) {
+			const actual = normalizeParamValue(param, value);
+			if (actual !== value) {
+				issues.push({ element: entry.value, message: `${key} renders as ${actual} (${bounds(param)})`, severity: 2 });
+			}
+		}
+	}
+	return issues;
+}
+
+export function checkProject(document: Document, options: CheckOptions = {}): CheckResult {
+	let project: Project;
+	try {
+		project = parseProjectDocument(document);
+	} catch (error) {
+		if (!(error instanceof ProjectKdlError)) throw error;
+		return { issues: [{ element: error.element, message: error.message, severity: 1 }], stereo: !!options.stereo };
+	}
+	const stereo = options.stereo || needsStereo(project);
+	const issues: Issue[] = [];
+	if (!(project.tempo > 0 && Number.isFinite(project.tempo))) {
+		const element = document.nodes[0].getPropertyEntry("tempo")?.value;
+		issues.push({ element, message: "tempo must be a positive number", severity: 1 });
+	}
+	for (const node of document.nodes) {
+		const name = node.getName();
+		if (name === "track") issues.push(...checkVoice(node, stereo));
+		if (name === "track" || name === "clip") issues.push(...checkNumbers(node));
+		if (name === "soundfont" && stereo) {
+			const spec = project.soundfonts?.[String(node.getArgument(0))];
+			const problem = spec && options.soundFontProblem?.(spec);
+			if (problem) {
+				issues.push({ element: node.getPropertyEntry(problem.key)?.value, message: problem.message, severity: 1 });
+			}
+		}
+	}
+	return { issues, stereo, project };
+}

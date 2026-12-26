@@ -1,56 +1,80 @@
 #!/usr/bin/env bun
-// Purpose: render a project KDL file to WAV. Supports mono TS render or stereo Rust/WASM render with hash-checked SoundFonts.
+// Purpose: check a project KDL file, then render it to WAV unless --check is given. Mono TS render or stereo Rust/WASM render with SoundFonts.
 
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { renderProjectWasmStereo, type WasmSoundFontMap } from "./dsp-wasm.ts";
-import { parseProjectKdl } from "./project-kdl.ts";
+import { type Document, getLocation, InvalidKdlError, parse } from "@bgotink/kdl";
+import { createWasmRenderer, renderProjectWasmStereo, type WasmSoundFontMap } from "./dsp-wasm.ts";
 import type { Project } from "./project.ts";
-import { renderProject } from "./render-project.ts";
+import { checkProject } from "./project-check.ts";
 import { wav16, wav16Stereo } from "./render.ts";
+import { renderProject } from "./render-project.ts";
+import { soundFontProblem } from "./soundfont-file.ts";
 
+const SR = 44100;
 const args = process.argv.slice(2);
+const checkOnly = args.includes("--check");
 const stereoFlag = args.includes("--stereo") || args.includes("--wasm");
-const positional = args.filter((a) => !a.startsWith("--"));
-const [inPath, outPath] = positional;
-if (!inPath || !outPath) {
-	console.error("usage: bun run render-project-cli.ts [--stereo|--wasm] <project.kdl> <out.wav>");
+const [inPath, outPath] = args.filter((a) => !a.startsWith("--"));
+if (!inPath || (!outPath && !checkOnly)) {
+	console.error("usage: bun run render:project [--stereo|--wasm] <project.kdl> <out.wav>");
+	console.error("       bun run check [--stereo|--wasm] <project.kdl>");
 	process.exit(1);
 }
 
-function loadProjectSoundFonts(p: Project, baseDir: string): WasmSoundFontMap {
-	const map: WasmSoundFontMap = {};
-	for (const [id, spec] of Object.entries(p.soundfonts ?? {})) {
-		const fullPath = resolve(baseDir, spec.path);
-		if (!existsSync(fullPath)) throw new Error(`soundfont "${id}" missing at ${fullPath}`);
-		const bytes = new Uint8Array(readFileSync(fullPath));
-		if (spec.sha256) {
-			const digest = createHash("sha256").update(bytes).digest("hex");
-			if (digest !== spec.sha256.toLowerCase()) {
-				throw new Error(`soundfont "${id}" sha256 mismatch: expected ${spec.sha256}, got ${digest}`);
-			}
-		}
-		map[id] = bytes;
-	}
-	return map;
+type Position = { line: number; column: number };
+
+function report(severity: 1 | 2, message: string, at?: Position) {
+	const place = at ? `${inPath}:${at.line}:${at.column}` : inPath;
+	console.error(`${place}: ${severity === 1 ? "error" : "warning"}: ${message}`);
 }
 
-const project = parseProjectKdl(readFileSync(inPath, "utf8"));
-const needsWasm =
-	stereoFlag ||
-	project.tracks.some((t) => t.voice.moduleId === "sf2" || t.pan !== undefined || t.gain !== undefined);
+function parseSource(text: string): Document {
+	try {
+		return parse(text, { storeLocations: true });
+	} catch (error) {
+		if (!(error instanceof InvalidKdlError)) throw error;
+		for (const part of error.flat()) report(1, part.message, part.start);
+		process.exit(1);
+	}
+}
 
-const SR = 44100;
-if (needsWasm) {
-	const wasmUrl = new URL("../dsp/target/wasm32-unknown-unknown/release/gritforge_dsp.wasm", import.meta.url);
-	const wasm = new Uint8Array(readFileSync(wasmUrl));
-	const soundfonts = loadProjectSoundFonts(project, dirname(resolve(inPath)));
-	const { left, right } = await renderProjectWasmStereo(wasm, project, SR, soundfonts);
-	writeFileSync(outPath, wav16Stereo(left, right, SR));
-	console.log(`wrote ${outPath} (${left.length} stereo frames)`);
-} else {
-	const samples = renderProject(project, SR);
-	writeFileSync(outPath, wav16(samples, SR));
-	console.log(`wrote ${outPath} (${samples.length} samples)`);
+const baseDir = dirname(resolve(inPath));
+const { issues, stereo, project } = checkProject(parseSource(readFileSync(inPath, "utf8")), {
+	stereo: stereoFlag,
+	soundFontProblem: (spec) => soundFontProblem(spec, baseDir),
+});
+for (const { element, message, severity } of issues) report(severity, message, element && getLocation(element)?.start);
+if (!project || issues.some((issue) => issue.severity === 1)) process.exit(1);
+
+function loadSoundFonts(p: Project): WasmSoundFontMap {
+	const files = Object.entries(p.soundfonts ?? {});
+	return Object.fromEntries(files.map(([id, spec]) => [id, new Uint8Array(readFileSync(resolve(baseDir, spec.path)))]));
+}
+
+async function run(p: Project) {
+	if (stereo) {
+		const wasmUrl = new URL("../dsp/target/wasm32-unknown-unknown/release/gritforge_dsp.wasm", import.meta.url);
+		const wasm = new Uint8Array(readFileSync(wasmUrl));
+		const soundfonts = loadSoundFonts(p);
+		if (checkOnly) {
+			await createWasmRenderer(wasm, p, SR, 256, soundfonts);
+		} else {
+			const { left, right } = await renderProjectWasmStereo(wasm, p, SR, soundfonts);
+			writeFileSync(outPath, wav16Stereo(left, right, SR));
+			console.log(`wrote ${outPath} (${left.length} stereo frames)`);
+		}
+	} else if (!checkOnly) {
+		const samples = renderProject(p, SR);
+		writeFileSync(outPath, wav16(samples, SR));
+		console.log(`wrote ${outPath} (${samples.length} samples)`);
+	}
+	if (checkOnly) console.log(`${inPath}: ok (${stereo ? "stereo" : "mono"})`);
+}
+
+try {
+	await run(project);
+} catch (error) {
+	report(1, error instanceof Error ? error.message : String(error));
+	process.exit(1);
 }

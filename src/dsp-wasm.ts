@@ -27,6 +27,16 @@ const VOICE_SAW_LEAD = 1;
 const VOICE_FM = 2;
 const VOICE_SF2 = 3;
 
+const wasmVoices = new Map([
+	["sine", { kind: VOICE_SINE, params: [] as string[] }],
+	["saw-lead", { kind: VOICE_SAW_LEAD, params: ["layers", "spreadCents", "drive"] }],
+	["fm", { kind: VOICE_FM, params: ["carrierRatio", "modRatio", "modIndex"] }],
+]);
+
+export function hasWasmVoice(id: string): boolean {
+	return id === "sf2" || wasmVoices.has(id);
+}
+
 export type TrackSpec = {
 	kind: number;
 	params: number[];
@@ -73,14 +83,11 @@ export function trackSpecs(
 		const m = voiceModules.find((v) => v.id === t.voice.moduleId);
 		if (!m) throw new RangeError(`unknown module ${t.voice.moduleId}`);
 		const v = resolve(m, t.voice.params);
-		const [kind, params] =
-			m.id === "sine" ? [VOICE_SINE, []]
-			: m.id === "saw-lead" ? [VOICE_SAW_LEAD, [v.layers!, v.spreadCents!, v.drive!]]
-			: m.id === "fm" ? [VOICE_FM, [v.carrierRatio!, v.modRatio!, v.modIndex!]]
-			: (() => { throw new RangeError(`no wasm voice for ${m.id}`); })();
+		const voice = wasmVoices.get(m.id);
+		if (!voice) throw new RangeError(`no wasm voice for ${m.id}`);
 		const events = new Float64Array(prepared.length * STRIDE);
 		prepared.forEach((e, i) => events.set([e.start, e.end, e.freq, e.vel, e.atk, e.rel], i * STRIDE));
-		return { kind, params, gain, pan, events };
+		return { kind: voice.kind, params: voice.params.map((id) => v[id]!), gain, pan, events };
 	});
 }
 

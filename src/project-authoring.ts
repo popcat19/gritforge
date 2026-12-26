@@ -1,57 +1,25 @@
 // Purpose: Complete song KDL and locate project and voice diagnostics without rendering. LLM-built.
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getLocation, type Node } from "@bgotink/kdl";
 import type { Cursor, Diagnostic, Provider, Source, Suggestion } from "authoring-kit";
 import { diagnostic } from "authoring-kit/diagnostics";
 import { positionAt } from "authoring-kit/source";
 import { voiceModules } from "./modules/builtin-voices.ts";
-import { normalizeParamValue, type ParamSpec } from "./modules/voice-module.ts";
-import { HEADER, NOTE_KEYS, ProjectKdlError, parseProjectDocument } from "./project-kdl.ts";
+import type { ProjectSoundFont } from "./project.ts";
+import { bounds, checkProject, soundFontKeys } from "./project-check.ts";
+import { HEADER, NOTE_KEYS } from "./project-kdl.ts";
+import type { SoundFontProblem } from "./soundfont-file.ts";
 
-// SF2 uses trackSpecs directly rather than the built-in module registry.
-const soundFontKeys = ["bank", "preset", "channel"];
+type AssetCheck = (spec: ProjectSoundFont, baseDir: string) => SoundFontProblem | undefined;
 
-function diagnose({ document, text }: Source): Diagnostic[] {
+function diagnose({ document, text, uri }: Source, assets?: AssetCheck): Diagnostic[] {
 	if (document.nodes[0]?.getName() !== HEADER) return [];
-	try {
-		parseProjectDocument(document);
-	} catch (error) {
-		if (!(error instanceof ProjectKdlError)) throw error;
-		return [diagnostic(text, error.element, error.message)];
-	}
-	const issues: Diagnostic[] = [];
-	for (const track of document.findNodesByName("track")) {
-		const voice = track.children?.findNodeByName("voice");
-		if (!voice) continue;
-		const id = voice.getArgument(0);
-		const name = voice.getArgumentEntry(0)?.value;
-		const module = voiceModules.find((m) => m.id === id);
-		if (id === "sf2") {
-			if (!track.hasProperty("soundfont")) issues.push(diagnostic(text, name, "sf2 track requires a soundfont id"));
-		} else if (!module) {
-			issues.push(diagnostic(text, name, `unknown module ${id}`));
-			continue;
-		}
-		for (const [key, entry] of voice.getPropertyEntryMap()) {
-			const param = module?.params.find((p) => p.id === key);
-			const value = entry.getValue();
-			if (!param && !(id === "sf2" && soundFontKeys.includes(key))) {
-				issues.push(diagnostic(text, entry.name ?? entry, `unknown param ${key} for ${id}`));
-			} else if (typeof value === "number" && !Number.isFinite(value)) {
-				issues.push(diagnostic(text, entry.value, `${key} must be finite`));
-			} else if (param && typeof value === "number") {
-				const actual = normalizeParamValue(param, value);
-				if (actual !== value) {
-					const issue = diagnostic(text, entry.value, `${key} renders as ${actual} (${bounds(param)})`);
-					issues.push({ ...issue, severity: 2 });
-				}
-			}
-		}
-	}
-	return issues;
-}
-
-function bounds(p: ParamSpec) {
-	return `${p.integer ? "integer" : "number"} ${p.min}..${p.max}, default ${p.default}`;
+	const { issues } = checkProject(document, {
+		soundFontProblem:
+			assets && uri.startsWith("file:") ? (spec) => assets(spec, dirname(fileURLToPath(uri))) : undefined,
+	});
+	return issues.map(({ element, message, severity }) => ({ ...diagnostic(text, element, message), severity }));
 }
 
 function names(ids: string[]): Suggestion[] {
@@ -147,10 +115,15 @@ function suggestions({ document, text }: Source, cursor: Cursor): Suggestion[] {
 		}));
 }
 
-export const projectProvider: Provider = {
-	accepts: (uri) => uri.endsWith(".kdl"),
-	diagnose,
-	complete(source, cursor) {
-		return suggestions(source, cursor).filter((item) => item.label.startsWith(cursor.prefix));
-	},
-};
+// Without an asset check the provider reads no files.
+export function createProjectProvider(assets?: AssetCheck): Provider {
+	return {
+		accepts: (uri) => uri.endsWith(".kdl"),
+		diagnose: (source) => diagnose(source, assets),
+		complete(source, cursor) {
+			return suggestions(source, cursor).filter((item) => item.label.startsWith(cursor.prefix));
+		},
+	};
+}
+
+export const projectProvider = createProjectProvider();

@@ -49,13 +49,17 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** Offline song completion and diagnostics verified in Helix. Choose the next M3 proof.
+- **Core (M3):** Helix, `bun run check` and `render:project` share one song check. Choose the next M3 proof.
 
 ## Edit a song in Helix
 
 From the repo root, run `bun install --frozen-lockfile` once with dev dependencies, then `hx --health kdl` and `hx demo-project.kdl`. The local `.helix/languages.toml` starts `bun src/project-lsp.ts --stdio`. Install `kdlfmt` separately for formatting. The server needs no audio device, samples, WASM build or network after install.
 
 In insert mode use Ctrl-x inside a voice ID, parameter or clip reference. On the saw-lead line, change `drive=4` to `drv=4` and request completion after `dr`. Accept `drive` to repair just the key. A new parameter includes its default. The editor reports the first project structure error, then checks voice parameters and warns when playback rounds or clamps a value. Song rules use the `gritforge-project` header. The kit handles KDL syntax and cursor positions. The server never starts playback or writes the song.
+
+## Check a song
+
+`bun run check song.kdl` reports `file:line:column` problems without writing a WAV. Add `--stereo` to check the Rust renderer. Errors exit 1 and also stop `render:project`. Warnings do not. Tempo must be positive and numbers finite. SoundFont files are checked for presence and hash when the song renders in stereo. Helix shows the same results, except that only the CLI loads SoundFonts into the engine. `beepbox-chip` is mono only, so it warns in mono and fails in stereo.
 
 ## Render the kick and pop
 

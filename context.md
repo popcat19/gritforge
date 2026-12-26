@@ -38,6 +38,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/project-source.test.ts`: Purpose: verify source ranges from the same project validation used by the CLI. LLM-built.
 - `src/project-authoring.ts`: Purpose: complete song KDL and locate project and voice diagnostics without rendering. LLM-built.
 - `src/project-authoring.test.ts`: Purpose: check song completions and diagnostics against real KDL cursor positions. LLM-built.
+- `src/project-check.ts`: Purpose: find problems that would stop or distort a render, shared by the CLI and editor. LLM-built.
+- `src/project-check.test.ts`: Purpose: check that songs which cannot render are rejected with the source token at fault. LLM-built.
+- `src/soundfont-file.ts`: Purpose: find and hash-check the SoundFont files a song points to. LLM-built.
 - `src/project-lsp.ts`: Purpose: serve Gritforge song editing over LSP stdio. LLM-built.
 - `patches/vscode-jsonrpc@8.2.0.patch`: Purpose: drop the inaccurate `implements Map` declaration for custom iterators under TS 5.9.3. No runtime changes. LLM-built.
 - `.helix/languages.toml`: Purpose: attach the song language server to KDL in this workspace. LLM-built.
@@ -57,7 +60,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/bin/bench.rs`: Purpose: native timing of the dumped stress workload.
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.
 - `src/invariants.test.ts`: Purpose: seeded fast-check invariants for KDL round-trip and TS block rendering across the full voice registry, plus WASM parity for voices implemented in both backends.
-- `src/render-project-cli.ts`: Purpose: CLI that renders a project KDL file to WAV.
+- `src/render-project-cli.ts`: Purpose: CLI that checks a project KDL file, then renders it to WAV unless `--check` is given.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
 - `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
 - `studio/emit-modules.ts`: Purpose: emit studio/modules.json from the voice module registry for the Penpot plugin.
