@@ -153,7 +153,8 @@ impl Hit {
         self.frames
     }
 
-    pub fn start(self) -> Renderer {
+    /// The body's pitch sweep, shared with the patch in `kick.rs`.
+    pub fn pitch(self) -> PitchCurve {
         // Quarter-ms knots resolve the 2.1 ms transient. Hold the last pitch after 200 ms.
         let points: Vec<_> = (0..=800)
             .map(|i| {
@@ -166,14 +167,16 @@ impl Hit {
                 (ms, self.base_hz + excess)
             })
             .collect();
-        let pitch =
-            PitchCurve::new(&points, Interpolation::LinearSemitones).expect("valid built-in pitch");
+        PitchCurve::new(&points, Interpolation::LinearSemitones).expect("valid built-in pitch")
+    }
+
+    pub fn start(self) -> Renderer {
         Renderer {
             hit: self,
             attack: self.attack.map(NoiseAttack::new),
             release: None,
             body: Sine {
-                pitch: Arc::new(pitch),
+                pitch: Arc::new(self.pitch()),
                 frame: 0,
                 cycles: 0.0,
             },

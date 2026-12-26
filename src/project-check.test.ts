@@ -50,6 +50,17 @@ for (const [name, text, token] of [
 	});
 }
 
+test("a Rust-only voice renders in stereo and warns about ignored note fades", () => {
+	const kick = chip.replace("beepbox-chip", "kick");
+	expect(check(kick)).toMatchObject({ stereo: true, issues: [] });
+	const faded = kick.replace("pitch=60", "pitch=60 attackMs=5");
+	expect(check(faded).issues).toEqual([
+		{ token: '"kick"', message: "kick ignores note attackMs and releaseMs", severity: 2 },
+	]);
+	const mixed = check(`${kick}\n` + chip.slice(header.length));
+	expect(mixed.issues).toMatchObject([{ token: '"beepbox-chip"', severity: 1 }]);
+});
+
 test("SoundFont files are checked for presence and hash, only when the song loads them", () => {
 	const bytes = createTestSf2();
 	writeFileSync(join(dir, "ok.sf2"), bytes);

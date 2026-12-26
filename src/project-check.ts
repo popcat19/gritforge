@@ -4,7 +4,7 @@ import type { Document, Entry, Identifier, Node, Value } from "@bgotink/kdl";
 import { hasWasmVoice } from "./dsp-wasm.ts";
 import { voiceModules } from "./modules/builtin-voices.ts";
 import { normalizeParamValue, type ParamSpec } from "./modules/voice-module.ts";
-import type { Project, ProjectSoundFont } from "./project.ts";
+import { type Project, type ProjectSoundFont, resolveTrackPattern } from "./project.ts";
 import { ProjectKdlError, parseProjectDocument } from "./project-kdl.ts";
 import type { SoundFontProblem } from "./soundfont-file.ts";
 
@@ -21,8 +21,12 @@ export type CheckOptions = {
 
 export type CheckResult = { issues: Issue[]; stereo: boolean; project?: Project };
 
+function rustOnly(id: string): boolean {
+	return id === "sf2" || voiceModules.some((m) => m.id === id && !m.create);
+}
+
 export function needsStereo(p: Project): boolean {
-	return p.tracks.some((t) => t.voice.moduleId === "sf2" || t.pan !== undefined || t.gain !== undefined);
+	return p.tracks.some((t) => rustOnly(t.voice.moduleId) || t.pan !== undefined || t.gain !== undefined);
 }
 
 export function bounds(p: ParamSpec): string {
@@ -76,6 +80,16 @@ function checkVoice(track: Node, stereo: boolean): Issue[] {
 	return issues;
 }
 
+function checkIgnoredFades(track: Node, p: Project, index: number): Issue[] {
+	const t = p.tracks[index];
+	const module = voiceModules.find((m) => m.id === t?.voice.moduleId);
+	if (!t || !module?.ownsEnvelope) return [];
+	const ignored = resolveTrackPattern(p, t).notes.some((n) => n.attackMs !== undefined || n.releaseMs !== undefined);
+	if (!ignored) return [];
+	const element = track.children?.findNodeByName("voice")?.getArgumentEntry(0)?.value;
+	return [{ element, message: `${module.id} ignores note attackMs and releaseMs`, severity: 2 }];
+}
+
 export function checkProject(document: Document, options: CheckOptions = {}): CheckResult {
 	let project: Project;
 	try {
@@ -90,9 +104,12 @@ export function checkProject(document: Document, options: CheckOptions = {}): Ch
 		const element = document.nodes[0].getPropertyEntry("tempo")?.value;
 		issues.push({ element, message: "tempo must be a positive number", severity: 1 });
 	}
+	let trackIndex = 0;
 	for (const node of document.nodes) {
 		const name = node.getName();
-		if (name === "track") issues.push(...checkVoice(node, stereo));
+		if (name === "track") {
+			issues.push(...checkVoice(node, stereo), ...checkIgnoredFades(node, project, trackIndex++));
+		}
 		if (name === "track" || name === "clip") issues.push(...checkNumbers(node));
 		if (name === "soundfont" && stereo) {
 			const spec = project.soundfonts?.[String(node.getArgument(0))];

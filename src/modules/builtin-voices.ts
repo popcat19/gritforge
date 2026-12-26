@@ -49,7 +49,17 @@ export const fmRatioModule: VoiceModule = {
 	create: (v) => fmRatio(v.carrierRatio!, v.modRatio!, v.modIndex!, v.modDecayMs!, v.modSustain!),
 };
 
-export const voiceModules: VoiceModule[] = [sineModule, sawLeadModule, fmModule, fmRatioModule, beepboxChipModule];
+// Patch in dsp/src/kick.rs. Ignores note pitch and needs a 400 ms note to ring in full.
+export const kickModule: VoiceModule = { id: "kick", kind: "voice", params: [], ownsEnvelope: true };
+
+export const voiceModules: VoiceModule[] = [
+	sineModule,
+	sawLeadModule,
+	fmModule,
+	fmRatioModule,
+	kickModule,
+	beepboxChipModule,
+];
 
 export function getVoiceModule(id: string): VoiceModule {
 	const module = voiceModules.find((voiceModule) => voiceModule.id === id);

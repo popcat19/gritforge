@@ -55,6 +55,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/.cargo/config.toml`: Purpose: use wasm-ld as the wasm32 linker.
 - `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
 - `dsp/src/patch.rs`: Purpose: play one sound described as a flat list of wired parts, sorted once at load.
+- `dsp/src/player.rs`: Purpose: play a track's events through one patch, reusing a fixed pool of notes.
+- `dsp/src/kick.rs`: Purpose: describe the strong kick as a patch.
 - `dsp/tests/patch-alloc.rs`: Purpose: prove that starting, retriggering, releasing and playing patch notes never allocates.
 - `dsp/examples/patch-cost.rs`: Purpose: time patch notes against the handwritten `fm-ratio` voice.
 - `dsp/src/pitch.rs`: Purpose: evaluate pitch breakpoints in elapsed milliseconds with explicit Hz or semitone interpolation. LLM-built.

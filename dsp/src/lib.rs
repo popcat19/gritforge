@@ -1,10 +1,14 @@
 //! Purpose: block DSP engine mirroring src/render.ts and src/voice.ts plus stereo mix and SoundFont (.sf2) voices via rustysynth.
 //! Allocates at setup only. Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
 
+pub mod kick;
 pub mod patch;
+mod player;
 pub mod percussion;
 pub mod pitch;
 
+use patch::Patch;
+use player::Player;
 use rustysynth::{SoundFont, Synthesizer, SynthesizerSettings};
 use std::f64::consts::PI;
 use std::io::Cursor;
@@ -15,6 +19,7 @@ pub const VOICE_SAW_LEAD: u32 = 1;
 pub const VOICE_FM: u32 = 2;
 pub const VOICE_SF2: u32 = 3;
 pub const VOICE_FM_RATIO: u32 = 4;
+pub const VOICE_KICK: u32 = 5;
 
 pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
@@ -27,6 +32,7 @@ pub enum Voice {
     Fm { carrier: f64, modr: f64, index: f64 },
     FmRatio { carrier: f64, modr: f64, index: f64, decay_ms: f64, sustain: f64 },
     Sf2 { sf_id: usize, bank: i32, preset: i32, channel: i32 },
+    Kick,
 }
 
 impl Voice {
@@ -53,6 +59,7 @@ impl Voice {
                 decay_ms: p(3, 120.0).max(1.0),
                 sustain: p(4, 0.1).clamp(0.0, 1.0),
             },
+            VOICE_KICK => Voice::Kick,
             VOICE_SF2 => Voice::Sf2 {
                 sf_id: p(0, 0.0).max(0.0) as usize,
                 bank: (p(1, 0.0) as i32).clamp(0, 128),
@@ -89,7 +96,7 @@ impl Voice {
                 let depth = index * (sustain + (1.0 - sustain) * (-1000.0 * t / decay_ms).exp());
                 (carrier * phase + depth * (modr * phase).sin()).sin()
             }
-            Voice::Sf2 { .. } => 0.0,
+            Voice::Sf2 { .. } | Voice::Kick => 0.0,
         }
     }
 }
@@ -263,13 +270,13 @@ struct Span {
 }
 
 impl Span {
-    fn of(events: &[f64]) -> Span {
+    fn of(events: &[f64], tail: usize) -> Span {
         let mut span = Span { start: usize::MAX, end: 0 };
         for e in events.chunks_exact(EVENT_STRIDE) {
             let (start, end) = event_range(e);
             if end > start {
                 span.start = span.start.min(start);
-                span.end = span.end.max(end);
+                span.end = span.end.max(end + tail);
             }
         }
         span
@@ -294,6 +301,7 @@ pub struct Track {
     pub events: Vec<f64>,
     spans: Vec<Span>,
     sf2: Option<Sf2State>,
+    player: Option<Player>,
 }
 
 pub struct Engine {
@@ -348,6 +356,10 @@ impl Engine {
             }
             _ => None,
         };
+        let player = matches!(voice, Voice::Kick).then(|| {
+            let (parts, output) = kick::strong_kick();
+            Player::new(Patch::new(&parts, output, self.sample_rate).expect("valid built-in patch"), self.out.len())
+        });
         self.tracks.push(Track {
             voice,
             gain,
@@ -355,12 +367,14 @@ impl Engine {
             events: vec![0.0; n_events * EVENT_STRIDE],
             spans: Vec::with_capacity(n_events.div_ceil(GROUP_EVENTS)),
             sf2,
+            player,
         });
         self.tracks.len() - 1
     }
 
     /// Fills out_l[0..frames), out_r[0..frames), and mono out[0..frames) with samples [block_start, block_start + frames).
-    /// No allocation on the steady-state audio path (SF2 schedule is sorted once on first process if needed).
+    /// The first call prepares SF2 schedules, note groups and patch notes, and may allocate. Later calls never do.
+    /// Hosts can run it early with zero frames.
     pub fn process(&mut self, block_start: usize, frames: usize) -> usize {
         let frames = frames.min(self.out.len());
         self.out[..frames].fill(0.0);
@@ -387,15 +401,19 @@ impl Engine {
                 }
                 continue;
             }
+            let tail = tr.player.as_ref().map_or(0, Player::tail);
             let groups = tr.events.chunks(GROUP_EVENTS * EVENT_STRIDE);
             if tr.spans.is_empty() {
-                tr.spans.extend(groups.clone().map(Span::of));
+                if let Some(player) = tr.player.as_mut() {
+                    player.prepare(&tr.events);
+                }
+                tr.spans.extend(groups.clone().map(|group| Span::of(group, tail)));
             }
-            for (group, span) in groups.zip(&tr.spans) {
+            for (g, (group, span)) in groups.zip(&tr.spans).enumerate() {
                 if !span.overlaps(block_start, block_end) {
                     continue;
                 }
-                for e in group.chunks_exact(EVENT_STRIDE) {
+                for (n, e) in group.chunks_exact(EVENT_STRIDE).enumerate() {
                     let (start, end) = event_range(e);
                     if end <= start {
                         continue;
@@ -403,6 +421,22 @@ impl Engine {
                     let (freq, vel, atk, rel) = (e[2], e[3], e[4], e[5]);
                     let len = end - start;
                     let from = block_start.saturating_sub(start);
+                    if let Some(player) = tr.player.as_mut() {
+                        let to = (len + tail).min(block_end.saturating_sub(start));
+                        if from < to {
+                            let wave = player.render(g * GROUP_EVENTS + n, freq, len, from, to);
+                            for (i, v) in wave.iter().enumerate() {
+                                let s = self.gain * vel * v;
+                                if s.is_finite() {
+                                    let idx = start + from + i - block_start;
+                                    self.out[idx] += (s * tr.gain) as f32;
+                                    self.out_l[idx] += (s as f32) * pan_l;
+                                    self.out_r[idx] += (s as f32) * pan_r;
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     let to = len.min(block_end.saturating_sub(start));
                     for i in from..to {
                         let fi = i as f64;
@@ -671,6 +705,7 @@ mod tests {
     fn voice_strategy() -> impl Strategy<Value = Voice> {
         prop_oneof![
             Just(Voice::Sine),
+            Just(Voice::Kick),
             (1u32..=8, 0.0f64..40.0, 0.25f64..12.0)
                 .prop_map(|(layers, spread, drive)| Voice::from_params(VOICE_SAW_LEAD, layers as f64, spread, drive)),
             (0.25f64..8.0, 0.0f64..16.0, 0.0f64..12.0)
@@ -701,13 +736,30 @@ mod tests {
             100.0, 200.0, 440.0, 1.0, 0.0, 0.0,
             900.0, 900.0, 440.0, 1.0, 0.0, 0.0,
             50.0, 120.0, 440.0, 1.0, 0.0, 0.0,
-        ]);
+        ], 0);
         assert_eq!(span, Span { start: 50, end: 200 });
         assert!(!span.overlaps(0, 50));
         assert!(span.overlaps(0, 51));
         assert!(span.overlaps(199, 300));
         assert!(!span.overlaps(200, 300));
-        assert!(!Span::of(&[]).overlaps(0, usize::MAX));
+        assert!(!Span::of(&[], 10).overlaps(0, usize::MAX));
+    }
+
+    #[test]
+    fn kick_note_fades_after_its_end_and_stops() {
+        let mut engine = Engine::new(48_000.0, 128, 9600);
+        let t = engine.add_track(Voice::Kick, 1);
+        engine.tracks[t].events.copy_from_slice(&[100.0, 2500.0, 60.0, 1.0, 240.0, 240.0]);
+        let mut out = Vec::new();
+        for start in (0..9600).step_by(128) {
+            let n = engine.process(start, 128);
+            out.extend_from_slice(&engine.out[..n]);
+        }
+        let peak = |range: std::ops::Range<usize>| out[range].iter().fold(0f32, |p, v| p.max(v.abs()));
+        assert_eq!(peak(0..100), 0.0);
+        assert!(peak(100..200) > 0.05, "the note's own 5 ms fades must not soften the hit");
+        assert!(peak(2500..3000) > 0.01);
+        assert_eq!(peak(3700..9600), 0.0);
     }
 
     #[test]
@@ -766,7 +818,7 @@ mod tests {
             )
         ) {
             const TOTAL: usize = 8192;
-            const BLOCK: usize = 128;
+            const BLOCK: usize = 512;
             // One block spanning the song overlaps every non-empty group, so it is the unskipped reference.
             let mut whole = Engine::new(48_000.0, TOTAL, TOTAL);
             let mut blocks = Engine::new(48_000.0, BLOCK, TOTAL);

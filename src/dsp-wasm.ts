@@ -27,12 +27,14 @@ const VOICE_SAW_LEAD = 1;
 const VOICE_FM = 2;
 const VOICE_SF2 = 3;
 const VOICE_FM_RATIO = 4;
+const VOICE_KICK = 5;
 
 const wasmVoices = new Map([
 	["sine", { kind: VOICE_SINE, params: [] as string[] }],
 	["saw-lead", { kind: VOICE_SAW_LEAD, params: ["layers", "spreadCents", "drive"] }],
 	["fm", { kind: VOICE_FM, params: ["carrierRatio", "modRatio", "modIndex"] }],
 	["fm-ratio", { kind: VOICE_FM_RATIO, params: ["carrierRatio", "modRatio", "modIndex", "modDecayMs", "modSustain"] }],
+	["kick", { kind: VOICE_KICK, params: [] }],
 ]);
 
 export function hasWasmVoice(id: string): boolean {
@@ -123,6 +125,8 @@ export async function createWasmRenderer(
 		const ptr = x.gf_add_track_params(t.kind, t.params.length, t.gain, t.pan, t.events.length / STRIDE);
 		new Float64Array(x.memory.buffer, ptr, t.events.length).set(t.events);
 	}
+	// The first call allocates note pools and schedules, which can move memory.
+	x.gf_process(0, 0);
 	// Setup is done, memory no longer grows, so output views stay valid.
 	const out = new Float32Array(x.memory.buffer, x.gf_out_ptr(), maxBlock);
 	const outL = new Float32Array(x.memory.buffer, x.gf_out_l_ptr(), maxBlock);

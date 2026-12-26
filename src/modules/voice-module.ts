@@ -6,7 +6,10 @@ export type VoiceModule = {
 	id: string;
 	kind: "voice";
 	params: ParamSpec[];
-	create: (values: Record<string, number>) => Voice;
+	// Missing when only the Rust engine can play the voice.
+	create?: (values: Record<string, number>) => Voice;
+	// The voice shapes its own start and end, so note attackMs and releaseMs do nothing.
+	ownsEnvelope?: boolean;
 };
 
 export function defaults(m: VoiceModule): Record<string, number> {
@@ -27,5 +30,6 @@ export function resolve(m: VoiceModule, overrides: Record<string, number> = {}):
 }
 
 export function instantiate(m: VoiceModule, overrides: Record<string, number> = {}): Voice {
+	if (!m.create) throw new RangeError(`${m.id} only plays in the Rust engine`);
 	return m.create(resolve(m, overrides));
 }

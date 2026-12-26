@@ -331,6 +331,14 @@ impl Patch {
         Ok(Patch { steps, first_states, buffers, delayed, first_step, output: step_of[output], sample_rate })
     }
 
+    /// Samples a note may keep sounding after `release`.
+    pub fn release_frames(&self) -> usize {
+        self.steps.iter().fold(0, |longest, step| match &step.kind {
+            Kind::Envelope(ramps) => longest.max(ramps[ramps.len() - 1].frames as usize),
+            _ => longest,
+        })
+    }
+
     pub fn note(&self) -> Note {
         Note { states: self.first_states.clone(), previous: vec![0.0; self.steps.len()], freq: 0.0, released: false }
     }
@@ -423,8 +431,9 @@ impl Patch {
                         }
                     }
                     (Kind::Curve(curve), State::Curve { frame }) => {
+                        // The middle of the sample gives the oscillator the average pitch over its step.
                         for out in dest {
-                            *out = curve.hz_at(*frame as f64 * 1000.0 / self.sample_rate).unwrap_or(0.0);
+                            *out = curve.hz_at((*frame as f64 + 0.5) * 1000.0 / self.sample_rate).unwrap_or(0.0);
                             *frame += 1;
                         }
                     }
@@ -625,7 +634,7 @@ mod tests {
         let mut cycles = 0.0;
         let expected: Vec<f64> = (0..9600).map(|i| {
             let v = (TAU * cycles).sin();
-            cycles += pitch.hz_at(i as f64 * 1000.0 / SR).unwrap() / SR;
+            cycles += pitch.hz_at((i as f64 + 0.5) * 1000.0 / SR).unwrap() / SR;
             v
         }).collect();
         assert_close(&got, |i| expected[i]);

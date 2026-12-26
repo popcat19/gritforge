@@ -124,6 +124,23 @@ describe("Rust/WASM stereo mix and SF2 voice", () => {
 		expect(peakR).toBeGreaterThan(0.05);
 	});
 
+	test("overlapping kicks ring past their notes and match at any block size", async () => {
+		const notes = [0, 240, 480].map((start) => ({ start, length: 240, pitch: 36 }));
+		const p: Project = {
+			format: "gritforge-project",
+			version: 1,
+			tempo: 960,
+			tracks: [{ voice: { moduleId: "kick", params: {} }, pattern: { length: PPQ * 4, notes } }],
+		};
+		const small = await renderProjectWasmStereo(WASM, p, 48000, {}, 64);
+		const large = await renderProjectWasmStereo(WASM, p, 48000, {}, 4096);
+		expect(small.left).toEqual(large.left);
+		const peak = (from: number, to: number) => small.left.subarray(from, to).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+		expect(peak(0, 750)).toBeGreaterThan(0.03);
+		expect(peak(2250, 3000)).toBeGreaterThan(0);
+		expect(peak(3500, small.left.length)).toBe(0);
+	});
+
 	test("rejects corrupt SF2 bytes cleanly", async () => {
 		const p: Project = {
 			format: "gritforge-project",

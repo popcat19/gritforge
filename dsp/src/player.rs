@@ -1,0 +1,75 @@
+//! Purpose: play a track's events through one patch, reusing a fixed pool of notes.
+
+use crate::patch::{Note, Patch};
+use crate::{event_range, EVENT_STRIDE};
+
+struct Slot {
+    note: Note,
+    event: usize,
+    /// Next sample to render, counted from the start of the event.
+    at: usize,
+}
+
+pub struct Player {
+    patch: Patch,
+    slots: Vec<Slot>,
+    /// Slot for each event. Events that sound together never share one.
+    slot_of: Vec<usize>,
+    scratch: Vec<f64>,
+}
+
+impl Player {
+    pub fn new(patch: Patch, max_block: usize) -> Player {
+        Player { patch, slots: Vec::new(), slot_of: Vec::new(), scratch: vec![0.0; max_block.max(1)] }
+    }
+
+    pub fn tail(&self) -> usize {
+        self.patch.release_frames()
+    }
+
+    /// Creates enough notes for the busiest moment. Allocates, so call it before playback.
+    pub fn prepare(&mut self, events: &[f64]) {
+        let ranges: Vec<_> = events.chunks_exact(EVENT_STRIDE).map(event_range).collect();
+        let mut order: Vec<usize> = (0..ranges.len()).filter(|&i| ranges[i].1 > ranges[i].0).collect();
+        order.sort_by_key(|&i| ranges[i].0);
+        self.slot_of = vec![0; ranges.len()];
+        let mut free_at: Vec<usize> = Vec::new();
+        for i in order {
+            let (start, end) = ranges[i];
+            let slot = free_at.iter().position(|&free| free <= start).unwrap_or_else(|| {
+                free_at.push(0);
+                free_at.len() - 1
+            });
+            free_at[slot] = end + self.tail();
+            self.slot_of[i] = slot;
+        }
+        self.slots = free_at.iter().map(|_| Slot { note: self.patch.note(), event: usize::MAX, at: 0 }).collect();
+    }
+
+    /// Renders samples `from..to` of an event that is released after `len` samples.
+    /// Continues from the previous block. After a jump it replays the event from its start.
+    pub fn render(&mut self, event: usize, freq: f64, len: usize, from: usize, to: usize) -> &[f64] {
+        let slot = &mut self.slots[self.slot_of[event]];
+        if slot.event != event || slot.at != from {
+            self.patch.start(&mut slot.note, freq);
+            (slot.event, slot.at) = (event, 0);
+        }
+        while slot.at < from {
+            let end = from.min(slot.at + self.scratch.len());
+            advance(&mut self.patch, slot, len, end, &mut self.scratch);
+        }
+        advance(&mut self.patch, slot, len, to, &mut self.scratch);
+        &self.scratch[..to - from]
+    }
+}
+
+fn advance(patch: &mut Patch, slot: &mut Slot, len: usize, end: usize, out: &mut [f64]) {
+    let held = len.clamp(slot.at, end) - slot.at;
+    let (before, after) = out[..end - slot.at].split_at_mut(held);
+    patch.render(&mut slot.note, before);
+    if !after.is_empty() {
+        patch.release(&mut slot.note);
+        patch.render(&mut slot.note, after);
+    }
+    slot.at = end;
+}
