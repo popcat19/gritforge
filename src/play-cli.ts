@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, openSync, readFileSync, rmSync, watch, write }
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { createWasmRenderer, hasWasmVoice } from "./dsp-wasm.ts";
+import { findVoiceModule } from "./modules/registry.ts";
 import { createLivePlayer, type LiveSong } from "./live-player.ts";
 import { createBlockRenderer } from "./render-project.ts";
 import { describeProblem, openSong, readEngine, type Song } from "./song-file.ts";
@@ -22,7 +23,8 @@ if (!path || !existsSync(path)) {
 
 async function load({ project, stereo, soundfonts }: Song): Promise<LiveSong> {
 	const { tempo } = project;
-	if (!project.tracks.every((t) => hasWasmVoice(t.voice.moduleId))) {
+	const ids = project.tracks.map((t) => t.voice.moduleId);
+	if (ids.some((id) => findVoiceModule(id) && !hasWasmVoice(id))) {
 		const mono = createBlockRenderer(project, SR, FRAMES);
 		const render = (start: number, frames: number) => {
 			mono.process(start, frames);

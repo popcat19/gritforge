@@ -2,7 +2,7 @@
 
 import type { Document, Entry, Identifier, Node, Value } from "@bgotink/kdl";
 import { hasWasmVoice } from "./dsp-wasm.ts";
-import { voiceModules } from "./modules/registry.ts";
+import { findVoiceModule, leftOut } from "./modules/registry.ts";
 import { normalizeParamValue, type ParamSpec } from "./modules/voice-module.ts";
 import { type Project, type ProjectSoundFont, resolveTrackPattern } from "./project.ts";
 import { ProjectKdlError, parseProjectDocument } from "./project-kdl.ts";
@@ -22,7 +22,7 @@ export type CheckOptions = {
 export type CheckResult = { issues: Issue[]; stereo: boolean; project?: Project };
 
 function rustOnly(id: string): boolean {
-	return id === "sf2" || voiceModules.some((m) => m.id === id && !m.create);
+	return id === "sf2" || (findVoiceModule(id) !== undefined && !findVoiceModule(id)?.create);
 }
 
 export function needsStereo(p: Project): boolean {
@@ -51,13 +51,15 @@ function checkVoice(track: Node, stereo: boolean): Issue[] {
 	const issues: Issue[] = [];
 	const id = voice.getArgument(0);
 	const name = voice.getArgumentEntry(0)?.value;
-	const module = voiceModules.find((m) => m.id === id);
+	const module = findVoiceModule(String(id));
 	if (id === "sf2") {
 		if (!track.hasProperty("soundfont")) {
 			issues.push({ element: name, message: "sf2 track requires a soundfont id", severity: 1 });
 		}
 	} else if (!module) {
-		return [{ element: name, message: `unknown module ${id}`, severity: 1 }];
+		const reason = leftOut.get(String(id));
+		const what = reason ? `sound ${id} could not load (${reason})` : `no sound named ${id}`;
+		return [{ element: name, message: `${what}: this track is silent, its settings are kept`, severity: 2 }];
 	} else if (!module.create && !hasWasmVoice(module.id)) {
 		issues.push({ element: name, message: `${id} has no sound yet: its folder needs a voice.ts`, severity: 1 });
 	} else if (!hasWasmVoice(module.id)) {
@@ -84,8 +86,8 @@ function checkVoice(track: Node, stereo: boolean): Issue[] {
 
 function checkIgnoredFades(track: Node, p: Project, index: number): Issue[] {
 	const t = p.tracks[index];
-	const module = voiceModules.find((m) => m.id === t?.voice.moduleId);
-	if (!t || !module?.ownsEnvelope) return [];
+	const module = t && findVoiceModule(t.voice.moduleId);
+	if (!module?.ownsEnvelope) return [];
 	const ignored = resolveTrackPattern(p, t).notes.some((n) => n.attackMs !== undefined || n.releaseMs !== undefined);
 	if (!ignored) return [];
 	const element = track.children?.findNodeByName("voice")?.getArgumentEntry(0)?.value;

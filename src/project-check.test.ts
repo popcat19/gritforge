@@ -6,7 +6,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getLocation, parse } from "@bgotink/kdl";
+import { renderProjectWasmStereo } from "./dsp-wasm.ts";
+import { leftOut } from "./modules/registry.ts";
 import { checkProject } from "./project-check.ts";
+import { formatProjectKdl } from "./project-kdl.ts";
+import { readEngine } from "./song-file.ts";
 import { soundFontProblem } from "./soundfont-file.ts";
 import { createTestSf2 } from "./test-sf2.ts";
 
@@ -110,4 +114,27 @@ test("check reports file, line and column, and exits nonzero only on errors", as
 	const bad = `${header}soundfont "gm" path="bad.sf2"\ntrack soundfont="gm" { voice "sf2"; ${pattern}; }`;
 	expect(cli(bad, "--check")).toMatchObject({ code: 1, err: expect.stringContaining("failed to parse soundfont") });
 	expect([...new Bun.Glob("*.wav").scanSync(dir)]).toEqual([]);
+});
+
+test("a missing sound is named, silent in stereo too, and keeps its settings on save", async () => {
+	const missing = chip.replace('"beepbox-chip"', '"lost-synth" warmth=0.7 size=3');
+	const { issues, project } = check(missing);
+	expect(issues).toEqual([
+		{ token: '"lost-synth"', message: "no sound named lost-synth: this track is silent, its settings are kept", severity: 2 },
+	]);
+	expect(formatProjectKdl(project!)).toContain('voice "lost-synth" size=3 warmth=0.7');
+	const mixed = check(`${missing}\n${chip.slice(header.length).replace("beepbox-chip", "kick")}`);
+	expect(mixed.stereo).toBe(true);
+	const kick = { ...mixed.project!, tracks: mixed.project!.tracks.slice(1) };
+	const [both, alone] = [await renderProjectWasmStereo(readEngine(), mixed.project!, 48000), await renderProjectWasmStereo(readEngine(), kick, 48000)];
+	expect(both).toEqual(alone);
+	expect(both.left.some((v) => v !== 0)).toBe(true);
+});
+
+test("a sound that failed to load says why", () => {
+	leftOut.set("half-done", "voice.ts must export create or patch");
+	expect(check(chip.replace("beepbox-chip", "half-done")).issues).toMatchObject([
+		{ severity: 2, message: expect.stringContaining("half-done could not load (voice.ts must export create or patch)") },
+	]);
+	leftOut.delete("half-done");
 });

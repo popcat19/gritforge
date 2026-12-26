@@ -1,5 +1,5 @@
 import { PPQ, secondsToSample, ticksToSeconds } from "./kernel.ts";
-import { getVoiceModule } from "./modules/registry.ts";
+import { findVoiceModule } from "./modules/registry.ts";
 import { instantiate } from "./modules/voice-module.ts";
 import { resolveTrackPattern, type Project } from "./project.ts";
 import { prepareEvents, renderInto, type PreparedEvent } from "./render.ts";
@@ -17,11 +17,11 @@ export function projectLength(p: Project, sampleRate: number): number {
 type PreparedTrack = { voice: Voice; events: PreparedEvent[] };
 
 function prepareTracks(p: Project, sampleRate: number): PreparedTrack[] {
-	return p.tracks.map((track) => {
-		return {
-			voice: instantiate(getVoiceModule(track.voice.moduleId), track.voice.params),
-			events: prepareEvents(schedule(resolveTrackPattern(p, track), p.tempo, sampleRate), sampleRate),
-		};
+	return p.tracks.flatMap((track) => {
+		const module = findVoiceModule(track.voice.moduleId);
+		if (!module) return [];
+		const events = prepareEvents(schedule(resolveTrackPattern(p, track), p.tempo, sampleRate), sampleRate);
+		return [{ voice: instantiate(module, track.voice.params), events }];
 	});
 }
 

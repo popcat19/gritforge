@@ -64,7 +64,7 @@ test("quote only in-file references of the right kind, including forward referen
 test("diagnostics highlight original UTF-16 keys and values, warn on normalization and clear on repair", () => {
 	const source = (voice: string) => `${header}track "𝄞" { voice ${voice}; pattern length=960 {}; }`;
 	for (const [voice, token, message, severity] of [
-		['"invalid"', '"invalid"', "unknown module", 1],
+		['"invalid"', '"invalid"', "no sound named invalid", 2],
 		['"saw-lead" drvie=4', "drvie", "unknown param", 1],
 		['"saw-lead" layers=12', "12", "8", 2],
 		['"saw-lead" layers=3.7', "3.7", "4", 2],

@@ -58,9 +58,12 @@ describe("renderProject", () => {
 		expect(after).not.toEqual(before);
 	});
 
-	test("unknown moduleId throws", () => {
-		const p = addTrack(emptyProject(120), track("does-not-exist"));
-		expect(() => renderProject(p, 44100)).toThrow();
+	test("a missing sound leaves its track silent and the rest unchanged", () => {
+		const p = addTrack(emptyProject(120), track("sine"));
+		expect(renderProject(addTrack(p, track("does-not-exist", { size: 3 })), 44100)).toEqual(renderProject(p, 44100));
+		const alone = renderProject(addTrack(emptyProject(120), track("does-not-exist")), 44100);
+		expect(alone.length).toBe(renderProject(p, 44100).length);
+		expect(alone.every((v) => v === 0)).toBe(true);
 	});
 });
 

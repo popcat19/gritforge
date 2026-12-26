@@ -41,6 +41,8 @@ Open Helix from this folder and it completes sound names and knobs as you type.
 
 To add a sound, copy a folder in `src/modules/`, for example `jukebox`, and give it a new `id` in `voice.json`. Restart `play` and Helix to pick it up.
 
+If a song names a sound you do not have, that track stays silent and its settings are kept.
+
 ## Not there yet
 
 - No window with a piano roll. Songs are text for now.

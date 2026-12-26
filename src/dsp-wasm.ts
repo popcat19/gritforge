@@ -2,7 +2,7 @@
 // Takes wasm and SoundFont bytes from the host. Uses only WebAssembly, so it runs in Bun, browsers and AudioWorklets.
 
 import { resolve } from "./modules/voice-module.ts";
-import { voiceModules } from "./modules/registry.ts";
+import { findVoiceModule } from "./modules/registry.ts";
 import { encodePatch } from "./patch.ts";
 import { resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";
@@ -42,7 +42,7 @@ const wasmVoices = new Map<string, { kind: number; params: string[] }>([
 ]);
 
 export function hasWasmVoice(id: string): boolean {
-	return id === "sf2" || wasmVoices.has(id) || voiceModules.some((m) => m.id === id && m.patch);
+	return id === "sf2" || wasmVoices.has(id) || findVoiceModule(id)?.patch !== undefined;
 }
 
 export type TrackSpec = {
@@ -65,7 +65,7 @@ export function trackSpecs(
 	sampleRate: number,
 	sfIdByName: Record<string, number> = {},
 ): TrackSpec[] {
-	return p.tracks.map((t) => {
+	return p.tracks.flatMap((t) => {
 		const gain = t.gain ?? 1;
 		const pan = t.pan ?? 0;
 		const scheduled = schedule(resolveTrackPattern(p, t), p.tempo, sampleRate);
@@ -88,8 +88,8 @@ export function trackSpecs(
 			return { kind: VOICE_SF2, params: [sfId, bank, preset, channel], gain, pan, events };
 		}
 
-		const m = voiceModules.find((v) => v.id === t.voice.moduleId);
-		if (!m) throw new RangeError(`unknown module ${t.voice.moduleId}`);
+		const m = findVoiceModule(t.voice.moduleId);
+		if (!m) return [];
 		const v = resolve(m, t.voice.params);
 		const voice = wasmVoices.get(m.id);
 		if (!voice && !m.patch) throw new RangeError(`no wasm voice for ${m.id}`);

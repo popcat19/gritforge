@@ -73,7 +73,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Send patches from TS to Rust as data (`src/patch.ts`, `dsp/src/patch_data.rs`) and move `jukebox-fm` over. Every sample matches the old Rust version across 360 algorithm and feedback pairs and a real 48 s song.
 - [x] Save a song and hear the edit (`bun run play song.kdl`). Recorded from a private PipeWire server: edits swap without gaps and a broken save keeps playing.
 - [x] Find sound folders by their `voice.json`, readable without running code. Two folders with one name are both refused. Every demo and the imported song render byte-identical.
-- [ ] Open songs whose module is missing: silent track, settings kept, module named
+- [x] Open songs whose sound is missing: silent track, settings kept, sound named with the reason. A misspelled sound name is now a warning, not an error.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
