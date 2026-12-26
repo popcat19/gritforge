@@ -1,0 +1,12 @@
+{
+	"id": "filter-bass",
+	"description": "FM bass through a low pass that closes after each hit.",
+	"ownsEnvelope": true,
+	"params": [
+		{ "id": "growl", "label": "Growl", "min": 0, "max": 4, "default": 2.4 },
+		{ "id": "cutoffHz", "label": "CutoffHz", "min": 40, "max": 8000, "default": 260 },
+		{ "id": "sweepHz", "label": "SweepHz", "min": 0, "max": 12000, "default": 2600 },
+		{ "id": "sweepMs", "label": "SweepMs", "min": 5, "max": 2000, "default": 110 },
+		{ "id": "resonance", "label": "Resonance", "min": 0.5, "max": 12, "default": 2 }
+	]
+}

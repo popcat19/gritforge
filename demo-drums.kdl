@@ -1,0 +1,33 @@
+gritforge-project version=1 tempo=120
+
+// Sound check: hat, open hat, snare, then the bass low and high, half a second apart.
+track {
+    voice "hat"
+    pattern length=7680 {
+        note start=0 length=480 pitch=60
+        note start=960 length=480 pitch=60 velocity=0.5
+    }
+}
+
+track {
+    voice "hat" decayMs=220
+    pattern length=7680 {
+        note start=1920 length=960 pitch=60
+    }
+}
+
+track {
+    voice "snare"
+    pattern length=7680 {
+        note start=2880 length=480 pitch=60
+        note start=3840 length=480 pitch=60 velocity=0.5
+    }
+}
+
+track {
+    voice "filter-bass"
+    pattern length=7680 {
+        note start=4800 length=900 pitch=33
+        note start=5760 length=900 pitch=45
+    }
+}

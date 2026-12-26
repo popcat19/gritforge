@@ -1,0 +1,9 @@
+{
+	"id": "hat",
+	"description": "Filtered noise that dies fast. Raise Decay for an open hat. Ignores pitch.",
+	"ownsEnvelope": true,
+	"params": [
+		{ "id": "toneHz", "label": "ToneHz", "min": 2000, "max": 16000, "default": 8000 },
+		{ "id": "decayMs", "label": "DecayMs", "min": 5, "max": 1000, "default": 35 }
+	]
+}

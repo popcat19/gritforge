@@ -25,6 +25,54 @@
     ]
   },
   {
+    "id": "filter-bass",
+    "kind": "voice",
+    "defaultValues": {
+      "growl": 2.4,
+      "cutoffHz": 260,
+      "sweepHz": 2600,
+      "sweepMs": 110,
+      "resonance": 2
+    },
+    "params": [
+      {
+        "id": "growl",
+        "label": "Growl",
+        "min": 0,
+        "max": 4,
+        "default": 2.4
+      },
+      {
+        "id": "cutoffHz",
+        "label": "CutoffHz",
+        "min": 40,
+        "max": 8000,
+        "default": 260
+      },
+      {
+        "id": "sweepHz",
+        "label": "SweepHz",
+        "min": 0,
+        "max": 12000,
+        "default": 2600
+      },
+      {
+        "id": "sweepMs",
+        "label": "SweepMs",
+        "min": 5,
+        "max": 2000,
+        "default": 110
+      },
+      {
+        "id": "resonance",
+        "label": "Resonance",
+        "min": 0.5,
+        "max": 12,
+        "default": 2
+      }
+    ]
+  },
+  {
     "id": "fm",
     "kind": "voice",
     "defaultValues": {
@@ -107,6 +155,30 @@
         "min": 0,
         "max": 1,
         "default": 0.1
+      }
+    ]
+  },
+  {
+    "id": "hat",
+    "kind": "voice",
+    "defaultValues": {
+      "toneHz": 8000,
+      "decayMs": 35
+    },
+    "params": [
+      {
+        "id": "toneHz",
+        "label": "ToneHz",
+        "min": 2000,
+        "max": 16000,
+        "default": 8000
+      },
+      {
+        "id": "decayMs",
+        "label": "DecayMs",
+        "min": 5,
+        "max": 1000,
+        "default": 35
       }
     ]
   },
@@ -359,5 +431,45 @@
     "kind": "voice",
     "defaultValues": {},
     "params": []
+  },
+  {
+    "id": "snare",
+    "kind": "voice",
+    "defaultValues": {
+      "bodyHz": 185,
+      "body": 0.6,
+      "rattle": 0.7,
+      "decayMs": 90
+    },
+    "params": [
+      {
+        "id": "bodyHz",
+        "label": "BodyHz",
+        "min": 80,
+        "max": 400,
+        "default": 185
+      },
+      {
+        "id": "body",
+        "label": "Body",
+        "min": 0,
+        "max": 1,
+        "default": 0.6
+      },
+      {
+        "id": "rattle",
+        "label": "Rattle",
+        "min": 0,
+        "max": 1,
+        "default": 0.7
+      },
+      {
+        "id": "decayMs",
+        "label": "DecayMs",
+        "min": 20,
+        "max": 600,
+        "default": 90
+      }
+    ]
   }
 ]

@@ -1,0 +1,11 @@
+{
+	"id": "snare",
+	"description": "Two short tones under a burst of noise. Ignores pitch.",
+	"ownsEnvelope": true,
+	"params": [
+		{ "id": "bodyHz", "label": "BodyHz", "min": 80, "max": 400, "default": 185 },
+		{ "id": "body", "label": "Body", "min": 0, "max": 1, "default": 0.6 },
+		{ "id": "rattle", "label": "Rattle", "min": 0, "max": 1, "default": 0.7 },
+		{ "id": "decayMs", "label": "DecayMs", "min": 20, "max": 600, "default": 90 }
+	]
+}

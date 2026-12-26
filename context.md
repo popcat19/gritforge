@@ -67,6 +67,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
 - `dsp/src/patch.rs`: Purpose: play one sound described as a flat list of wired parts, sorted once at load.
 - `dsp/src/patch_data.rs`: Purpose: read a patch from the flat list of numbers written by `src/patch.ts`. Change both together.
+- `src/modules/drums.test.ts`: Purpose: check that the hat, snare and filtered bass are heard, end on time and follow their knobs.
+- `demo-drums.kdl`: sound check for `hat`, `snare` and `filter-bass`.
 - `dsp/src/noise.rs`: Purpose: seeded random numbers, so noise plays the same way every time.
 - `dsp/src/filter.rs`: Purpose: a filter whose cutoff can move every sample without clicks or blowing up.
 - `dsp/src/wave.rs`: Purpose: run an oscillator through its cycles and draw the wave shapes.
