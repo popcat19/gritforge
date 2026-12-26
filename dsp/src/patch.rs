@@ -1,6 +1,9 @@
 //! Purpose: play one sound described as a flat list of wired parts, sorted once at load.
 
+use crate::pitch::PitchCurve;
+use crate::poly_blep;
 use std::f64::consts::TAU;
+use std::sync::Arc;
 
 const CHUNK: usize = 64;
 
@@ -14,18 +17,65 @@ pub enum Input {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shape {
+    Sine,
+    Saw,
+    /// High for `width` of each cycle, then low. The average stays at zero and the peak at one.
+    Pulse { width: Input },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pitch {
+    /// Multiplies the note frequency.
+    Ratio(Input),
+    /// Ignores the note. Wire a `Part::Curve` here for a pitch sweep.
+    Hz(Input),
+}
+
+/// Saw and pulse edges are smoothed for the set pitch. Strong phase input can still alias.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Osc {
+    pub shape: Shape,
+    pub pitch: Pitch,
+    /// Radians added to the phase.
+    pub phase: Input,
+    /// Radians of phase per unit of this oscillator's own last output, after `level`.
+    pub feedback: Input,
+    pub level: Input,
+}
+
+impl Default for Osc {
+    fn default() -> Osc {
+        Osc {
+            shape: Shape::Sine,
+            pitch: Pitch::Ratio(Input::Fixed(1.0)),
+            phase: Input::Fixed(0.0),
+            feedback: Input::Fixed(0.0),
+            level: Input::Fixed(1.0),
+        }
+    }
+}
+
+#[derive(Clone)]
 pub enum Part {
-    /// `level * sin(phase)`. `ratio` multiplies the note frequency. `phase` adds radians.
-    Sine { ratio: Input, phase: Input, level: Input },
+    Osc(Osc),
     /// Moves from `start` to `end` with time constant `ms`.
     Fade { start: Input, end: Input, ms: Input },
+    /// Outputs Hz, following the curve from the start of the note.
+    Curve(Arc<PitchCurve>),
 }
 
 impl Part {
-    fn inputs(&self) -> [Input; 3] {
+    fn inputs(&self) -> [Input; 5] {
+        const UNUSED: Input = Input::Fixed(0.0);
         match *self {
-            Part::Sine { ratio, phase, level } => [ratio, phase, level],
-            Part::Fade { start, end, ms } => [start, end, ms],
+            Part::Osc(Osc { shape, pitch, phase, feedback, level }) => {
+                let (Pitch::Ratio(pitch) | Pitch::Hz(pitch)) = pitch;
+                let width = if let Shape::Pulse { width } = shape { width } else { UNUSED };
+                [pitch, phase, level, feedback, width]
+            }
+            Part::Fade { start, end, ms } => [start, end, ms, UNUSED, UNUSED],
+            Part::Curve(_) => [UNUSED; 5],
         }
     }
 }
@@ -38,21 +88,22 @@ pub enum PatchError {
     Loop,
 }
 
-#[derive(Clone, Copy)]
 enum Kind {
-    Sine,
+    Osc { shape: Shape, follows_note: bool, feedback: bool },
     Fade,
+    Curve(Arc<PitchCurve>),
 }
 
 struct Step {
     kind: Kind,
-    inputs: [usize; 3],
+    inputs: [usize; 5],
 }
 
 #[derive(Clone, Copy)]
 enum State {
-    Sine { cycles: f64 },
+    Osc { cycles: f64, last: f64 },
     Fade { remaining: f64, ms: f64, factor: f64 },
+    Curve { frame: u64 },
 }
 
 /// One playing note. Create it at setup, then `start` it as often as needed.
@@ -65,7 +116,7 @@ pub struct Note {
 pub struct Patch {
     steps: Vec<Step>,
     first_states: Vec<State>,
-    /// Buffers for fixed values, then previous samples, then steps in play order.
+    /// Buffers for distinct fixed values, then previous samples, then steps in play order.
     /// Every step therefore reads only from buffers before its own.
     buffers: Vec<[f64; CHUNK]>,
     /// Pairs of (buffer to fill, step whose last sample fills it).
@@ -119,34 +170,42 @@ impl Patch {
             step_of[part] = step;
         }
 
-        let inputs = || order.iter().flat_map(|&part| parts[part].inputs());
-        let mut buffers: Vec<[f64; CHUNK]> = inputs()
-            .filter_map(|input| if let Input::Fixed(v) = input { Some([v; CHUNK]) } else { None })
-            .collect();
-        let mut delayed = Vec::new();
-        for input in inputs() {
-            if let Input::Previous(p) = input {
-                delayed.push((buffers.len(), step_of[p]));
-                buffers.push([0.0; CHUNK]);
+        let mut fixed: Vec<f64> = Vec::new();
+        let mut late: Vec<usize> = Vec::new();
+        for input in parts.iter().flat_map(Part::inputs) {
+            match input {
+                Input::Fixed(v) if !fixed.contains(&v) => fixed.push(v),
+                Input::Previous(p) if !late.contains(&p) => late.push(p),
+                _ => {}
             }
         }
-        let first_step = buffers.len();
+        let first_step = fixed.len() + late.len();
+        let mut buffers: Vec<[f64; CHUNK]> = fixed.iter().map(|&v| [v; CHUNK]).collect();
         buffers.resize(first_step + parts.len(), [0.0; CHUNK]);
+        let delayed = late.iter().enumerate().map(|(i, &p)| (fixed.len() + i, step_of[p])).collect();
 
-        let (mut next_fixed, mut next_delayed) = (0..first_step - delayed.len(), first_step - delayed.len()..first_step);
         let mut steps = Vec::with_capacity(parts.len());
         let mut first_states = Vec::with_capacity(parts.len());
         for &part in &order {
-            let (kind, state) = match parts[part] {
-                Part::Sine { .. } => (Kind::Sine, State::Sine { cycles: 0.0 }),
+            let (kind, state) = match &parts[part] {
+                Part::Osc(osc) => (
+                    Kind::Osc {
+                        shape: osc.shape,
+                        follows_note: matches!(osc.pitch, Pitch::Ratio(_)),
+                        feedback: osc.feedback != Input::Fixed(0.0),
+                    },
+                    State::Osc { cycles: 0.0, last: 0.0 },
+                ),
                 Part::Fade { ms, .. } => {
-                    let ms = if let Input::Fixed(ms) = ms { ms } else { f64::NAN };
+                    let ms = if let Input::Fixed(ms) = *ms { ms } else { f64::NAN };
                     (Kind::Fade, State::Fade { remaining: 1.0, ms, factor: fade_factor(ms, sample_rate) })
                 }
+                Part::Curve(curve) => (Kind::Curve(curve.clone()), State::Curve { frame: 0 }),
             };
+            let position = |found: Option<usize>| found.expect("every input has a buffer");
             let inputs = parts[part].inputs().map(|input| match input {
-                Input::Fixed(_) => next_fixed.next().expect("one buffer per fixed input"),
-                Input::Previous(_) => next_delayed.next().expect("one buffer per delayed input"),
+                Input::Fixed(v) => position(fixed.iter().position(|&f| f == v)),
+                Input::Previous(p) => fixed.len() + position(late.iter().position(|&l| l == p)),
                 Input::From(p) => first_step + step_of[p],
             });
             steps.push(Step { kind, inputs });
@@ -178,14 +237,26 @@ impl Patch {
             }
             for (i, (step, state)) in self.steps.iter().zip(&mut note.states).enumerate() {
                 let (before, rest) = self.buffers.split_at_mut(self.first_step + i);
-                let [a, b, c] = step.inputs.map(|input| &before[input][..frames]);
+                let [a, b, c, d, e] = step.inputs.map(|input| &before[input][..frames]);
                 let dest = &mut rest[0][..frames];
-                match (step.kind, state) {
-                    (Kind::Sine, State::Sine { cycles }) => {
-                        let per_sample = note.freq / self.sample_rate;
-                        for i in 0..frames {
-                            dest[i] = finite(c[i] * (TAU * *cycles + b[i]).sin());
-                            *cycles = finite((*cycles + a[i] * per_sample).fract());
+                match (&step.kind, state) {
+                    (&Kind::Osc { shape, follows_note, feedback }, State::Osc { cycles, last }) => {
+                        let knobs = Knobs { pitch: a, phase: b, level: c, feedback: d };
+                        let scale = if follows_note { note.freq } else { 1.0 } / self.sample_rate;
+                        match shape {
+                            Shape::Sine => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, _, _| radians.sin()),
+                            Shape::Saw => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, step, _| {
+                                saw(radians / TAU, step)
+                            }),
+                            Shape::Pulse { .. } => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, step, i| {
+                                pulse(radians / TAU, step, e[i])
+                            }),
+                        }
+                    }
+                    (Kind::Curve(curve), State::Curve { frame }) => {
+                        for out in dest {
+                            *out = curve.hz_at(*frame as f64 * 1000.0 / self.sample_rate).unwrap_or(0.0);
+                            *frame += 1;
                         }
                     }
                     (Kind::Fade, State::Fade { remaining, ms, factor }) => {
@@ -215,6 +286,51 @@ impl Patch {
     }
 }
 
+struct Knobs<'a> {
+    pitch: &'a [f64],
+    phase: &'a [f64],
+    level: &'a [f64],
+    feedback: &'a [f64],
+}
+
+/// `wave` takes radians, cycles per sample and the index in this chunk.
+#[inline(always)]
+fn oscillate(
+    dest: &mut [f64],
+    knobs: Knobs,
+    scale: f64,
+    feedback: bool,
+    cycles: &mut f64,
+    last: &mut f64,
+    wave: impl Fn(f64, f64, usize) -> f64,
+) {
+    for (i, out) in dest.iter_mut().enumerate() {
+        let step = knobs.pitch[i] * scale;
+        let mut radians = TAU * *cycles + knobs.phase[i];
+        // Reading `last` makes each sample wait for the one before, so skip it when unused.
+        if feedback {
+            radians += knobs.feedback[i] * *last;
+        }
+        *out = finite(knobs.level[i] * wave(radians, step, i));
+        if feedback {
+            *last = *out;
+        }
+        *cycles = finite((*cycles + step).fract());
+    }
+}
+
+#[inline(always)]
+fn saw(cycles: f64, step: f64) -> f64 {
+    let t = cycles - cycles.floor();
+    2.0 * t - 1.0 - poly_blep(t, step.abs().min(0.5))
+}
+
+#[inline(always)]
+fn pulse(cycles: f64, step: f64, width: f64) -> f64 {
+    let width = width.clamp(0.01, 0.99);
+    (saw(cycles - width, step) - saw(cycles, step)) / (2.0 * width.max(1.0 - width))
+}
+
 #[inline(always)]
 fn finite(v: f64) -> f64 {
     if v.is_finite() { v } else { 0.0 }
@@ -224,12 +340,22 @@ fn finite(v: f64) -> f64 {
 mod tests {
     use super::Input::{Fixed, From, Previous};
     use super::*;
+    use crate::pitch::Interpolation;
     use proptest::prelude::*;
 
     const SR: f64 = 48_000.0;
 
     fn sine(ratio: Input, phase: Input, level: Input) -> Part {
-        Part::Sine { ratio, phase, level }
+        Part::Osc(Osc { pitch: Pitch::Ratio(ratio), phase, level, ..Osc::default() })
+    }
+
+    fn curve(points: &[(f64, f64)]) -> Part {
+        Part::Curve(Arc::new(PitchCurve::new(points, Interpolation::LinearSemitones).expect("valid curve")))
+    }
+
+    fn assert_close(got: &[f64], expected: impl Fn(usize) -> f64) {
+        let worst = got.iter().enumerate().map(|(i, v)| (v - expected(i)).abs()).fold(0.0, f64::max);
+        assert!(worst < 1e-8, "largest difference {worst:e}");
     }
 
     fn pluck(carrier: f64, modr: f64, index: f64, decay_ms: f64, sustain: f64) -> [Part; 3] {
@@ -259,20 +385,88 @@ mod tests {
         let (carrier, modr, index, decay, sustain, freq) = (1.0, 3.0, 1.7, 40.0, 0.05, 220.0);
         let got = play(&pluck(carrier, modr, index, decay, sustain), 0, freq, &[48_000]);
         let voice = crate::Voice::from_slice(crate::VOICE_FM_RATIO, &[carrier, modr, index, decay, sustain]);
-        let worst = got.iter().enumerate().map(|(i, v)| (v - voice.sample(freq, i as f64, SR)).abs()).fold(0.0, f64::max);
-        assert!(worst < 1e-8, "largest difference {worst:e}");
+        assert_close(&got, |i| voice.sample(freq, i as f64, SR));
     }
 
     #[test]
     fn list_order_does_not_change_the_sound() {
-        let [out, modulator, fade] = pluck(1.0, 2.0, 5.0, 100.0, 0.2);
-        let retarget = |part: Part, to: usize| match part {
-            Part::Sine { ratio, phase: From(_), level } => Part::Sine { ratio, phase: From(to), level },
-            Part::Sine { ratio, phase, level: From(_) } => Part::Sine { ratio, phase, level: From(to) },
-            other => other,
+        let fade = Part::Fade { start: Fixed(5.0), end: Fixed(1.0), ms: Fixed(100.0) };
+        let forward = [sine(Fixed(1.0), From(1), Fixed(1.0)), sine(Fixed(2.0), Fixed(0.0), From(2)), fade.clone()];
+        let reversed = [fade, sine(Fixed(2.0), Fixed(0.0), From(0)), sine(Fixed(1.0), From(1), Fixed(1.0))];
+        assert_eq!(play(&forward, 0, 330.0, &[4096]), play(&reversed, 2, 330.0, &[4096]));
+    }
+
+    #[test]
+    fn saw_matches_the_existing_saw() {
+        let got = play(&[Part::Osc(Osc { shape: Shape::Saw, ..Osc::default() })], 0, 441.7, &[48_000]);
+        assert_close(&got, |i| crate::saw(441.7, i as f64, SR));
+    }
+
+    #[test]
+    fn pulse_keeps_its_width_with_no_offset() {
+        for width in [0.125, 0.5, 0.75] {
+            let shape = Shape::Pulse { width: Fixed(width) };
+            let got = play(&[Part::Osc(Osc { shape, ..Osc::default() })], 0, 100.0, &[48_000]);
+            let high = got.iter().filter(|&&v| v > 0.0).count() as f64 / got.len() as f64;
+            let mean = got.iter().sum::<f64>() / got.len() as f64;
+            let peak = got.iter().fold(0.0f64, |p, v| p.max(v.abs()));
+            assert!((high - width).abs() < 0.005, "width {width}: high for {high}");
+            assert!(mean.abs() < 1e-6, "width {width}: mean {mean}");
+            assert!((peak - 1.0).abs() < 1e-6, "width {width}: peak {peak}");
+        }
+    }
+
+    #[test]
+    fn smoothed_edges_cut_aliasing() {
+        // 10 Hz bins over 4,800 samples. Bins off the harmonics of 2,110 Hz hold only aliases.
+        let alias_energy = |wave: &[f64]| -> f64 {
+            (1..1200).filter(|bin| bin % 211 != 0).map(|bin| {
+                let (mut re, mut im) = (0.0, 0.0);
+                for (i, v) in wave.iter().enumerate() {
+                    let (sin, cos) = (TAU * bin as f64 * i as f64 / wave.len() as f64).sin_cos();
+                    re += v * cos;
+                    im += v * sin;
+                }
+                re * re + im * im
+            }).sum()
         };
-        let reversed = [fade, retarget(modulator, 0), retarget(out, 1)];
-        assert_eq!(play(&[out, modulator, fade], 0, 330.0, &[4096]), play(&reversed, 2, 330.0, &[4096]));
+        let naive_saw: Vec<f64> = (0..4800).map(|i| 2.0 * (2110.0 * i as f64 / SR).fract() - 1.0).collect();
+        let naive_pulse: Vec<f64> = (0..4800).map(|i| if (2110.0 * i as f64 / SR).fract() < 0.25 { 1.0 } else { -1.0 / 3.0 }).collect();
+        for (shape, naive) in [(Shape::Saw, naive_saw), (Shape::Pulse { width: Fixed(0.25) }, naive_pulse)] {
+            let smooth = play(&[Part::Osc(Osc { shape, ..Osc::default() })], 0, 2110.0, &[4800]);
+            let (smooth, naive) = (alias_energy(&smooth), alias_energy(&naive));
+            assert!(smooth < naive / 10.0, "{shape:?}: {smooth} vs {naive}");
+        }
+    }
+
+    #[test]
+    fn fixed_hz_ignores_the_note() {
+        let parts = [Part::Osc(Osc { pitch: Pitch::Hz(Fixed(300.0)), ..Osc::default() })];
+        let got = play(&parts, 0, 55.0, &[4800]);
+        assert_eq!(got, play(&parts, 0, 7000.0, &[4800]));
+        assert_close(&got, |i| (TAU * 300.0 * i as f64 / SR).sin());
+    }
+
+    #[test]
+    fn pitch_curve_sweeps_without_phase_jumps() {
+        let points = [(0.0, 200.0), (100.0, 50.0)];
+        let got = play(&[Part::Osc(Osc { pitch: Pitch::Hz(From(1)), ..Osc::default() }), curve(&points)], 0, 1.0, &[9600]);
+        let pitch = PitchCurve::new(&points, Interpolation::LinearSemitones).unwrap();
+        let mut cycles = 0.0;
+        let expected: Vec<f64> = (0..9600).map(|i| {
+            let v = (TAU * cycles).sin();
+            cycles += pitch.hz_at(i as f64 * 1000.0 / SR).unwrap() / SR;
+            v
+        }).collect();
+        assert_close(&got, |i| expected[i]);
+    }
+
+    #[test]
+    fn feedback_knob_matches_the_same_loop_wired_by_hand() {
+        let knob = [Part::Osc(Osc { feedback: Fixed(1.0), level: Fixed(0.8), ..Osc::default() })];
+        let wired = [sine(Fixed(1.0), Previous(0), Fixed(0.8))];
+        assert_eq!(play(&knob, 0, 440.0, &[4800]), play(&wired, 0, 440.0, &[4800]));
+        assert_ne!(play(&knob, 0, 440.0, &[4800]), play(&[sine(Fixed(1.0), Fixed(0.0), Fixed(0.8))], 0, 440.0, &[4800]));
     }
 
     #[test]
@@ -305,7 +499,7 @@ mod tests {
         let parts = [sine(From(1), Fixed(0.0), From(1)), Part::Fade { start: Fixed(2.0), end: Fixed(1.0), ms: From(2) }, time];
         let out = play(&parts, 0, 440.0, &[4800]);
         assert!(out.iter().any(|v| v.abs() > 1.0));
-        let fixed = [parts[0], Part::Fade { start: Fixed(2.0), end: Fixed(1.0), ms: Fixed(5.0) }];
+        let fixed = [parts[0].clone(), Part::Fade { start: Fixed(2.0), end: Fixed(1.0), ms: Fixed(5.0) }];
         assert_ne!(out, play(&fixed, 0, 440.0, &[4800]));
     }
 
@@ -331,7 +525,7 @@ mod tests {
         let error = |parts: &[Part], output| Patch::new(parts, output, SR).err();
         let plain = sine(Fixed(1.0), Fixed(0.0), Fixed(1.0));
         assert_eq!(error(&[], 0), Some(PatchError::MissingPart { part: 0 }));
-        assert_eq!(error(&[plain], 1), Some(PatchError::MissingPart { part: 1 }));
+        assert_eq!(error(&[plain.clone()], 1), Some(PatchError::MissingPart { part: 1 }));
         assert_eq!(error(&[sine(Fixed(1.0), From(7), Fixed(1.0))], 0), Some(PatchError::MissingPart { part: 7 }));
         assert_eq!(error(&[plain, sine(Fixed(f64::NAN), Fixed(0.0), Fixed(1.0))], 0), Some(PatchError::NonFinite { part: 1 }));
         assert_eq!(error(&[Part::Fade { start: Fixed(1.0), end: Fixed(0.0), ms: Fixed(0.0) }], 0), Some(PatchError::FadeTime { part: 0 }));
@@ -344,23 +538,29 @@ mod tests {
 
         #[test]
         fn any_block_sizes_give_identical_finite_output(
-            wires in prop::collection::vec((any::<bool>(), prop::array::uniform3((0u8..3, 0usize..6, -20.0f64..20.0))), 6),
+            wires in prop::collection::vec((0u8..6, any::<bool>(), prop::array::uniform5((0u8..3, 0usize..6, -20.0f64..20.0))), 6),
             freq in 20.0f64..8000.0,
             blocks in prop::collection::vec(1usize..200, 1..12),
             allow_loops in any::<bool>(),
         ) {
-            let parts: Vec<Part> = wires.iter().enumerate().map(|(i, &(is_sine, inputs))| {
-                let [a, b, c] = inputs.map(|(kind, part, v)| match kind {
+            let parts: Vec<Part> = wires.iter().enumerate().map(|(i, &(kind, follows_note, inputs))| {
+                let [a, b, c, d, e] = inputs.map(|(wire, part, v)| match wire {
                     1 if i > 0 => From(part % i),
                     2 if allow_loops => Previous(part),
                     _ => Fixed(v),
                 });
-                if is_sine {
-                    sine(a, b, c)
-                } else {
-                    let ms = if let Fixed(v) = c { Fixed(v.abs() + 0.1) } else { c };
-                    Part::Fade { start: a, end: b, ms }
-                }
+                let shape = match kind {
+                    0 => return curve(&[(0.0, 900.0), (3.0, 60.0)]),
+                    1 | 2 => {
+                        let ms = if let Fixed(v) = c { Fixed(v.abs() + 0.1) } else { c };
+                        return Part::Fade { start: a, end: b, ms };
+                    }
+                    3 => Shape::Sine,
+                    4 => Shape::Saw,
+                    _ => Shape::Pulse { width: e },
+                };
+                let pitch = if follows_note { Pitch::Ratio(a) } else { Pitch::Hz(a) };
+                Part::Osc(Osc { shape, pitch, phase: b, level: c, feedback: d })
             }).collect();
             let split = play(&parts, 5, freq, &blocks);
             let whole = play(&parts, 5, freq, &[blocks.iter().sum()]);

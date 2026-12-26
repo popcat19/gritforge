@@ -1,6 +1,6 @@
 //! Purpose: time 64 patch notes against the handwritten fm-ratio voice, on one CPU thread.
 
-use gritforge_dsp::patch::{Input, Input::*, Part, Patch};
+use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape};
 use gritforge_dsp::{Engine, Voice, EVENT_STRIDE, VOICE_FM_RATIO};
 use std::hint::black_box;
 use std::time::Instant;
@@ -22,13 +22,16 @@ fn report(name: &str, mut block: impl FnMut(usize)) {
     println!("{name:<26} {best:.4} ms per block");
 }
 
-fn time_patch(name: &str, modulator_phase: Input) {
-    let parts = [
-        Part::Sine { ratio: Fixed(1.0), phase: From(1), level: Fixed(1.0) },
-        Part::Sine { ratio: Fixed(3.0), phase: modulator_phase, level: From(2) },
+fn pluck(modulator: Osc) -> [Part; 3] {
+    [
+        Part::Osc(Osc { phase: From(1), ..Osc::default() }),
+        Part::Osc(Osc { pitch: Pitch::Ratio(Fixed(3.0)), level: From(2), ..modulator }),
         Part::Fade { start: Fixed(1.7), end: Fixed(0.085), ms: Fixed(40.0) },
-    ];
-    let mut patch = Patch::new(&parts, 0, SR).unwrap();
+    ]
+}
+
+fn time_patch(name: &str, parts: &[Part]) {
+    let mut patch = Patch::new(parts, 0, SR).unwrap();
     let mut notes: Vec<_> = (0..NOTES).map(|_| patch.note()).collect();
     let mut one = [0.0; BLOCK];
     let mut mix = [0f32; BLOCK];
@@ -59,6 +62,10 @@ fn main() {
         engine.process(at, BLOCK);
         black_box(&engine.out);
     });
-    time_patch("same sound as a patch", Fixed(0.0));
-    time_patch("patch with feedback", Previous(1));
+    time_patch("same sound as a patch", &pluck(Osc::default()));
+    time_patch("with the feedback knob", &pluck(Osc { feedback: Fixed(1.0), ..Osc::default() }));
+    time_patch("with a wired loop", &pluck(Osc { phase: Previous(1), ..Osc::default() }));
+    for (name, shape) in [("sine", Shape::Sine), ("saw", Shape::Saw), ("pulse", Shape::Pulse { width: Fixed(0.25) })] {
+        time_patch(name, &[Part::Osc(Osc { shape, ..Osc::default() })]);
+    }
 }

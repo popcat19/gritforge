@@ -35,7 +35,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Note fields | offset, rate, reverse, velocity, attackMs, releaseMs |
 | Render | block seam (`createBlockRenderer`, no allocation in `process`), NaN/inf sample guard (`assertFiniteSamples`), gain, per-note envelope, peak normalize, mix-level distortion |
 | DSP engine | Rust in `dsp/`, wasm32 C ABI (`gf_params_ptr`, `gf_add_track_params`, `gf_sf2_alloc`/`gf_sf2_commit`, `gf_out_l_ptr`/`gf_out_r_ptr`), stereo equal-power pan, `rustysynth` `.sf2` playback, non-finite guard, skips runs of 64 notes that miss the block, `proptest` + `fast-check` invariants, parity 1.43e-6. `bun run build:dsp`, `bun run bench:dsp` |
-| Patches | Native only, not yet playable from KDL. `dsp/src/patch.rs` sorts wired `Sine` and `Fade` parts at load and plays 64-sample chunks. Any knob takes a fixed value, a part, or a part one sample ago. A loop without a one-sample wire is rejected. A patch with a loop runs sample by sample. The three-part pluck matches `fm-ratio` within 1e-8. Cost: `cd dsp && cargo run --release --example patch-cost` |
+| Patches | Native only, not yet playable from KDL. `dsp/src/patch.rs` sorts wired `Osc`, `Fade` and `Curve` parts at load and plays 64-sample chunks. `Osc` is a sine, saw or pulse that follows the note by ratio or takes Hz, with phase, feedback and level knobs. `Curve` outputs Hz from a `PitchCurve`. Any knob takes a fixed value, a part, or a part one sample ago. A loop without a one-sample wire is rejected. A patch with a loop runs sample by sample. The three-part pluck matches `fm-ratio` within 1e-8. Cost: `cd dsp && cargo run --release --example patch-cost` |
 | Pitch curves | Rust `PitchCurve` evaluates elapsed ms without per-query allocation. At 55 ms the shaped-body test gives 100 Hz in linear semitones and 125 Hz in linear Hz. Native kick/pop hits share prepared pitch on retrigger. Overlapping voices keep independent phase and gain across block boundaries. |
 | Modules | VoiceModule manifest with declared params. sine, saw-lead, fm, fm-ratio, beepbox-chip built in. In `fm`, `modRatio` is a fixed Hz value kept for existing songs. In `fm-ratio` it follows the note, and `modIndex` fades to `modSustain` with time constant `modDecayMs` |
 | Project | schema v1, immutable inline note and voice param edits, KDL canonical file (`src/project-kdl.ts`), inline `pattern` or named `clip`/`place`, preserved opaque `unknownNodes`, golden render regression tests |
@@ -50,7 +50,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** Helix, `bun run check` and `render:project` share one song check. The Rust engine skips groups of notes outside the block. A native patch runner plays the `fm-ratio` pluck from two sines and a fade. Next: finish the oscillator with saw, pulse, fixed Hz and pitch curves.
+- **Core (M3):** Helix, `bun run check` and `render:project` share one song check. The Rust engine skips groups of notes outside the block. A native patch runner plays the `fm-ratio` pluck from two sines and a fade. Its oscillator does sine, saw and pulse. Next: an envelope with a release stage.
 
 ## Edit a song in Helix
 

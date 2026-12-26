@@ -1,8 +1,10 @@
 //! Purpose: prove that starting and playing patch notes never allocates.
 
-use gritforge_dsp::patch::{Input::*, Part, Patch};
+use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape};
+use gritforge_dsp::pitch::{Interpolation, PitchCurve};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 struct Counting;
 static CALLS: AtomicUsize = AtomicUsize::new(0);
@@ -22,10 +24,12 @@ static ALLOCATOR: Counting = Counting;
 
 #[test]
 fn starting_and_rendering_never_allocates() {
+    let sweep = PitchCurve::new(&[(0.0, 400.0), (5.0, 80.0)], Interpolation::LinearSemitones).unwrap();
     let parts = [
-        Part::Sine { ratio: Fixed(1.0), phase: From(1), level: Fixed(1.0) },
-        Part::Sine { ratio: Fixed(3.0), phase: Previous(1), level: From(2) },
+        Part::Osc(Osc { shape: Shape::Pulse { width: Fixed(0.3) }, phase: From(1), ..Osc::default() }),
+        Part::Osc(Osc { pitch: Pitch::Hz(From(3)), phase: Previous(1), level: From(2), ..Osc::default() }),
         Part::Fade { start: Fixed(2.0), end: Fixed(0.1), ms: Fixed(40.0) },
+        Part::Curve(Arc::new(sweep)),
     ];
     let mut patch = Patch::new(&parts, 0, 48_000.0).unwrap();
     let mut note = patch.note();
