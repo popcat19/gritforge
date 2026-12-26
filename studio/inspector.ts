@@ -32,7 +32,7 @@ function paramRow(voice: string, param: ParamSpec) {
 	label.append(param.label, bounds);
 
 	// Steps belong to the preview. The voice contract only specifies integer snapping.
-	const step = param.integer || id === "spreadCents" ? 1 : max <= 1 ? 0.001 : 0.1;
+	const step = param.integer || id === "spreadCents" ? 1 : /^ratio\d$/.test(id) ? 0.125 : max <= 1 ? 0.001 : 0.1;
 	for (const input of [field, rail]) {
 		input.setAttribute("aria-label", param.label);
 		input.min = String(min);

@@ -2,6 +2,7 @@
 //! Allocates at setup only. Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
 
 pub mod fm4;
+pub mod jukebox;
 pub mod kick;
 pub mod patch;
 mod player;
@@ -22,6 +23,7 @@ pub const VOICE_SF2: u32 = 3;
 pub const VOICE_FM_RATIO: u32 = 4;
 pub const VOICE_KICK: u32 = 5;
 pub const VOICE_FM4: u32 = 6;
+pub const VOICE_JUKEBOX_FM: u32 = 7;
 
 pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
@@ -36,6 +38,7 @@ pub enum Voice {
     Sf2 { sf_id: usize, bank: i32, preset: i32, channel: i32 },
     Kick,
     Fm4,
+    JukeboxFm([f64; jukebox::PARAMS]),
 }
 
 impl Voice {
@@ -64,6 +67,14 @@ impl Voice {
             },
             VOICE_KICK => Voice::Kick,
             VOICE_FM4 => Voice::Fm4,
+            VOICE_JUKEBOX_FM => {
+                let mut v = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0];
+                for (i, v) in v.iter_mut().enumerate() {
+                    *v = p(i, *v);
+                }
+                (v[12], v[13]) = (v[12].max(0.0), v[13].max(0.0));
+                Voice::JukeboxFm(v)
+            }
             VOICE_SF2 => Voice::Sf2 {
                 sf_id: p(0, 0.0).max(0.0) as usize,
                 bank: (p(1, 0.0) as i32).clamp(0, 128),
@@ -100,7 +111,7 @@ impl Voice {
                 let depth = index * (sustain + (1.0 - sustain) * (-1000.0 * t / decay_ms).exp());
                 (carrier * phase + depth * (modr * phase).sin()).sin()
             }
-            Voice::Sf2 { .. } | Voice::Kick | Voice::Fm4 => 0.0,
+            Voice::Sf2 { .. } | Voice::Kick | Voice::Fm4 | Voice::JukeboxFm(_) => 0.0,
         }
     }
 }
@@ -363,6 +374,7 @@ impl Engine {
         let recipe = match voice {
             Voice::Kick => Some(kick::strong_kick()),
             Voice::Fm4 => Some(fm4::fm4()),
+            Voice::JukeboxFm(v) => Some(jukebox::fm(&v)),
             _ => None,
         };
         let player = recipe.map(|(parts, output)| {
@@ -715,6 +727,9 @@ mod tests {
             Just(Voice::Sine),
             Just(Voice::Kick),
             Just(Voice::Fm4),
+            (1u32..=15, 1u32..=24, 0.0f64..15.0).prop_map(|(a, f, amount)| {
+                Voice::from_slice(VOICE_JUKEBOX_FM, &[a as f64, f as f64, amount, 1.0, 2.0, 3.0, 7.0, 15.0, 9.0, 4.0, 2.0, 4.0, 0.0, 2.0])
+            }),
             (1u32..=8, 0.0f64..40.0, 0.25f64..12.0)
                 .prop_map(|(layers, spread, drive)| Voice::from_params(VOICE_SAW_LEAD, layers as f64, spread, drive)),
             (0.25f64..8.0, 0.0f64..16.0, 0.0f64..12.0)

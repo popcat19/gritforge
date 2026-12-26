@@ -18,6 +18,10 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/fm-voice.test.ts`: Purpose: FM voice output, modulation, and purity tests.
 - `src/modules/voice-module.ts`: Purpose: VoiceModule manifest, parameter normalization, and voice instantiation.
 - `src/modules/builtin-voices.ts`: Purpose: registry and lookup for built-in voice modules.
+- `src/modules/jukebox/fm.ts`: Purpose: declare the JukeBox and Slarmoo's Box 4-operator FM voice.
+- `src/modules/jukebox/import.ts`: Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
+- `src/modules/jukebox/LICENSE.md`: Slarmoo's Box MIT license, the source of the FM tables and level formulas.
+- `src/import-jukebox-cli.ts`: Purpose: convert a JukeBox or Slarmoo's Box song JSON file to project KDL and print what was left out.
 - `src/modules/beepbox-chip.ts`: Purpose: chip voice with pulse, triangle, and saw for Studio tests. LLM-built.
 - `src/modules/voice-module.test.ts`: Purpose: manifest contract tests.
 - `src/wav-read.ts`: Purpose: decode 16-bit PCM WAV to mono float with its sample rate.
@@ -57,6 +61,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/patch.rs`: Purpose: play one sound described as a flat list of wired parts, sorted once at load.
 - `dsp/src/player.rs`: Purpose: play a track's events through one patch, reusing a fixed pool of notes.
 - `dsp/src/fm4.rs`: Purpose: describe a 4-operator FM sound with feedback as a patch.
+- `dsp/src/jukebox.rs`: Purpose: describe the JukeBox and Slarmoo's Box 4-operator FM instrument as a patch.
 - `dsp/src/kick.rs`: Purpose: describe the strong kick as a patch.
 - `dsp/tests/patch-alloc.rs`: Purpose: prove that starting, retriggering, releasing and playing patch notes never allocates.
 - `dsp/examples/patch-cost.rs`: Purpose: time patch notes against the handwritten `fm-ratio` voice.

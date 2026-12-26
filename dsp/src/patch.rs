@@ -81,6 +81,10 @@ pub enum Part {
     Mix(Vec<(Input, Input)>),
     /// Outputs Hz, following the curve from the start of the note.
     Curve(Arc<PitchCurve>),
+    /// `level / (1 + speed * seconds)`. Drops fast, then lingers. Keeps falling after `release`.
+    Twang { speed: Input, level: Input },
+    /// `(note / hz) ^ power`, constant for the note. A negative power makes higher notes quieter.
+    KeyLevel { hz: f64, power: f64 },
 }
 
 impl Part {
@@ -99,7 +103,8 @@ impl Part {
             Part::Envelope { level, .. } => vec![*level],
             Part::Drive { input, drive, level } => vec![*input, *drive, *level],
             Part::Mix(pairs) => pairs.iter().flat_map(|&(input, level)| [input, level]).collect(),
-            Part::Curve(_) => Vec::new(),
+            Part::Twang { speed, level } => vec![*speed, *level],
+            Part::Curve(_) | Part::KeyLevel { .. } => Vec::new(),
         }
     }
 }
@@ -189,6 +194,8 @@ enum Kind {
     Drive,
     Mix,
     Curve(Arc<PitchCurve>),
+    Twang,
+    KeyLevel { hz: f64, power: f64 },
 }
 
 struct Step {
@@ -202,6 +209,7 @@ enum State {
     Fade { remaining: f64, ms: f64, factor: f64 },
     Envelope(Level),
     Curve { frame: u64 },
+    Twang { frame: u64 },
     None,
 }
 
@@ -262,6 +270,9 @@ impl Patch {
             if matches!(p, Part::Fade { ms: Input::Fixed(ms), .. } if *ms <= 0.0) {
                 return Err(PatchError::FadeTime { part });
             }
+            if matches!(p, Part::KeyLevel { hz, power } if !(*hz > 0.0 && hz.is_finite() && power.is_finite())) {
+                return Err(PatchError::NonFinite { part });
+            }
             if let Part::Envelope { stages, release, .. } = p {
                 let good = |s: &Stage| s.ms.is_finite() && s.ms >= 0.0 && s.to.is_finite() && s.bend.abs() <= 50.0;
                 if !stages.iter().chain([release]).all(good) {
@@ -317,6 +328,8 @@ impl Patch {
                 Part::Drive { .. } => (Kind::Drive, State::None),
                 Part::Mix(_) => (Kind::Mix, State::None),
                 Part::Curve(curve) => (Kind::Curve(curve.clone()), State::Curve { frame: 0 }),
+                Part::Twang { .. } => (Kind::Twang, State::Twang { frame: 0 }),
+                &Part::KeyLevel { hz, power } => (Kind::KeyLevel { hz, power }, State::None),
             };
             let position = |found: Option<usize>| found.expect("every input has a buffer");
             let inputs = parts[part].inputs().into_iter().map(|input| match input {
@@ -437,6 +450,14 @@ impl Patch {
                             *frame += 1;
                         }
                     }
+                    (Kind::Twang, State::Twang { frame }) => {
+                        let (speed, level) = (input(0), input(1));
+                        for i in 0..frames {
+                            dest[i] = finite(level[i] / (1.0 + speed[i] * (*frame as f64 / self.sample_rate)));
+                            *frame += 1;
+                        }
+                    }
+                    (Kind::KeyLevel { hz, power }, _) => dest.fill(finite((note.freq / hz).powf(*power))),
                     (Kind::Fade, State::Fade { remaining, ms, factor }) => {
                         let (a, b, c) = (input(0), input(1), input(2));
                         for i in 0..frames {
@@ -804,6 +825,13 @@ mod tests {
     }
 
     #[test]
+    fn twang_and_key_level_match_their_formulas() {
+        let parts = [Part::Twang { speed: Fixed(4.0), level: From(1) }, Part::KeyLevel { hz: 110.0, power: -0.25 }];
+        let got = play(&parts, 0, 1760.0, &[4800]);
+        assert_close(&got, |i| 0.5 / (1.0 + 4.0 * i as f64 / SR));
+    }
+
+    #[test]
     fn broken_patches_are_rejected_at_load() {
         let error = |parts: &[Part], output| Patch::new(parts, output, SR).err();
         let plain = sine(Fixed(1.0), Fixed(0.0), Fixed(1.0));
@@ -825,7 +853,7 @@ mod tests {
 
         #[test]
         fn any_block_sizes_give_identical_finite_output(
-            wires in prop::collection::vec((0u8..9, any::<bool>(), prop::array::uniform5((0u8..3, 0usize..6, -20.0f64..20.0))), 6),
+            wires in prop::collection::vec((0u8..11, any::<bool>(), prop::array::uniform5((0u8..3, 0usize..6, -20.0f64..20.0))), 6),
             freq in 20.0f64..8000.0,
             blocks in prop::collection::vec(1usize..200, 1..12),
             allow_loops in any::<bool>(),
@@ -848,6 +876,8 @@ mod tests {
                         release: stage(1.0, 0.0, 2.0),
                         level: a,
                     },
+                    9 => return Part::Twang { speed: a, level: b },
+                    10 => return Part::KeyLevel { hz: 100.0, power: -0.5 },
                     7 => return Part::Drive { input: a, drive: b, level: c },
                     8 => return Part::Mix(vec![(a, b), (c, d), (e, Fixed(0.5))]),
                     3 => Shape::Sine,

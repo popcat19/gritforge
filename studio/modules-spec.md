@@ -14,7 +14,7 @@ Run `bun studio/emit-modules.ts` from the repo root after changing a voice. The 
 
 Run `bun run inspector`. Tab between controls. Enter or blur commits a field, Escape restores the last committed value. Arrow keys step the value. Home and End take the rail to its bounds.
 
-The preview uses steps of 1 for integer params and SpreadCents, 0.001 for continuous params with a maximum of 1 or less, and 0.1 otherwise. The rail snaps committed values to those steps. These increments are local to the preview. Core still clamps continuous values without quantizing them.
+The preview uses steps of 1 for integer params and SpreadCents, 0.125 for the `jukebox-fm` ratios, 0.001 for continuous params with a maximum of 1 or less, and 0.1 otherwise. The rail snaps committed values to those steps. These increments are local to the preview. Core still clamps continuous values without quantizing them.
 
 Run `bun run test:inspector` with Chromium on PATH or set `CHROMIUM_PATH`. The test compares the manifest to the voice registry, then checks all cards and exercises saw-lead. No project writes or playback.
 

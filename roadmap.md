@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
-| Core | M3 | Flat DSP node graph | Listen to `demo-kick.kdl` and `demo-fm4.kdl` |
+| Core | M3 | Flat DSP node graph | Listen to an imported JukeBox FM song beside its export |
 
 ## Milestones
 
@@ -67,7 +67,9 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Drive and mix parts. For 64 notes, drive adds about 0.11 ms per block and a four-input mix 0.02 ms. Variable-length wiring raised a wired loop from 0.35 to 0.43 ms, so prefer the feedback knob.
 - [x] Rebuild the strong kick (drive 6) from parts and play it in `demo-kick.kdl`. It is within 0.004 of the original for the first 16 samples and 1e-7 after. 64 kicks at once cost 0.47 ms per block.
 - [x] Build `fm4`, a 4-operator FM voice with feedback, using only existing parts. 64 notes cost 0.57 ms per block against 0.25 ms for `fm-ratio`.
-- [ ] Listen to `demo-kick.kdl` and `demo-fm4.kdl`
+- [x] Listen to `demo-kick.kdl` and `demo-fm4.kdl`. The tunes sounded machine-written, so judge sounds on real songs. No verdict on the sounds themselves.
+- [x] Import JukeBox and Slarmoo's Box songs with their 4-operator FM (`bun run import:jukebox`). On a real 48 s song the difference from Slarmoo's own synth is -48 dB before its EQ and limiter, allowing for a one-sample offset. Across 15 algorithms and 24 feedback types, 348 of 360 pairs are within -30 dB. The rest are strong feedback loops.
+- [ ] Listen to an imported JukeBox FM song beside its export
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
@@ -119,3 +121,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-26 | Added a shared song check before the next synthesis proof | Helix accepted songs that the renderer rejected. |
 | 2026-12-26 | Added `fm-ratio` before the DSP graph | `fm` takes `modRatio` in Hz, so its tone changes with pitch and cannot make plucks. |
 | 2026-12-26 | Skipped out-of-block notes before the DSP graph | Every block walked every note, so cost grew with song length. |
+| 2026-12-26 | Made JukeBox and Slarmoo's Box the first module to use project data and patches together | Real songs replace generated demo tunes. Modules are folders in this repo. Split one out when another project needs it. |

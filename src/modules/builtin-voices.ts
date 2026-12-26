@@ -1,6 +1,7 @@
 import { fm, fmRatio } from "../fm-voice.ts";
 import { distort, saw, sine, stack } from "../voice.ts";
 import { beepboxChipModule } from "./beepbox-chip.ts";
+import { jukeboxFmModule } from "./jukebox/fm.ts";
 import type { VoiceModule } from "./voice-module.ts";
 
 export const sineModule: VoiceModule = {
@@ -62,6 +63,7 @@ export const voiceModules: VoiceModule[] = [
 	fmRatioModule,
 	kickModule,
 	fm4Module,
+	jukeboxFmModule,
 	beepboxChipModule,
 ];
 

@@ -3,6 +3,7 @@
 
 import { resolve } from "./modules/voice-module.ts";
 import { voiceModules } from "./modules/builtin-voices.ts";
+import { jukeboxFmModule } from "./modules/jukebox/fm.ts";
 import { resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";
 import { prepareEvents } from "./render.ts";
@@ -29,14 +30,16 @@ const VOICE_SF2 = 3;
 const VOICE_FM_RATIO = 4;
 const VOICE_KICK = 5;
 const VOICE_FM4 = 6;
+const VOICE_JUKEBOX_FM = 7;
 
-const wasmVoices = new Map([
-	["sine", { kind: VOICE_SINE, params: [] as string[] }],
+const wasmVoices = new Map<string, { kind: number; params: string[] }>([
+	["sine", { kind: VOICE_SINE, params: [] }],
 	["saw-lead", { kind: VOICE_SAW_LEAD, params: ["layers", "spreadCents", "drive"] }],
 	["fm", { kind: VOICE_FM, params: ["carrierRatio", "modRatio", "modIndex"] }],
 	["fm-ratio", { kind: VOICE_FM_RATIO, params: ["carrierRatio", "modRatio", "modIndex", "modDecayMs", "modSustain"] }],
 	["kick", { kind: VOICE_KICK, params: [] }],
 	["fm4", { kind: VOICE_FM4, params: [] }],
+	["jukebox-fm", { kind: VOICE_JUKEBOX_FM, params: jukeboxFmModule.params.map((p) => p.id) }],
 ]);
 
 export function hasWasmVoice(id: string): boolean {
