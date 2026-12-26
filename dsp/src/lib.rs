@@ -17,6 +17,7 @@ pub const VOICE_FM_RATIO: u32 = 4;
 
 pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
+const GROUP_EVENTS: usize = 64;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Voice {
@@ -253,11 +254,44 @@ impl Sf2State {
     }
 }
 
+/// Earliest start and latest end of a run of events, so a block can skip the whole run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Span {
+    start: usize,
+    end: usize,
+}
+
+impl Span {
+    fn of(events: &[f64]) -> Span {
+        let mut span = Span { start: usize::MAX, end: 0 };
+        for e in events.chunks_exact(EVENT_STRIDE) {
+            let (start, end) = event_range(e);
+            if end > start {
+                span.start = span.start.min(start);
+                span.end = span.end.max(end);
+            }
+        }
+        span
+    }
+
+    #[inline(always)]
+    fn overlaps(self, start: usize, end: usize) -> bool {
+        self.start < end && self.end > start
+    }
+}
+
+#[inline(always)]
+fn event_range(e: &[f64]) -> (usize, usize) {
+    (e[0].max(0.0) as usize, e[1].max(0.0) as usize)
+}
+
+/// Events are read once, on the first `process` call. Later edits need a new engine.
 pub struct Track {
     pub voice: Voice,
     pub gain: f64,
     pub pan: f64,
     pub events: Vec<f64>,
+    spans: Vec<Span>,
     sf2: Option<Sf2State>,
 }
 
@@ -318,6 +352,7 @@ impl Engine {
             gain,
             pan,
             events: vec![0.0; n_events * EVENT_STRIDE],
+            spans: Vec::with_capacity(n_events.div_ceil(GROUP_EVENTS)),
             sf2,
         });
         self.tracks.len() - 1
@@ -351,27 +386,36 @@ impl Engine {
                 }
                 continue;
             }
-            for e in tr.events.chunks_exact(EVENT_STRIDE) {
-                let (start, end) = (e[0].max(0.0) as usize, e[1].max(0.0) as usize);
-                if end <= start {
+            let groups = tr.events.chunks(GROUP_EVENTS * EVENT_STRIDE);
+            if tr.spans.is_empty() {
+                tr.spans.extend(groups.clone().map(Span::of));
+            }
+            for (group, span) in groups.zip(&tr.spans) {
+                if !span.overlaps(block_start, block_end) {
                     continue;
                 }
-                let (freq, vel, atk, rel) = (e[2], e[3], e[4], e[5]);
-                let len = end - start;
-                let from = block_start.saturating_sub(start);
-                let to = len.min(block_end.saturating_sub(start));
-                for i in from..to {
-                    let fi = i as f64;
-                    let a = if atk > 0.0 { fi / atk } else { 1.0 };
-                    let r = if rel > 0.0 { (len - i) as f64 / rel } else { 1.0 };
-                    let env = 1f64.min(a).min(r);
-                    let s = self.gain * env * vel * tr.voice.sample(freq, fi, sr);
-                    if s.is_finite() {
-                        let idx = start + i - block_start;
-                        let mono = (s * tr.gain) as f32;
-                        self.out[idx] += mono;
-                        self.out_l[idx] += (s as f32) * pan_l;
-                        self.out_r[idx] += (s as f32) * pan_r;
+                for e in group.chunks_exact(EVENT_STRIDE) {
+                    let (start, end) = event_range(e);
+                    if end <= start {
+                        continue;
+                    }
+                    let (freq, vel, atk, rel) = (e[2], e[3], e[4], e[5]);
+                    let len = end - start;
+                    let from = block_start.saturating_sub(start);
+                    let to = len.min(block_end.saturating_sub(start));
+                    for i in from..to {
+                        let fi = i as f64;
+                        let a = if atk > 0.0 { fi / atk } else { 1.0 };
+                        let r = if rel > 0.0 { (len - i) as f64 / rel } else { 1.0 };
+                        let env = 1f64.min(a).min(r);
+                        let s = self.gain * env * vel * tr.voice.sample(freq, fi, sr);
+                        if s.is_finite() {
+                            let idx = start + i - block_start;
+                            let mono = (s * tr.gain) as f32;
+                            self.out[idx] += mono;
+                            self.out_l[idx] += (s as f32) * pan_l;
+                            self.out_r[idx] += (s as f32) * pan_r;
+                        }
                     }
                 }
             }
@@ -651,6 +695,21 @@ mod tests {
     }
 
     #[test]
+    fn span_ignores_empty_events_and_excludes_touching_blocks() {
+        let span = Span::of(&[
+            100.0, 200.0, 440.0, 1.0, 0.0, 0.0,
+            900.0, 900.0, 440.0, 1.0, 0.0, 0.0,
+            50.0, 120.0, 440.0, 1.0, 0.0, 0.0,
+        ]);
+        assert_eq!(span, Span { start: 50, end: 200 });
+        assert!(!span.overlaps(0, 50));
+        assert!(span.overlaps(0, 51));
+        assert!(span.overlaps(199, 300));
+        assert!(!span.overlaps(200, 300));
+        assert!(!Span::of(&[]).overlaps(0, usize::MAX));
+    }
+
+    #[test]
     fn stereo_pan_routes_hard_left_and_hard_right() {
         let mut engine = Engine::new(48_000.0, 256, 256);
         let t_left = engine.add_track_with_mix(Voice::Sine, 1.0, -1.0, 1);
@@ -696,6 +755,36 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
+
+        #[test]
+        fn skipped_groups_never_change_output_in_any_block_order(
+            voice in voice_strategy(),
+            events in prop::collection::vec(
+                (0usize..8192, prop_oneof![9 => 0usize..300, 1 => 300usize..8192], 55.0f64..4000.0, 0.0f64..1.0),
+                65..300
+            )
+        ) {
+            const TOTAL: usize = 8192;
+            const BLOCK: usize = 128;
+            // One block spanning the song overlaps every non-empty group, so it is the unskipped reference.
+            let mut whole = Engine::new(48_000.0, TOTAL, TOTAL);
+            let mut blocks = Engine::new(48_000.0, BLOCK, TOTAL);
+            for engine in [&mut whole, &mut blocks] {
+                let t = engine.add_track_with_mix(voice, 0.8, 0.3, events.len());
+                for (slot, &(start, len, freq, vel)) in engine.tracks[t].events.chunks_exact_mut(EVENT_STRIDE).zip(&events) {
+                    slot.copy_from_slice(&[start as f64, (start + len) as f64, freq, vel, 20.0, 20.0]);
+                }
+            }
+            whole.process(0, TOTAL);
+            for start in (0..TOTAL).step_by(BLOCK).rev() {
+                blocks.process(start, BLOCK);
+                for i in 0..BLOCK {
+                    prop_assert_eq!(whole.out[start + i].to_bits(), blocks.out[i].to_bits());
+                    prop_assert_eq!(whole.out_l[start + i].to_bits(), blocks.out_l[i].to_bits());
+                    prop_assert_eq!(whole.out_r[start + i].to_bits(), blocks.out_r[i].to_bits());
+                }
+            }
+        }
 
         #[test]
         fn chunked_render_matches_single_shot_and_stays_finite(

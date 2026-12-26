@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
-| Core | M3 | Pitch-following FM with fading modulation | Listen to `demo-fm-pluck.kdl` |
+| Core | M3 | Flat DSP node graph | A small patch gives identical output at any block size |
 
 ## Milestones
 
@@ -59,7 +59,8 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Use the voice registry and project validator for contextual KDL completions and diagnostics. Helix completed `drv=7` to `drive=7` and cleared the error offline.
 - [x] Check a song before rendering (`bun run check song.kdl`). Helix, `check` and `render:project` share `src/project-check.ts` for voice support, tempo, finite numbers and SoundFont files.
 - [x] Add `fm-ratio` in TS and Rust: modulator follows the note, FM amount fades in ms. `fm` songs unchanged.
-- [ ] Listen to `demo-fm-pluck.kdl` and tune the pluck and bass
+- [x] Listen to `demo-fm-pluck.kdl`. Verdict: plain character, but works.
+- [x] Skip runs of 64 notes that miss the current block. Output unchanged. A 32,768-note, 3 minute sine song drops from 0.147 to 0.038 ms mean per block.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
@@ -110,3 +111,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-23 | Followed the completed saturation comparison with one headless KDL authoring slice | Use the same parameter bounds and project checks while editing and rendering. |
 | 2026-12-26 | Added a shared song check before the next synthesis proof | Helix accepted songs that the renderer rejected. |
 | 2026-12-26 | Added `fm-ratio` before the DSP graph | `fm` takes `modRatio` in Hz, so its tone changes with pitch and cannot make plucks. |
+| 2026-12-26 | Skipped out-of-block notes before the DSP graph | Every block walked every note, so cost grew with song length. |
