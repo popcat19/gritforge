@@ -36,9 +36,9 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Render | block seam (`createBlockRenderer`, no allocation in `process`), NaN/inf sample guard (`assertFiniteSamples`), gain, per-note envelope, peak normalize, mix-level distortion |
 | DSP engine | Rust in `dsp/`, wasm32 C ABI (`gf_params_ptr`, `gf_add_track_params`, `gf_sf2_alloc`/`gf_sf2_commit`, `gf_out_l_ptr`/`gf_out_r_ptr`), stereo equal-power pan, `rustysynth` `.sf2` playback, non-finite guard, `proptest` + `fast-check` invariants, parity 1.43e-6. `bun run build:dsp`, `bun run bench:dsp` |
 | Pitch curves | Rust `PitchCurve` evaluates elapsed ms without per-query allocation. At 55 ms the shaped-body test gives 100 Hz in linear semitones and 125 Hz in linear Hz. Native kick/pop hits share prepared pitch on retrigger. Overlapping voices keep independent phase and gain across block boundaries. |
-| Modules | VoiceModule manifest with declared params. sine, saw-lead, fm, beepbox-chip built in |
+| Modules | VoiceModule manifest with declared params. sine, saw-lead, fm, fm-ratio, beepbox-chip built in. In `fm`, `modRatio` is a fixed Hz value kept for existing songs. In `fm-ratio` it follows the note, and `modIndex` fades to `modSustain` with time constant `modDecayMs` |
 | Project | schema v1, immutable inline note and voice param edits, KDL canonical file (`src/project-kdl.ts`), inline `pattern` or named `clip`/`place`, preserved opaque `unknownNodes`, golden render regression tests |
-| Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. `first-beat.kdl` eight-bar stereo beat, verified by CLI. |
+| Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. `demo-fm-pluck.kdl` FM plucks and bass, not yet listened to. `first-beat.kdl` eight-bar stereo beat, verified by CLI. |
 | Docs | `roadmap.md`, `conventions.md`, `findings.md`, `studio/modules-spec.md`, `studio/workflow-intents.md`, `studio/mobile-ux-gates.md`, render pipeline page in `~/.agent/diagrams/` |
 | Studio v1 | locked: JukeBox-first fixed 3 panes (Pattern Grid, Bar-Cell Arranger, Inspector) + Transport. Model A hybrid (PMD DOM controls + swappable GPU canvas + Rust/WASM playback) verified via `JukeBox-Exp` Probe A/B and `PMD` hardening. Wireframe at `~/.agent/diagrams/gritforge-studio-v1-ux.html`. Niri workspaces deferred |
 
@@ -49,7 +49,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** Helix, `bun run check` and `render:project` share one song check. Choose the next M3 proof.
+- **Core (M3):** Helix, `bun run check` and `render:project` share one song check. `fm-ratio` plays in both renderers. Listen to `demo-fm-pluck.kdl`, then start the DSP graph.
 
 ## Edit a song in Helix
 

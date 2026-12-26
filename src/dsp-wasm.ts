@@ -26,11 +26,13 @@ const VOICE_SINE = 0;
 const VOICE_SAW_LEAD = 1;
 const VOICE_FM = 2;
 const VOICE_SF2 = 3;
+const VOICE_FM_RATIO = 4;
 
 const wasmVoices = new Map([
 	["sine", { kind: VOICE_SINE, params: [] as string[] }],
 	["saw-lead", { kind: VOICE_SAW_LEAD, params: ["layers", "spreadCents", "drive"] }],
 	["fm", { kind: VOICE_FM, params: ["carrierRatio", "modRatio", "modIndex"] }],
+	["fm-ratio", { kind: VOICE_FM_RATIO, params: ["carrierRatio", "modRatio", "modIndex", "modDecayMs", "modSustain"] }],
 ]);
 
 export function hasWasmVoice(id: string): boolean {

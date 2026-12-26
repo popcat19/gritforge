@@ -13,6 +13,7 @@ pub const VOICE_SINE: u32 = 0;
 pub const VOICE_SAW_LEAD: u32 = 1;
 pub const VOICE_FM: u32 = 2;
 pub const VOICE_SF2: u32 = 3;
+pub const VOICE_FM_RATIO: u32 = 4;
 
 pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
@@ -22,6 +23,7 @@ pub enum Voice {
     Sine,
     SawLead { ratios: [f64; MAX_LAYERS], layers: usize, drive: f64, norm: f64 },
     Fm { carrier: f64, modr: f64, index: f64 },
+    FmRatio { carrier: f64, modr: f64, index: f64, decay_ms: f64, sustain: f64 },
     Sf2 { sf_id: usize, bank: i32, preset: i32, channel: i32 },
 }
 
@@ -42,6 +44,13 @@ impl Voice {
                 Voice::SawLead { ratios, layers, drive, norm: drive.tanh() }
             }
             VOICE_FM => Voice::Fm { carrier: p(0, 1.0), modr: p(1, 2.0), index: p(2, 5.0) },
+            VOICE_FM_RATIO => Voice::FmRatio {
+                carrier: p(0, 1.0),
+                modr: p(1, 3.0),
+                index: p(2, 2.0),
+                decay_ms: p(3, 120.0).max(1.0),
+                sustain: p(4, 0.1).clamp(0.0, 1.0),
+            },
             VOICE_SF2 => Voice::Sf2 {
                 sf_id: p(0, 0.0).max(0.0) as usize,
                 bank: (p(1, 0.0) as i32).clamp(0, 128),
@@ -71,6 +80,12 @@ impl Voice {
                 let t = i / sr;
                 let m = index * (2.0 * PI * modr * t).sin();
                 (2.0 * PI * carrier * f * t + m).sin()
+            }
+            Voice::FmRatio { carrier, modr, index, decay_ms, sustain } => {
+                let t = i / sr;
+                let phase = 2.0 * PI * f * t;
+                let depth = index * (sustain + (1.0 - sustain) * (-1000.0 * t / decay_ms).exp());
+                (carrier * phase + depth * (modr * phase).sin()).sin()
             }
             Voice::Sf2 { .. } => 0.0,
         }
@@ -615,6 +630,8 @@ mod tests {
                 .prop_map(|(layers, spread, drive)| Voice::from_params(VOICE_SAW_LEAD, layers as f64, spread, drive)),
             (0.25f64..8.0, 0.0f64..16.0, 0.0f64..12.0)
                 .prop_map(|(c, m, idx)| Voice::from_params(VOICE_FM, c, m, idx)),
+            (0.25f64..16.0, 0.25f64..16.0, 0.0f64..20.0, 1.0f64..500.0, 0.0f64..=1.0)
+                .prop_map(|(c, m, idx, decay, sus)| Voice::from_slice(VOICE_FM_RATIO, &[c, m, idx, decay, sus])),
         ]
     }
 

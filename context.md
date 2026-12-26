@@ -14,7 +14,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/schedule.ts`: Purpose: pattern to sample-position events via kernel time.
 - `src/voice.ts`: Purpose: Voice slot type, sine and polyBLEP saw voices, stack (detune layers) and distort (tanh) combinators.
 - `src/voice.test.ts`: Purpose: tests for saw, stack beating, and distort range.
-- `src/fm-voice.ts`: Purpose: two-operator FM synthesis voice.
+- `src/fm-voice.ts`: Purpose: two-operator FM voices, one with a fixed-Hz modulator and one with a pitch-following ratio and fading modulation.
 - `src/fm-voice.test.ts`: Purpose: FM voice output, modulation, and purity tests.
 - `src/modules/voice-module.ts`: Purpose: VoiceModule manifest, parameter normalization, and voice instantiation.
 - `src/modules/builtin-voices.ts`: Purpose: registry and lookup for built-in voice modules.
@@ -63,6 +63,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/render-project-cli.ts`: Purpose: CLI that checks a project KDL file, then renders it to WAV unless `--check` is given.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
 - `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
+- `demo-fm-pluck.kdl`: Purpose: render FM plucks and a bass from the `fm-ratio` voice. LLM-built.
 - `studio/emit-modules.ts`: Purpose: emit studio/modules.json from the voice module registry for the Penpot plugin.
 - `studio/inspector.html`: Purpose: Preview voice controls without playback or project edits. LLM-built.
 - `studio/inspector.ts`: Purpose: Pair manifest-driven numeric fields and rails in the Studio preview. LLM-built.

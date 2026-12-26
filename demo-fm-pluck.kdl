@@ -1,0 +1,57 @@
+gritforge-project version=1 tempo=150
+
+track "Pluck" {
+    voice "fm-ratio" carrierRatio=1 modDecayMs=40 modIndex=1.7 modRatio=3 modSustain=0.05
+    pattern length=7680 {
+        note start=0 length=240 pitch=69 velocity=0.9 attackMs=1 releaseMs=90
+        note start=240 length=240 pitch=76 velocity=0.65 attackMs=1 releaseMs=90
+        note start=480 length=240 pitch=81 velocity=0.65 attackMs=1 releaseMs=90
+        note start=720 length=240 pitch=84 velocity=0.65 attackMs=1 releaseMs=90
+        note start=960 length=240 pitch=76 velocity=0.9 attackMs=1 releaseMs=90
+        note start=1200 length=240 pitch=81 velocity=0.65 attackMs=1 releaseMs=90
+        note start=1440 length=240 pitch=88 velocity=0.65 attackMs=1 releaseMs=90
+        note start=1680 length=240 pitch=84 velocity=0.65 attackMs=1 releaseMs=90
+        note start=1920 length=240 pitch=69 velocity=0.9 attackMs=1 releaseMs=90
+        note start=2160 length=240 pitch=76 velocity=0.65 attackMs=1 releaseMs=90
+        note start=2400 length=240 pitch=81 velocity=0.65 attackMs=1 releaseMs=90
+        note start=2640 length=240 pitch=84 velocity=0.65 attackMs=1 releaseMs=90
+        note start=2880 length=240 pitch=76 velocity=0.9 attackMs=1 releaseMs=90
+        note start=3120 length=240 pitch=81 velocity=0.65 attackMs=1 releaseMs=90
+        note start=3360 length=240 pitch=88 velocity=0.65 attackMs=1 releaseMs=90
+        note start=3600 length=240 pitch=84 velocity=0.65 attackMs=1 releaseMs=90
+        note start=3840 length=240 pitch=65 velocity=0.9 attackMs=1 releaseMs=90
+        note start=4080 length=240 pitch=72 velocity=0.65 attackMs=1 releaseMs=90
+        note start=4320 length=240 pitch=77 velocity=0.65 attackMs=1 releaseMs=90
+        note start=4560 length=240 pitch=81 velocity=0.65 attackMs=1 releaseMs=90
+        note start=4800 length=240 pitch=72 velocity=0.9 attackMs=1 releaseMs=90
+        note start=5040 length=240 pitch=77 velocity=0.65 attackMs=1 releaseMs=90
+        note start=5280 length=240 pitch=84 velocity=0.65 attackMs=1 releaseMs=90
+        note start=5520 length=240 pitch=81 velocity=0.65 attackMs=1 releaseMs=90
+        note start=5760 length=240 pitch=65 velocity=0.9 attackMs=1 releaseMs=90
+        note start=6000 length=240 pitch=72 velocity=0.65 attackMs=1 releaseMs=90
+        note start=6240 length=240 pitch=77 velocity=0.65 attackMs=1 releaseMs=90
+        note start=6480 length=240 pitch=81 velocity=0.65 attackMs=1 releaseMs=90
+        note start=6720 length=240 pitch=72 velocity=0.9 attackMs=1 releaseMs=90
+        note start=6960 length=240 pitch=77 velocity=0.65 attackMs=1 releaseMs=90
+        note start=7200 length=240 pitch=84 velocity=0.65 attackMs=1 releaseMs=90
+        note start=7440 length=240 pitch=81 velocity=0.65 attackMs=1 releaseMs=90
+    }
+}
+
+track "Bass" {
+    voice "fm-ratio" carrierRatio=1 modDecayMs=140 modIndex=6 modRatio=1 modSustain=0.2
+    pattern length=7680 {
+        note start=0 length=480 pitch=33 velocity=0.8 attackMs=2 releaseMs=60
+        note start=720 length=600 pitch=33 velocity=0.8 attackMs=2 releaseMs=60
+        note start=1440 length=480 pitch=45 velocity=0.8 attackMs=2 releaseMs=60
+        note start=1920 length=480 pitch=33 velocity=0.8 attackMs=2 releaseMs=60
+        note start=2640 length=600 pitch=36 velocity=0.8 attackMs=2 releaseMs=60
+        note start=3360 length=480 pitch=45 velocity=0.8 attackMs=2 releaseMs=60
+        note start=3840 length=480 pitch=29 velocity=0.8 attackMs=2 releaseMs=60
+        note start=4560 length=600 pitch=29 velocity=0.8 attackMs=2 releaseMs=60
+        note start=5280 length=480 pitch=41 velocity=0.8 attackMs=2 releaseMs=60
+        note start=5760 length=480 pitch=29 velocity=0.8 attackMs=2 releaseMs=60
+        note start=6480 length=600 pitch=31 velocity=0.8 attackMs=2 releaseMs=60
+        note start=7200 length=480 pitch=43 velocity=0.8 attackMs=2 releaseMs=60
+    }
+}
