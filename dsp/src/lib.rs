@@ -2,14 +2,14 @@
 //! Allocates at setup only. Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
 
 pub mod fm4;
-pub mod jukebox;
 pub mod kick;
 pub mod patch;
+mod patch_data;
 mod player;
 pub mod percussion;
 pub mod pitch;
 
-use patch::Patch;
+use patch::{Part, Patch, PatchError};
 use player::Player;
 use rustysynth::{SoundFont, Synthesizer, SynthesizerSettings};
 use std::f64::consts::PI;
@@ -23,7 +23,8 @@ pub const VOICE_SF2: u32 = 3;
 pub const VOICE_FM_RATIO: u32 = 4;
 pub const VOICE_KICK: u32 = 5;
 pub const VOICE_FM4: u32 = 6;
-pub const VOICE_JUKEBOX_FM: u32 = 7;
+/// Params hold a patch, see `patch_data`. Load it with `Engine::add_patch_track`.
+pub const VOICE_PATCH: u32 = 7;
 
 pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
@@ -38,7 +39,7 @@ pub enum Voice {
     Sf2 { sf_id: usize, bank: i32, preset: i32, channel: i32 },
     Kick,
     Fm4,
-    JukeboxFm([f64; jukebox::PARAMS]),
+    Patch,
 }
 
 impl Voice {
@@ -67,14 +68,6 @@ impl Voice {
             },
             VOICE_KICK => Voice::Kick,
             VOICE_FM4 => Voice::Fm4,
-            VOICE_JUKEBOX_FM => {
-                let mut v = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0];
-                for (i, v) in v.iter_mut().enumerate() {
-                    *v = p(i, *v);
-                }
-                (v[12], v[13]) = (v[12].max(0.0), v[13].max(0.0));
-                Voice::JukeboxFm(v)
-            }
             VOICE_SF2 => Voice::Sf2 {
                 sf_id: p(0, 0.0).max(0.0) as usize,
                 bank: (p(1, 0.0) as i32).clamp(0, 128),
@@ -111,7 +104,7 @@ impl Voice {
                 let depth = index * (sustain + (1.0 - sustain) * (-1000.0 * t / decay_ms).exp());
                 (carrier * phase + depth * (modr * phase).sin()).sin()
             }
-            Voice::Sf2 { .. } | Voice::Kick | Voice::Fm4 | Voice::JukeboxFm(_) => 0.0,
+            Voice::Sf2 { .. } | Voice::Kick | Voice::Fm4 | Voice::Patch => 0.0,
         }
     }
 }
@@ -374,12 +367,20 @@ impl Engine {
         let recipe = match voice {
             Voice::Kick => Some(kick::strong_kick()),
             Voice::Fm4 => Some(fm4::fm4()),
-            Voice::JukeboxFm(v) => Some(jukebox::fm(&v)),
             _ => None,
         };
-        let player = recipe.map(|(parts, output)| {
-            Player::new(Patch::new(&parts, output, self.sample_rate).expect("valid built-in patch"), self.out.len())
-        });
+        let patch = recipe
+            .map(|(parts, output)| Patch::new(&parts, output, self.sample_rate).expect("valid built-in patch"));
+        self.push_track(voice, gain, pan, n_events, sf2, patch)
+    }
+
+    pub fn add_patch_track(&mut self, parts: &[Part], output: usize, gain: f64, pan: f64, n_events: usize) -> Result<usize, PatchError> {
+        let patch = Patch::new(parts, output, self.sample_rate)?;
+        Ok(self.push_track(Voice::Patch, gain, pan, n_events, None, Some(patch)))
+    }
+
+    fn push_track(&mut self, voice: Voice, gain: f64, pan: f64, n_events: usize, sf2: Option<Sf2State>, patch: Option<Patch>) -> usize {
+        let player = patch.map(|patch| Player::new(patch, self.out.len()));
         self.tracks.push(Track {
             voice,
             gain,
@@ -538,12 +539,20 @@ pub extern "C" fn gf_params_ptr(len: u32) -> *mut f64 {
 }
 
 /// Adds a track using `n_params` values previously written into `gf_params_ptr`, plus mix gain and pan.
-/// Returns a pointer to `n_events * EVENT_STRIDE` f64 slots for the host to fill.
+/// Returns a pointer to `n_events * EVENT_STRIDE` f64 slots for the host to fill, or null for a patch that cannot play.
 #[no_mangle]
 pub extern "C" fn gf_add_track_params(kind: u32, n_params: u32, gain: f64, pan: f64, n_events: u32) -> *mut f64 {
     let e = engine();
-    let voice = Voice::from_slice(kind, &e.param_scratch[..(n_params as usize).min(e.param_scratch.len())]);
-    let t = e.add_track_with_mix(voice, gain, pan, n_events as usize);
+    let params = &e.param_scratch[..(n_params as usize).min(e.param_scratch.len())];
+    let t = if kind == VOICE_PATCH {
+        let patch = patch_data::read(params);
+        match patch.and_then(|(parts, output)| e.add_patch_track(&parts, output, gain, pan, n_events as usize).ok()) {
+            Some(t) => t,
+            None => return std::ptr::null_mut(),
+        }
+    } else {
+        e.add_track_with_mix(Voice::from_slice(kind, params), gain, pan, n_events as usize)
+    };
     e.tracks[t].events.as_mut_ptr()
 }
 
@@ -727,9 +736,6 @@ mod tests {
             Just(Voice::Sine),
             Just(Voice::Kick),
             Just(Voice::Fm4),
-            (1u32..=15, 1u32..=24, 0.0f64..15.0).prop_map(|(a, f, amount)| {
-                Voice::from_slice(VOICE_JUKEBOX_FM, &[a as f64, f as f64, amount, 1.0, 2.0, 3.0, 7.0, 15.0, 9.0, 4.0, 2.0, 4.0, 0.0, 2.0])
-            }),
             (1u32..=8, 0.0f64..40.0, 0.25f64..12.0)
                 .prop_map(|(layers, spread, drive)| Voice::from_params(VOICE_SAW_LEAD, layers as f64, spread, drive)),
             (0.25f64..8.0, 0.0f64..16.0, 0.0f64..12.0)

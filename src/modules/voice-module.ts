@@ -1,3 +1,4 @@
+import type { Patch } from "../patch.ts";
 import type { Voice } from "../voice.ts";
 
 export type ParamSpec = { id: string; label: string; min: number; max: number; default: number; integer?: boolean };
@@ -8,6 +9,8 @@ export type VoiceModule = {
 	params: ParamSpec[];
 	// Missing when only the Rust engine can play the voice.
 	create?: (values: Record<string, number>) => Voice;
+	// The sound as wired parts, sent to the Rust engine as data. Values are already clamped to params.
+	patch?: (values: Record<string, number>) => Patch;
 	// The voice shapes its own start and end, so note attackMs and releaseMs do nothing.
 	ownsEnvelope?: boolean;
 };

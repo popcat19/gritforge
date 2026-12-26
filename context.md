@@ -18,7 +18,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/fm-voice.test.ts`: Purpose: FM voice output, modulation, and purity tests.
 - `src/modules/voice-module.ts`: Purpose: VoiceModule manifest, parameter normalization, and voice instantiation.
 - `src/modules/builtin-voices.ts`: Purpose: registry and lookup for built-in voice modules.
-- `src/modules/jukebox/fm.ts`: Purpose: declare the JukeBox and Slarmoo's Box 4-operator FM voice.
+- `src/modules/jukebox/fm.ts`: Purpose: declare the JukeBox and Slarmoo's Box 4-operator FM voice and describe its sound as a patch.
 - `src/modules/jukebox/import.ts`: Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
 - `src/modules/jukebox/LICENSE.md`: Slarmoo's Box MIT license, the source of the FM tables and level formulas.
 - `src/import-jukebox-cli.ts`: Purpose: convert a JukeBox or Slarmoo's Box song JSON file to project KDL and print what was left out.
@@ -51,6 +51,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `demo-project.kdl`: Purpose: two-track demo project for `bun run render:project`.
 - `first-beat.kdl`: Purpose: eight-bar beat with reusable clips, hash-pinned GM instruments, and an FM lead. LLM-built.
 - `src/render-project.ts`: Purpose: block renderer for a Project (setup allocates, process writes preallocated buffers) and one-shot renderProject.
+- `src/patch.ts`: Purpose: describe a sound as named, wired parts and encode it as numbers for the Rust engine.
 - `src/dsp-wasm.ts`: Purpose: load the Rust DSP wasm and expose it as a mono/stereo BlockRenderer with generic param-slice ABI and SoundFont (.sf2) voices.
 - `src/dsp-wasm.test.ts`: Purpose: tests for Rust/WASM generic param-slice ABI, stereo pan mix, wav16Stereo, and rustysynth SF2 playback.
 - `src/test-sf2.ts`: Purpose: generate minimal valid SoundFont 2 (.sf2) byte buffers in pure TypeScript for deterministic testing.
@@ -59,9 +60,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/.cargo/config.toml`: Purpose: use wasm-ld as the wasm32 linker.
 - `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
 - `dsp/src/patch.rs`: Purpose: play one sound described as a flat list of wired parts, sorted once at load.
+- `dsp/src/patch_data.rs`: Purpose: read a patch from the flat list of numbers written by `src/patch.ts`. Change both together.
 - `dsp/src/player.rs`: Purpose: play a track's events through one patch, reusing a fixed pool of notes.
 - `dsp/src/fm4.rs`: Purpose: describe a 4-operator FM sound with feedback as a patch.
-- `dsp/src/jukebox.rs`: Purpose: describe the JukeBox and Slarmoo's Box 4-operator FM instrument as a patch.
 - `dsp/src/kick.rs`: Purpose: describe the strong kick as a patch.
 - `dsp/tests/patch-alloc.rs`: Purpose: prove that starting, retriggering, releasing and playing patch notes never allocates.
 - `dsp/examples/patch-cost.rs`: Purpose: time patch notes against the handwritten `fm-ratio` voice.

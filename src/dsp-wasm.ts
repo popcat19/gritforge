@@ -3,7 +3,7 @@
 
 import { resolve } from "./modules/voice-module.ts";
 import { voiceModules } from "./modules/builtin-voices.ts";
-import { jukeboxFmModule } from "./modules/jukebox/fm.ts";
+import { encodePatch } from "./patch.ts";
 import { resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";
 import { prepareEvents } from "./render.ts";
@@ -30,7 +30,7 @@ const VOICE_SF2 = 3;
 const VOICE_FM_RATIO = 4;
 const VOICE_KICK = 5;
 const VOICE_FM4 = 6;
-const VOICE_JUKEBOX_FM = 7;
+const VOICE_PATCH = 7;
 
 const wasmVoices = new Map<string, { kind: number; params: string[] }>([
 	["sine", { kind: VOICE_SINE, params: [] }],
@@ -39,11 +39,10 @@ const wasmVoices = new Map<string, { kind: number; params: string[] }>([
 	["fm-ratio", { kind: VOICE_FM_RATIO, params: ["carrierRatio", "modRatio", "modIndex", "modDecayMs", "modSustain"] }],
 	["kick", { kind: VOICE_KICK, params: [] }],
 	["fm4", { kind: VOICE_FM4, params: [] }],
-	["jukebox-fm", { kind: VOICE_JUKEBOX_FM, params: jukeboxFmModule.params.map((p) => p.id) }],
 ]);
 
 export function hasWasmVoice(id: string): boolean {
-	return id === "sf2" || wasmVoices.has(id);
+	return id === "sf2" || wasmVoices.has(id) || voiceModules.some((m) => m.id === id && m.patch);
 }
 
 export type TrackSpec = {
@@ -93,10 +92,11 @@ export function trackSpecs(
 		if (!m) throw new RangeError(`unknown module ${t.voice.moduleId}`);
 		const v = resolve(m, t.voice.params);
 		const voice = wasmVoices.get(m.id);
-		if (!voice) throw new RangeError(`no wasm voice for ${m.id}`);
+		if (!voice && !m.patch) throw new RangeError(`no wasm voice for ${m.id}`);
 		const events = new Float64Array(prepared.length * STRIDE);
 		prepared.forEach((e, i) => events.set([e.start, e.end, e.freq, e.vel, e.atk, e.rel], i * STRIDE));
-		return { kind: voice.kind, params: voice.params.map((id) => v[id]!), gain, pan, events };
+		if (m.patch) return { kind: VOICE_PATCH, params: encodePatch(m.patch(v)), gain, pan, events };
+		return { kind: voice!.kind, params: voice!.params.map((id) => v[id]!), gain, pan, events };
 	});
 }
 
@@ -128,6 +128,7 @@ export async function createWasmRenderer(
 			new Float64Array(x.memory.buffer, pPtr, t.params.length).set(t.params);
 		}
 		const ptr = x.gf_add_track_params(t.kind, t.params.length, t.gain, t.pan, t.events.length / STRIDE);
+		if (ptr === 0) throw new RangeError("the engine refused a track's patch, check its values and loops");
 		new Float64Array(x.memory.buffer, ptr, t.events.length).set(t.events);
 	}
 	// The first call allocates note pools and schedules, which can move memory.

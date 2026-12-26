@@ -70,6 +70,9 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Listen to `demo-kick.kdl` and `demo-fm4.kdl`. The tunes sounded machine-written, so judge sounds on real songs. No verdict on the sounds themselves.
 - [x] Import JukeBox and Slarmoo's Box songs with their 4-operator FM (`bun run import:jukebox`). On a real 48 s song the difference from Slarmoo's own synth is -48 dB before its EQ and limiter, allowing for a one-sample offset. Across 15 algorithms and 24 feedback types, 348 of 360 pairs are within -30 dB. The rest are strong feedback loops.
 - [ ] Listen to an imported JukeBox FM song beside its export
+- [x] Send patches from TS to Rust as data (`src/patch.ts`, `dsp/src/patch_data.rs`) and move `jukebox-fm` over. Every sample matches the old Rust version across 360 algorithm and feedback pairs and a real 48 s song.
+- [ ] Find module folders by file name, with descriptions readable without running code
+- [ ] Open songs whose module is missing: silent track, settings kept, module named
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
@@ -122,3 +125,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-26 | Added `fm-ratio` before the DSP graph | `fm` takes `modRatio` in Hz, so its tone changes with pitch and cannot make plucks. |
 | 2026-12-26 | Skipped out-of-block notes before the DSP graph | Every block walked every note, so cost grew with song length. |
 | 2026-12-26 | Made JukeBox and Slarmoo's Box the first module to use project data and patches together | Real songs replace generated demo tunes. Modules are folders in this repo. Split one out when another project needs it. |
+| 2026-12-26 | Modules describe sounds as data, following Pi Roam's plugin design | A new sound needed edits in three shared files. Skipped its accounts, permissions, multiple processes and plugin installs. |
