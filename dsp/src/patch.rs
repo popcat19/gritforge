@@ -6,6 +6,7 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 const CHUNK: usize = 64;
+const JUMP_MS: f64 = 1.0;
 
 /// What sets a knob: a fixed value, another part, or another part one sample ago.
 /// A loop needs `Previous` on one of its wires.
@@ -56,11 +57,24 @@ impl Default for Osc {
     }
 }
 
+/// One move of an envelope, from wherever it is now to `to`.
+/// A stage of 0 ms jumps at the start of a fresh note. Anywhere else it takes 1 ms, to avoid a click.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stage {
+    pub ms: f64,
+    pub to: f64,
+    /// 0 is a straight line. Negative moves fast first, positive moves fast last. Limit 50 either way.
+    pub bend: f64,
+}
+
 #[derive(Clone)]
 pub enum Part {
     Osc(Osc),
     /// Moves from `start` to `end` with time constant `ms`.
     Fade { start: Input, end: Input, ms: Input },
+    /// Starts at zero, plays `stages`, holds the last value, then plays `release` when the note ends.
+    /// `level` scales the output.
+    Envelope { stages: Vec<Stage>, release: Stage, level: Input },
     /// Outputs Hz, following the curve from the start of the note.
     Curve(Arc<PitchCurve>),
 }
@@ -75,6 +89,7 @@ impl Part {
                 [pitch, phase, level, feedback, width]
             }
             Part::Fade { start, end, ms } => [start, end, ms, UNUSED, UNUSED],
+            Part::Envelope { level, .. } => [level, UNUSED, UNUSED, UNUSED, UNUSED],
             Part::Curve(_) => [UNUSED; 5],
         }
     }
@@ -85,12 +100,83 @@ pub enum PatchError {
     MissingPart { part: usize },
     NonFinite { part: usize },
     FadeTime { part: usize },
+    BadStage { part: usize },
     Loop,
+}
+
+/// A stage prepared at load. Each sample does `sum = sum * factor + 1`, which draws
+/// the exponential curve without `exp`, or a straight line when `factor` is 1.
+#[derive(Clone, Copy)]
+struct Ramp {
+    frames: u32,
+    to: f64,
+    factor: f64,
+    per_sum: f64,
+}
+
+impl Ramp {
+    fn new(stage: Stage, sample_rate: f64) -> Ramp {
+        let ms = if stage.ms > 0.0 { stage.ms } else { JUMP_MS };
+        let frames = ((ms * sample_rate / 1000.0).round() as u32).max(1);
+        let bend = stage.bend / frames as f64;
+        let straight = stage.bend.abs() < 1e-9;
+        Ramp {
+            frames,
+            to: stage.to,
+            factor: if straight { 1.0 } else { bend.exp() },
+            per_sum: if straight { 1.0 / frames as f64 } else { bend.exp_m1() / stage.bend.exp_m1() },
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Level {
+    value: f64,
+    from: f64,
+    scale: f64,
+    sum: f64,
+    left: u32,
+    ramp: usize,
+}
+
+impl Level {
+    /// `ramps` ends with the release. Holds when `ramp` is out of range.
+    fn begin(&mut self, ramps: &[Ramp], ramp: usize) {
+        self.ramp = ramp;
+        self.left = 0;
+        if let Some(r) = ramps.get(ramp) {
+            self.from = self.value;
+            self.scale = (r.to - self.value) * r.per_sum;
+            self.sum = 0.0;
+            self.left = r.frames;
+        }
+    }
+
+    fn play_from(&mut self, ramps: &[Ramp], ramp: usize) {
+        self.begin(ramps, if ramp + 1 < ramps.len() { ramp } else { ramps.len() });
+    }
+
+    #[inline(always)]
+    fn advance(&mut self, ramps: &[Ramp]) {
+        if self.left == 0 {
+            return;
+        }
+        let r = &ramps[self.ramp];
+        self.left -= 1;
+        if self.left == 0 {
+            self.value = r.to;
+            self.play_from(ramps, self.ramp + 1);
+        } else {
+            self.sum = self.sum * r.factor + 1.0;
+            self.value = self.from + self.scale * self.sum;
+        }
+    }
 }
 
 enum Kind {
     Osc { shape: Shape, follows_note: bool, feedback: bool },
     Fade,
+    Envelope(Box<[Ramp]>),
     Curve(Arc<PitchCurve>),
 }
 
@@ -103,6 +189,7 @@ struct Step {
 enum State {
     Osc { cycles: f64, last: f64 },
     Fade { remaining: f64, ms: f64, factor: f64 },
+    Envelope(Level),
     Curve { frame: u64 },
 }
 
@@ -111,6 +198,7 @@ pub struct Note {
     states: Vec<State>,
     previous: Vec<f64>,
     freq: f64,
+    released: bool,
 }
 
 pub struct Patch {
@@ -162,6 +250,12 @@ impl Patch {
             if matches!(p, Part::Fade { ms: Input::Fixed(ms), .. } if *ms <= 0.0) {
                 return Err(PatchError::FadeTime { part });
             }
+            if let Part::Envelope { stages, release, .. } = p {
+                let good = |s: &Stage| s.ms.is_finite() && s.ms >= 0.0 && s.to.is_finite() && s.bend.abs() <= 50.0;
+                if !stages.iter().chain([release]).all(good) {
+                    return Err(PatchError::BadStage { part });
+                }
+            }
         }
 
         let order = play_order(parts)?;
@@ -200,6 +294,14 @@ impl Patch {
                     let ms = if let Input::Fixed(ms) = *ms { ms } else { f64::NAN };
                     (Kind::Fade, State::Fade { remaining: 1.0, ms, factor: fade_factor(ms, sample_rate) })
                 }
+                Part::Envelope { stages, release, .. } => {
+                    let ramps: Box<[Ramp]> = stages.iter().chain([release]).map(|&s| Ramp::new(s, sample_rate)).collect();
+                    let jumps = stages.iter().take_while(|s| s.ms == 0.0).count();
+                    let value = if jumps > 0 { stages[jumps - 1].to } else { 0.0 };
+                    let mut level = Level { value, from: value, scale: 0.0, sum: 0.0, left: 0, ramp: 0 };
+                    level.play_from(&ramps, jumps);
+                    (Kind::Envelope(ramps), State::Envelope(level))
+                }
                 Part::Curve(curve) => (Kind::Curve(curve.clone()), State::Curve { frame: 0 }),
             };
             let position = |found: Option<usize>| found.expect("every input has a buffer");
@@ -216,7 +318,7 @@ impl Patch {
     }
 
     pub fn note(&self) -> Note {
-        Note { states: self.first_states.clone(), previous: vec![0.0; self.steps.len()], freq: 0.0 }
+        Note { states: self.first_states.clone(), previous: vec![0.0; self.steps.len()], freq: 0.0, released: false }
     }
 
     /// Starts or restarts a note made by this patch, without allocating.
@@ -224,6 +326,34 @@ impl Patch {
         note.states.copy_from_slice(&self.first_states);
         note.previous.fill(0.0);
         note.freq = freq;
+        note.released = false;
+    }
+
+    /// Restarts a note that may still be sounding. Oscillators keep their phase and envelopes
+    /// move on from their current value. Fades and curves restart at once.
+    pub fn retrigger(&self, note: &mut Note, freq: f64) {
+        for ((state, first), step) in note.states.iter_mut().zip(&self.first_states).zip(&self.steps) {
+            match (state, &step.kind) {
+                (State::Osc { .. }, _) => {}
+                (State::Envelope(level), Kind::Envelope(ramps)) => level.play_from(ramps, 0),
+                (state, _) => *state = *first,
+            }
+        }
+        note.freq = freq;
+        note.released = false;
+    }
+
+    /// Ends the note at the next rendered sample. Split the block there. Repeated calls do nothing.
+    pub fn release(&self, note: &mut Note) {
+        if note.released {
+            return;
+        }
+        note.released = true;
+        for (state, step) in note.states.iter_mut().zip(&self.steps) {
+            if let (State::Envelope(level), Kind::Envelope(ramps)) = (state, &step.kind) {
+                level.begin(ramps, ramps.len() - 1);
+            }
+        }
     }
 
     /// Writes the next `out.len()` samples of `note`. Never allocates.
@@ -251,6 +381,12 @@ impl Patch {
                             Shape::Pulse { .. } => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, step, i| {
                                 pulse(radians / TAU, step, e[i])
                             }),
+                        }
+                    }
+                    (Kind::Envelope(ramps), State::Envelope(level)) => {
+                        for i in 0..frames {
+                            dest[i] = finite(a[i] * level.value);
+                            level.advance(ramps);
                         }
                     }
                     (Kind::Curve(curve), State::Curve { frame }) => {
@@ -520,6 +656,87 @@ mod tests {
         assert_ne!(first, other);
     }
 
+    fn stage(ms: f64, to: f64, bend: f64) -> Stage {
+        Stage { ms, to, bend }
+    }
+
+    fn envelope(stages: &[Stage], release: Stage) -> Part {
+        Part::Envelope { stages: stages.to_vec(), release, level: Fixed(1.0) }
+    }
+
+    fn largest_step(wave: &[f64]) -> f64 {
+        wave.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn envelope_matches_exact_curves_even_when_long() {
+        for bend in [-50.0, -5.0, -1e-6, 0.0, 3.0, 50.0] {
+            let got = play(&[envelope(&[stage(10_000.0, 1.0, bend)], stage(1.0, 0.0, 0.0))], 0, 1.0, &[480_100]);
+            assert_close(&got, |i| {
+                let t = (i as f64 / 480_000.0).min(1.0);
+                if bend == 0.0 { t } else { (bend * t).exp_m1() / bend.exp_m1() }
+            });
+            assert_eq!(got[480_000..], [1.0; 100]);
+        }
+    }
+
+    #[test]
+    fn note_shorter_than_its_attack_fades_from_where_it_got_to() {
+        let parts = [envelope(&[stage(10.0, 1.0, 0.0)], stage(5.0, 0.0, 0.0))];
+        let mut patch = Patch::new(&parts, 0, SR).unwrap();
+        let mut note = patch.note();
+        let (mut attack, mut tail) = ([0.0; 120], [0.0; 300]);
+        patch.start(&mut note, 1.0);
+        patch.render(&mut note, &mut attack);
+        patch.release(&mut note);
+        patch.render(&mut note, &mut tail[..100]);
+        patch.release(&mut note);
+        patch.render(&mut note, &mut tail[100..]);
+        assert!((tail[0] - 0.25).abs() < 1e-12);
+        assert!((tail[120] - 0.125).abs() < 1e-12, "a second release must not restart the tail");
+        assert_eq!(tail[240..], [0.0; 60]);
+    }
+
+    #[test]
+    fn first_jump_is_instant_only_on_a_fresh_note() {
+        let parts = [envelope(&[stage(0.0, 1.0, 0.0), stage(10.0, 0.0, 0.0)], stage(0.0, 0.0, 0.0))];
+        let mut patch = Patch::new(&parts, 0, SR).unwrap();
+        let mut note = patch.note();
+        let (mut first, mut second) = ([0.0; 480], [0.0; 480]);
+        patch.start(&mut note, 1.0);
+        patch.render(&mut note, &mut first);
+        assert_eq!(first[0], 1.0);
+        patch.retrigger(&mut note, 1.0);
+        patch.render(&mut note, &mut second);
+        assert!(second[0].abs() < 1e-12);
+        assert_eq!(second[48], 1.0);
+        assert!(largest_step(&second) < 0.022);
+    }
+
+    #[test]
+    fn retrigger_and_release_do_not_click() {
+        let parts = [
+            sine(Fixed(1.0), Fixed(0.0), From(1)),
+            envelope(&[stage(0.0, 1.0, 0.0), stage(200.0, 0.3, -4.0)], stage(20.0, 0.0, -3.0)),
+        ];
+        let mut patch = Patch::new(&parts, 0, SR).unwrap();
+        let mut note = patch.note();
+        let mut out = vec![0.0; 4000];
+        patch.start(&mut note, 100.0);
+        patch.render(&mut note, &mut out[..1111]);
+        patch.retrigger(&mut note, 100.0);
+        patch.render(&mut note, &mut out[1111..2345]);
+        patch.release(&mut note);
+        patch.render(&mut note, &mut out[2345..2600]);
+        patch.retrigger(&mut note, 100.0);
+        patch.render(&mut note, &mut out[2600..3000]);
+        patch.release(&mut note);
+        patch.render(&mut note, &mut out[3000..]);
+        // The sine alone moves 0.0131 per sample and a full 1 ms jump adds 0.0208.
+        assert!(largest_step(&out) < 0.034, "largest step {}", largest_step(&out));
+        assert_eq!(out[3970..], [0.0; 30]);
+    }
+
     #[test]
     fn broken_patches_are_rejected_at_load() {
         let error = |parts: &[Part], output| Patch::new(parts, output, SR).err();
@@ -529,6 +746,10 @@ mod tests {
         assert_eq!(error(&[sine(Fixed(1.0), From(7), Fixed(1.0))], 0), Some(PatchError::MissingPart { part: 7 }));
         assert_eq!(error(&[plain, sine(Fixed(f64::NAN), Fixed(0.0), Fixed(1.0))], 0), Some(PatchError::NonFinite { part: 1 }));
         assert_eq!(error(&[Part::Fade { start: Fixed(1.0), end: Fixed(0.0), ms: Fixed(0.0) }], 0), Some(PatchError::FadeTime { part: 0 }));
+        for bad in [stage(-1.0, 0.0, 0.0), stage(1.0, f64::NAN, 0.0), stage(1.0, 0.0, 51.0), stage(1.0, 0.0, f64::NAN)] {
+            assert_eq!(error(&[envelope(&[bad], stage(1.0, 0.0, 0.0))], 0), Some(PatchError::BadStage { part: 0 }));
+            assert_eq!(error(&[envelope(&[], bad)], 0), Some(PatchError::BadStage { part: 0 }));
+        }
         let ring = [sine(Fixed(1.0), From(1), Fixed(1.0)), sine(Fixed(1.0), From(0), Fixed(1.0))];
         assert_eq!(error(&ring, 0), Some(PatchError::Loop));
     }
@@ -538,10 +759,11 @@ mod tests {
 
         #[test]
         fn any_block_sizes_give_identical_finite_output(
-            wires in prop::collection::vec((0u8..6, any::<bool>(), prop::array::uniform5((0u8..3, 0usize..6, -20.0f64..20.0))), 6),
+            wires in prop::collection::vec((0u8..7, any::<bool>(), prop::array::uniform5((0u8..3, 0usize..6, -20.0f64..20.0))), 6),
             freq in 20.0f64..8000.0,
             blocks in prop::collection::vec(1usize..200, 1..12),
             allow_loops in any::<bool>(),
+            events in prop::collection::vec((1usize..400, any::<bool>()), 0..6),
         ) {
             let parts: Vec<Part> = wires.iter().enumerate().map(|(i, &(kind, follows_note, inputs))| {
                 let [a, b, c, d, e] = inputs.map(|(wire, part, v)| match wire {
@@ -555,6 +777,11 @@ mod tests {
                         let ms = if let Fixed(v) = c { Fixed(v.abs() + 0.1) } else { c };
                         return Part::Fade { start: a, end: b, ms };
                     }
+                    6 => return Part::Envelope {
+                        stages: vec![stage(0.0, 0.7, 0.0), stage(1.5, 1.0, -3.0), stage(2.0, 0.2, 0.0)],
+                        release: stage(1.0, 0.0, 2.0),
+                        level: a,
+                    },
                     3 => Shape::Sine,
                     4 => Shape::Saw,
                     _ => Shape::Pulse { width: e },
@@ -562,8 +789,25 @@ mod tests {
                 let pitch = if follows_note { Pitch::Ratio(a) } else { Pitch::Hz(a) };
                 Part::Osc(Osc { shape, pitch, phase: b, level: c, feedback: d })
             }).collect();
-            let split = play(&parts, 5, freq, &blocks);
-            let whole = play(&parts, 5, freq, &[blocks.iter().sum()]);
+            // Each event renders some samples, then retriggers or releases. `blocks` splits those samples further.
+            let run = |blocks: &[usize]| {
+                let mut patch = Patch::new(&parts, 5, SR).expect("valid patch");
+                let mut note = patch.note();
+                let mut sizes = blocks.iter().copied().cycle();
+                let mut out = Vec::new();
+                patch.start(&mut note, freq);
+                for &(frames, again) in events.iter().chain(&[(400, false)]) {
+                    let end = out.len() + frames;
+                    while out.len() < end {
+                        let at = out.len();
+                        out.resize(end.min(at + sizes.next().expect("sizes repeat")), 0.0);
+                        patch.render(&mut note, &mut out[at..]);
+                    }
+                    if again { patch.retrigger(&mut note, freq * 1.5) } else { patch.release(&mut note) }
+                }
+                out
+            };
+            let (split, whole) = (run(&blocks), run(&[usize::MAX / 2]));
             prop_assert!(whole.iter().all(|v| v.is_finite()));
             for (a, b) in split.iter().zip(&whole) {
                 prop_assert_eq!(a.to_bits(), b.to_bits());

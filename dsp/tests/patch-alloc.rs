@@ -1,6 +1,6 @@
-//! Purpose: prove that starting and playing patch notes never allocates.
+//! Purpose: prove that starting, retriggering, releasing and playing patch notes never allocates.
 
-use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape};
+use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape, Stage};
 use gritforge_dsp::pitch::{Interpolation, PitchCurve};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -23,13 +23,18 @@ unsafe impl GlobalAlloc for Counting {
 static ALLOCATOR: Counting = Counting;
 
 #[test]
-fn starting_and_rendering_never_allocates() {
+fn playing_notes_never_allocates() {
     let sweep = PitchCurve::new(&[(0.0, 400.0), (5.0, 80.0)], Interpolation::LinearSemitones).unwrap();
     let parts = [
-        Part::Osc(Osc { shape: Shape::Pulse { width: Fixed(0.3) }, phase: From(1), ..Osc::default() }),
+        Part::Osc(Osc { shape: Shape::Pulse { width: Fixed(0.3) }, phase: From(1), level: From(4), ..Osc::default() }),
         Part::Osc(Osc { pitch: Pitch::Hz(From(3)), phase: Previous(1), level: From(2), ..Osc::default() }),
         Part::Fade { start: Fixed(2.0), end: Fixed(0.1), ms: Fixed(40.0) },
         Part::Curve(Arc::new(sweep)),
+        Part::Envelope {
+            stages: vec![Stage { ms: 1.0, to: 1.0, bend: 0.0 }, Stage { ms: 3.0, to: 0.5, bend: -4.0 }],
+            release: Stage { ms: 2.0, to: 0.0, bend: -4.0 },
+            level: Fixed(1.0),
+        },
     ];
     let mut patch = Patch::new(&parts, 0, 48_000.0).unwrap();
     let mut note = patch.note();
@@ -37,6 +42,10 @@ fn starting_and_rendering_never_allocates() {
     let before = CALLS.load(Ordering::Relaxed);
     for _ in 0..100 {
         patch.start(&mut note, 440.0);
+        patch.render(&mut note, &mut out);
+        patch.retrigger(&mut note, 220.0);
+        patch.render(&mut note, &mut out);
+        patch.release(&mut note);
         patch.render(&mut note, &mut out);
     }
     assert_eq!(CALLS.load(Ordering::Relaxed) - before, 0);

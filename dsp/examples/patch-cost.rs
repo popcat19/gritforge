@@ -1,6 +1,6 @@
 //! Purpose: time 64 patch notes against the handwritten fm-ratio voice, on one CPU thread.
 
-use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape};
+use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape, Stage};
 use gritforge_dsp::{Engine, Voice, EVENT_STRIDE, VOICE_FM_RATIO};
 use std::hint::black_box;
 use std::time::Instant;
@@ -65,6 +65,25 @@ fn main() {
     time_patch("same sound as a patch", &pluck(Osc::default()));
     time_patch("with the feedback knob", &pluck(Osc { feedback: Fixed(1.0), ..Osc::default() }));
     time_patch("with a wired loop", &pluck(Osc { phase: Previous(1), ..Osc::default() }));
+    let stage = |ms, to, bend| Stage { ms, to, bend };
+    let envelope = Part::Envelope { stages: vec![stage(5.0, 1.0, 0.0), stage(3900.0, 0.2, -4.0)], release: stage(20.0, 0.0, -4.0), level: Fixed(1.0) };
+    time_patch("envelope", &[envelope]);
+    let mut frame = [0u64; NOTES];
+    let mut mix = [0f32; BLOCK];
+    report("envelope with exact exp", |at| {
+        mix.fill(0.0);
+        for frame in &mut frame {
+            if at == 0 {
+                *frame = 0;
+            }
+            for m in &mut mix {
+                let t = black_box(*frame) as f64 / (3.9 * SR);
+                *m += (0.2 * (1.0 - 0.8 * (-4.0 * t).exp_m1() / black_box(-0.981_684_361_111_265_8))) as f32;
+                *frame += 1;
+            }
+        }
+        black_box(&mix);
+    });
     for (name, shape) in [("sine", Shape::Sine), ("saw", Shape::Saw), ("pulse", Shape::Pulse { width: Fixed(0.25) })] {
         time_patch(name, &[Part::Osc(Osc { shape, ..Osc::default() })]);
     }
