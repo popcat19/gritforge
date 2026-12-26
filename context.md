@@ -26,6 +26,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `bunfig.toml`: Purpose: load the sound folders before any test runs.
 - `src/modules/jukebox/import.ts`: Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
 - `src/modules/jukebox/LICENSE.md`: Slarmoo's Box MIT license, the source of the FM tables and level formulas.
+- `src/modules/jukebox_noise/waves.ts`: Purpose: draw the noise tables of JukeBox and Slarmoo's Box, the same on every run.
+- `src/modules/jukebox_noise/waves.test.ts`: Purpose: check that every JukeBox noise table is drawn as in the source, and the same on every run.
 - `src/import-jukebox-cli.ts`: Purpose: convert a JukeBox or Slarmoo's Box song JSON file to project KDL and print what was left out.
 - `src/modules/voice-module.test.ts`: Purpose: manifest contract tests.
 - `src/wav-read.ts`: Purpose: decode 16-bit PCM WAV to mono float with its sample rate.
@@ -65,6 +67,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/lib.rs`: Purpose: Rust block engine mirroring the TS voices, plain C ABI for wasm hosts.
 - `dsp/src/patch.rs`: Purpose: play one sound described as a flat list of wired parts, sorted once at load.
 - `dsp/src/patch_data.rs`: Purpose: read a patch from the flat list of numbers written by `src/patch.ts`. Change both together.
+- `dsp/src/noise.rs`: Purpose: seeded random numbers, so noise plays the same way every time.
+- `dsp/src/filter.rs`: Purpose: a filter whose cutoff can move every sample without clicks or blowing up.
+- `dsp/src/wave.rs`: Purpose: run an oscillator through its cycles and draw the wave shapes.
 - `dsp/src/player.rs`: Purpose: play a track's events through one patch, reusing a fixed pool of notes.
 - `dsp/src/fm4.rs`: Purpose: describe a 4-operator FM sound with feedback as a patch.
 - `dsp/src/kick.rs`: Purpose: describe the strong kick as a patch.

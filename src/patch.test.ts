@@ -133,6 +133,26 @@ describe("patches sent as data", () => {
 		}
 	});
 
+	test("noise, tables and filters written in TS reach the engine", async () => {
+		const rms = (v: Float32Array) => Math.sqrt(v.reduce((sum, x) => sum + x * x, 0) / v.length);
+		const play = (parts: Patch["parts"]) => withPatch({ parts, output: "out" }, async () => (await render(song("test-patch"))).subarray(0, 12000));
+		const noise: Patch["parts"] = { hiss: { type: "noise", seed: 3 } };
+		const filtered = (pass: "low" | "band" | "high" | "soft", hz: number) =>
+			play({ ...noise, out: { type: "filter", pass, input: "hiss", hz } });
+		const open = await play({ ...noise, out: { type: "mix", inputs: [["hiss", 1]] } });
+		expect(rms(open)).toBeCloseTo(0.2 / Math.sqrt(3) / Math.SQRT2, 2);
+		expect(await play({ ...noise, out: { type: "mix", inputs: [["hiss", 1]] } })).toEqual(open);
+		expect(rms(await filtered("low", 500))).toBeLessThan(0.3 * rms(open));
+		expect(rms(await filtered("soft", 500))).toBeLessThan(0.3 * rms(open));
+		expect(rms(await filtered("high", 12000))).toBeGreaterThan(0.5 * rms(open));
+		expect(rms(await filtered("band", 500))).toBeGreaterThan(0.01 * rms(open));
+		const square = await play({ out: { type: "osc", shape: [1, -1], hz: 100 } });
+		expect(new Set(square.map(Math.abs)).size).toBe(1);
+		expect(square[0]).toBe(-square[300]!);
+		const random = await play({ out: { type: "random", seed: 5 } });
+		expect(new Set(random).size).toBe(1);
+	});
+
 	test("block size never changes jukebox-fm, one-sample loops included", async () => {
 		const p = song("jukebox-fm", { algorithm: 5, feedbackType: 24, feedback: 6, level2: 9, level3: 5, level4: 4, twang: 4, fadeOutMs: 47 });
 		const expected = await render(p, 256);

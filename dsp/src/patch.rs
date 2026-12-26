@@ -1,7 +1,9 @@
 //! Purpose: play one sound described as a flat list of wired parts, sorted once at load.
 
+use crate::filter::{Filter, Pass};
+use crate::noise::Random;
 use crate::pitch::PitchCurve;
-use crate::poly_blep;
+use crate::wave::{finite, oscillate, pulse, saw, table, Knobs};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -17,12 +19,14 @@ pub enum Input {
     Previous(usize),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
     Sine,
     Saw,
     /// High for `width` of each cycle, then low. The average stays at zero and the peak at one.
     Pulse { width: Input },
+    /// One cycle reads every value once, with no smoothing between them.
+    Table(Arc<[f64]>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,7 +38,7 @@ pub enum Pitch {
 }
 
 /// Saw and pulse edges are smoothed for the set pitch. Strong phase input can still alias.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Osc {
     pub shape: Shape,
     pub pitch: Pitch,
@@ -85,6 +89,11 @@ pub enum Part {
     Twang { speed: Input, level: Input },
     /// `(note / hz) ^ power`, constant for the note. A negative power makes higher notes quieter.
     KeyLevel { hz: f64, power: f64 },
+    /// Random values from -1 to 1. Every note differs, and every play of the song is the same.
+    Noise { seed: u32 },
+    /// One random value from 0 to 1, constant for the note.
+    Random { seed: u32 },
+    Filter { pass: Pass, input: Input, hz: Input, resonance: Input },
 }
 
 impl Part {
@@ -104,7 +113,8 @@ impl Part {
             Part::Drive { input, drive, level } => vec![*input, *drive, *level],
             Part::Mix(pairs) => pairs.iter().flat_map(|&(input, level)| [input, level]).collect(),
             Part::Twang { speed, level } => vec![*speed, *level],
-            Part::Curve(_) | Part::KeyLevel { .. } => Vec::new(),
+            Part::Filter { input, hz, resonance, .. } => vec![*input, *hz, *resonance],
+            Part::Curve(_) | Part::KeyLevel { .. } | Part::Noise { .. } | Part::Random { .. } => Vec::new(),
         }
     }
 }
@@ -115,6 +125,7 @@ pub enum PatchError {
     NonFinite { part: usize },
     FadeTime { part: usize },
     BadStage { part: usize },
+    BadTable { part: usize },
     Loop,
 }
 
@@ -196,6 +207,9 @@ enum Kind {
     Curve(Arc<PitchCurve>),
     Twang,
     KeyLevel { hz: f64, power: f64 },
+    Noise { seed: u32 },
+    Random { seed: u32 },
+    Filter(Pass),
 }
 
 struct Step {
@@ -210,6 +224,9 @@ enum State {
     Envelope(Level),
     Curve { frame: u64 },
     Twang { frame: u64 },
+    Noise(Random),
+    Random(f64),
+    Filter(Filter),
     None,
 }
 
@@ -273,6 +290,9 @@ impl Patch {
             if matches!(p, Part::KeyLevel { hz, power } if !(*hz > 0.0 && hz.is_finite() && power.is_finite())) {
                 return Err(PatchError::NonFinite { part });
             }
+            if matches!(p, Part::Osc(Osc { shape: Shape::Table(values), .. }) if values.is_empty() || !values.iter().all(|v| v.is_finite())) {
+                return Err(PatchError::BadTable { part });
+            }
             if let Part::Envelope { stages, release, .. } = p {
                 let good = |s: &Stage| s.ms.is_finite() && s.ms >= 0.0 && s.to.is_finite() && s.bend.abs() <= 50.0;
                 if !stages.iter().chain([release]).all(good) {
@@ -307,7 +327,7 @@ impl Patch {
             let (kind, state) = match &parts[part] {
                 Part::Osc(osc) => (
                     Kind::Osc {
-                        shape: osc.shape,
+                        shape: osc.shape.clone(),
                         follows_note: matches!(osc.pitch, Pitch::Ratio(_)),
                         feedback: osc.feedback != Input::Fixed(0.0),
                     },
@@ -330,6 +350,9 @@ impl Patch {
                 Part::Curve(curve) => (Kind::Curve(curve.clone()), State::Curve { frame: 0 }),
                 Part::Twang { .. } => (Kind::Twang, State::Twang { frame: 0 }),
                 &Part::KeyLevel { hz, power } => (Kind::KeyLevel { hz, power }, State::None),
+                &Part::Noise { seed } => (Kind::Noise { seed }, State::Noise(Random::new(seed, 0))),
+                &Part::Random { seed } => (Kind::Random { seed }, State::Random(0.0)),
+                &Part::Filter { pass, .. } => (Kind::Filter(pass), State::Filter(Filter::NEW)),
             };
             let position = |found: Option<usize>| found.expect("every input has a buffer");
             let inputs = parts[part].inputs().into_iter().map(|input| match input {
@@ -358,18 +381,30 @@ impl Patch {
 
     /// Starts or restarts a note made by this patch, without allocating.
     pub fn start(&self, note: &mut Note, freq: f64) {
+        self.start_numbered(note, freq, 0);
+    }
+
+    /// Notes with different numbers get different noise.
+    pub fn start_numbered(&self, note: &mut Note, freq: f64, number: u32) {
         note.states.copy_from_slice(&self.first_states);
+        for (state, step) in note.states.iter_mut().zip(&self.steps) {
+            match step.kind {
+                Kind::Noise { seed } => *state = State::Noise(Random::new(seed, number)),
+                Kind::Random { seed } => *state = State::Random(Random::new(seed, number).next()),
+                _ => {}
+            }
+        }
         note.previous.fill(0.0);
         note.freq = freq;
         note.released = false;
     }
 
-    /// Restarts a note that may still be sounding. Oscillators keep their phase and envelopes
-    /// move on from their current value. Fades and curves restart at once.
+    /// Restarts a note that may still be sounding. Oscillators, noise and filters carry on, and
+    /// envelopes move on from their current value. Fades and curves restart at once.
     pub fn retrigger(&self, note: &mut Note, freq: f64) {
         for ((state, first), step) in note.states.iter_mut().zip(&self.first_states).zip(&self.steps) {
             match (state, &step.kind) {
-                (State::Osc { .. }, _) => {}
+                (State::Osc { .. } | State::Noise(_) | State::Random(_) | State::Filter(_), _) => {}
                 (State::Envelope(level), Kind::Envelope(ramps)) => level.play_from(ramps, 0),
                 (state, _) => *state = *first,
             }
@@ -405,9 +440,10 @@ impl Patch {
                 let input = |n: usize| &before[step.inputs[n]][..frames];
                 let dest = &mut rest[0][..frames];
                 match (&step.kind, state) {
-                    (&Kind::Osc { shape, follows_note, feedback }, State::Osc { cycles, last }) => {
+                    (Kind::Osc { shape, follows_note, feedback }, State::Osc { cycles, last }) => {
                         let knobs = Knobs { pitch: input(0), phase: input(1), level: input(2), feedback: input(3) };
-                        let scale = if follows_note { note.freq } else { 1.0 } / self.sample_rate;
+                        let feedback = *feedback;
+                        let scale = if *follows_note { note.freq } else { 1.0 } / self.sample_rate;
                         match shape {
                             Shape::Sine => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, _, _| radians.sin()),
                             Shape::Saw => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, step, _| {
@@ -419,6 +455,9 @@ impl Patch {
                                     pulse(radians / TAU, step, width[i])
                                 })
                             }
+                            Shape::Table(values) => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, _, _| {
+                                table(values, radians / TAU)
+                            }),
                         }
                     }
                     (Kind::Envelope(ramps), State::Envelope(level)) => {
@@ -458,6 +497,14 @@ impl Patch {
                         }
                     }
                     (Kind::KeyLevel { hz, power }, _) => dest.fill(finite((note.freq / hz).powf(*power))),
+                    (Kind::Noise { .. }, State::Noise(random)) => dest.fill_with(|| 2.0 * random.next() - 1.0),
+                    (Kind::Random { .. }, State::Random(value)) => dest.fill(*value),
+                    (&Kind::Filter(pass), State::Filter(filter)) => {
+                        let (a, hz, resonance) = (input(0), input(1), input(2));
+                        for i in 0..frames {
+                            dest[i] = finite(filter.next(pass, a[i], hz[i], resonance[i], self.sample_rate));
+                        }
+                    }
                     (Kind::Fade, State::Fade { remaining, ms, factor }) => {
                         let (a, b, c) = (input(0), input(1), input(2));
                         for i in 0..frames {
@@ -484,56 +531,6 @@ impl Patch {
             out.copy_from_slice(&self.buffers[self.first_step + self.output][..frames]);
         }
     }
-}
-
-struct Knobs<'a> {
-    pitch: &'a [f64],
-    phase: &'a [f64],
-    level: &'a [f64],
-    feedback: &'a [f64],
-}
-
-/// `wave` takes radians, cycles per sample and the index in this chunk.
-#[inline(always)]
-fn oscillate(
-    dest: &mut [f64],
-    knobs: Knobs,
-    scale: f64,
-    feedback: bool,
-    cycles: &mut f64,
-    last: &mut f64,
-    wave: impl Fn(f64, f64, usize) -> f64,
-) {
-    for (i, out) in dest.iter_mut().enumerate() {
-        let step = knobs.pitch[i] * scale;
-        let mut radians = TAU * *cycles + knobs.phase[i];
-        // Reading `last` makes each sample wait for the one before, so skip it when unused.
-        if feedback {
-            radians += knobs.feedback[i] * *last;
-        }
-        *out = finite(knobs.level[i] * wave(radians, step, i));
-        if feedback {
-            *last = *out;
-        }
-        *cycles = finite((*cycles + step).fract());
-    }
-}
-
-#[inline(always)]
-fn saw(cycles: f64, step: f64) -> f64 {
-    let t = cycles - cycles.floor();
-    2.0 * t - 1.0 - poly_blep(t, step.abs().min(0.5))
-}
-
-#[inline(always)]
-fn pulse(cycles: f64, step: f64, width: f64) -> f64 {
-    let width = width.clamp(0.01, 0.99);
-    (saw(cycles - width, step) - saw(cycles, step)) / (2.0 * width.max(1.0 - width))
-}
-
-#[inline(always)]
-fn finite(v: f64) -> f64 {
-    if v.is_finite() { v } else { 0.0 }
 }
 
 #[cfg(test)]
@@ -633,7 +630,7 @@ mod tests {
         let naive_saw: Vec<f64> = (0..4800).map(|i| 2.0 * (2110.0 * i as f64 / SR).fract() - 1.0).collect();
         let naive_pulse: Vec<f64> = (0..4800).map(|i| if (2110.0 * i as f64 / SR).fract() < 0.25 { 1.0 } else { -1.0 / 3.0 }).collect();
         for (shape, naive) in [(Shape::Saw, naive_saw), (Shape::Pulse { width: Fixed(0.25) }, naive_pulse)] {
-            let smooth = play(&[Part::Osc(Osc { shape, ..Osc::default() })], 0, 2110.0, &[4800]);
+            let smooth = play(&[Part::Osc(Osc { shape: shape.clone(), ..Osc::default() })], 0, 2110.0, &[4800]);
             let (smooth, naive) = (alias_energy(&smooth), alias_energy(&naive));
             assert!(smooth < naive / 10.0, "{shape:?}: {smooth} vs {naive}");
         }
@@ -911,5 +908,46 @@ mod tests {
                 prop_assert_eq!(a.to_bits(), b.to_bits());
             }
         }
+    }
+
+    #[test]
+    fn a_table_plays_its_values_in_order_and_loops() {
+        let values = [0.1, -0.7, 0.4, 1.0, -0.2];
+        let part = Part::Osc(Osc { shape: Shape::Table(values.into()), ..Osc::default() });
+        let mut patch = Patch::new(&[part], 0, SR).unwrap();
+        let (mut note, mut out) = (patch.note(), [0.0; 5_000]);
+        patch.start(&mut note, SR / 5.0);
+        patch.render(&mut note, &mut out);
+        assert_close(&out, |i| values[i % 5]);
+        for bad in [vec![], vec![0.0, f64::NAN]] {
+            let part = Part::Osc(Osc { shape: Shape::Table(bad.into()), ..Osc::default() });
+            assert_eq!(Patch::new(&[part], 0, SR).err(), Some(PatchError::BadTable { part: 0 }));
+        }
+    }
+
+    #[test]
+    fn noise_repeats_for_the_same_note_and_differs_for_others() {
+        let parts = [
+            Part::Noise { seed: 7 },
+            Part::Random { seed: 7 },
+            Part::Filter { pass: Pass::High, input: From(0), hz: Fixed(6_000.0), resonance: Fixed(0.7) },
+            Part::Mix(vec![(From(2), From(1))]),
+        ];
+        let play = |number: u32, blocks: &[usize]| {
+            let mut patch = Patch::new(&parts, 3, SR).unwrap();
+            let mut note = patch.note();
+            patch.start_numbered(&mut note, 440.0, number);
+            let mut whole = Vec::new();
+            for &n in blocks {
+                let mut out = vec![0.0; n];
+                patch.render(&mut note, &mut out);
+                whole.extend(out);
+            }
+            whole
+        };
+        let whole = play(3, &[1_000]);
+        assert_eq!(whole, play(3, &[1, 63, 65, 128, 743]));
+        assert_ne!(whole, play(4, &[1_000]));
+        assert!(whole.iter().any(|v| v.abs() > 0.1));
     }
 }

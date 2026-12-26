@@ -75,6 +75,8 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Save a song and hear the edit (`bun run play song.kdl`). Recorded from a private PipeWire server: edits swap without gaps and a broken save keeps playing.
 - [x] Find sound folders by their `voice.json`, readable without running code. Two folders with one name are both refused. Every demo and the imported song render byte-identical.
 - [x] Open songs whose sound is missing: silent track, settings kept, sound named with the reason. A misspelled sound name is now a warning, not an error.
+- [x] Patch parts for seeded noise, one random value per note, table waves and a low, band, high or gentle filter with a moving cutoff.
+- [x] JukeBox noise (`jukebox-noise`). All 15 types match Slarmoo's own synth within about 1 dB in most frequency bands, more only in the lowest band of random types. Of 168 songs, 143 now make sound (99 before) and 50 play every track (23 before).
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)

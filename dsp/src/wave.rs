@@ -1,0 +1,61 @@
+//! Purpose: run an oscillator through its cycles and draw the wave shapes.
+
+use crate::poly_blep;
+use std::f64::consts::TAU;
+
+pub struct Knobs<'a> {
+    pub pitch: &'a [f64],
+    pub phase: &'a [f64],
+    pub level: &'a [f64],
+    pub feedback: &'a [f64],
+}
+
+/// `wave` takes radians, cycles per sample and the index in this chunk.
+#[inline(always)]
+pub fn oscillate(
+    dest: &mut [f64],
+    knobs: Knobs,
+    scale: f64,
+    feedback: bool,
+    cycles: &mut f64,
+    last: &mut f64,
+    wave: impl Fn(f64, f64, usize) -> f64,
+) {
+    for (i, out) in dest.iter_mut().enumerate() {
+        let step = knobs.pitch[i] * scale;
+        let mut radians = TAU * *cycles + knobs.phase[i];
+        // Reading `last` makes each sample wait for the one before, so skip it when unused.
+        if feedback {
+            radians += knobs.feedback[i] * *last;
+        }
+        *out = finite(knobs.level[i] * wave(radians, step, i));
+        if feedback {
+            *last = *out;
+        }
+        *cycles = finite((*cycles + step).fract());
+    }
+}
+
+#[inline(always)]
+pub fn saw(cycles: f64, step: f64) -> f64 {
+    let t = cycles - cycles.floor();
+    2.0 * t - 1.0 - poly_blep(t, step.abs().min(0.5))
+}
+
+#[inline(always)]
+pub fn pulse(cycles: f64, step: f64, width: f64) -> f64 {
+    let width = width.clamp(0.01, 0.99);
+    (saw(cycles - width, step) - saw(cycles, step)) / (2.0 * width.max(1.0 - width))
+}
+
+#[inline(always)]
+pub fn table(values: &[f64], cycles: f64) -> f64 {
+    // The nudge keeps rounding from repeating a value when one is read per sample.
+    let at = (cycles - cycles.floor()) * values.len() as f64 + 1e-6;
+    values[at as usize % values.len()]
+}
+
+#[inline(always)]
+pub fn finite(v: f64) -> f64 {
+    if v.is_finite() { v } else { 0.0 }
+}

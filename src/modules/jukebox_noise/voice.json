@@ -1,0 +1,16 @@
+{
+	"id": "jukebox-noise",
+	"description": "The noise instrument from JukeBox and Slarmoo's Box. Root is the pitch that plays the noise at its own speed.",
+	"ownsEnvelope": true,
+	"params": [
+		{ "id": "wave", "label": "Wave", "min": 1, "max": 15, "default": 2, "integer": true },
+		{ "id": "root", "label": "Root", "min": 0, "max": 127, "default": 36, "integer": true },
+		{ "id": "twang", "label": "Twang", "min": 0, "max": 256, "default": 0 },
+		{ "id": "decay", "label": "Decay", "min": 0, "max": 256, "default": 0 },
+		{ "id": "linear", "label": "Linear", "min": 0, "max": 256, "default": 0 },
+		{ "id": "blip", "label": "Blip", "min": 0, "max": 256, "default": 0 },
+		{ "id": "punch", "label": "Punch", "min": 0, "max": 1, "default": 0, "integer": true },
+		{ "id": "fadeInMs", "label": "FadeInMs", "min": 0, "max": 1000, "default": 0 },
+		{ "id": "fadeOutMs", "label": "FadeOutMs", "min": 0, "max": 10000, "default": 10 }
+	]
+}

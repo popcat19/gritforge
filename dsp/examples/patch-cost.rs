@@ -1,5 +1,6 @@
 //! Purpose: time 64 patch notes against the handwritten fm-ratio voice, on one CPU thread.
 
+use gritforge_dsp::filter::Pass;
 use gritforge_dsp::patch::{Input::*, Osc, Part, Patch, Pitch, Shape, Stage};
 use gritforge_dsp::{Engine, Voice, EVENT_STRIDE, VOICE_FM_RATIO, VOICE_FM4, VOICE_KICK};
 use std::hint::black_box;
@@ -91,6 +92,10 @@ fn main() {
     });
     time_patch("drive then sine", &[Part::Osc(Osc { phase: From(1), ..Osc::default() }), Part::Drive { input: Fixed(0.3), drive: Fixed(6.0), level: Fixed(1.0) }]);
     time_patch("mix then sine", &[Part::Osc(Osc { phase: From(1), ..Osc::default() }), Part::Mix(vec![(Fixed(0.3), Fixed(0.5)); 4])]);
+    time_patch("noise", &[Part::Noise { seed: 1 }]);
+    let filter = |hz| Part::Filter { pass: Pass::Low, input: From(1), hz, resonance: Fixed(2.0) };
+    time_patch("filtered noise", &[filter(Fixed(2_000.0)), Part::Noise { seed: 1 }]);
+    time_patch("noise, moving filter", &[filter(From(2)), Part::Noise { seed: 1 }, Part::Fade { start: Fixed(8_000.0), end: Fixed(200.0), ms: Fixed(900.0) }]);
     for (name, shape) in [("sine", Shape::Sine), ("saw", Shape::Saw), ("pulse", Shape::Pulse { width: Fixed(0.25) })] {
         time_patch(name, &[Part::Osc(Osc { shape, ..Osc::default() })]);
     }

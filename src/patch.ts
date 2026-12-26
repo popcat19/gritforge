@@ -10,7 +10,8 @@ export type Stage = { ms: number; to: number; bend?: number };
 export type Part =
 	| {
 			type: "osc";
-			shape?: "sine" | "saw" | "pulse";
+			/** A list plays once per cycle, with no smoothing between its values. */
+			shape?: "sine" | "saw" | "pulse" | number[];
 			width?: Input;
 			/** Multiplies the note frequency. Ignored when `hz` is set. */
 			ratio?: Input;
@@ -25,7 +26,13 @@ export type Part =
 	| { type: "mix"; inputs: [input: Input, level: Input][] }
 	| { type: "curve"; points: [ms: number, hz: number][]; between?: "hz" | "semitones" }
 	| { type: "twang"; speed: Input; level?: Input }
-	| { type: "key-level"; hz: number; power: number };
+	| { type: "key-level"; hz: number; power: number }
+	/** Random values from -1 to 1. */
+	| { type: "noise"; seed: number }
+	/** One random value from 0 to 1 for the whole note. */
+	| { type: "random"; seed: number }
+	/** `resonance` is Q, 0.707 is flat. `soft` is a gentle low pass that ignores it. */
+	| { type: "filter"; pass: "low" | "band" | "high" | "soft"; input: Input; hz: Input; resonance?: Input };
 
 export type Patch = { parts: Record<string, Part>; output: string };
 
@@ -46,9 +53,13 @@ export function encodePatch({ parts, output }: Patch): number[] {
 		switch (part.type) {
 			case "osc": {
 				const shape = part.shape ?? "sine";
+				const wave = () => {
+					if (typeof shape !== "string") return [3, shape.length, ...shape];
+					return shape === "pulse" ? [2, ...input(part.width ?? 0.5)] : [shape === "saw" ? 1 : 0];
+				};
 				return [
 					0,
-					...(shape === "pulse" ? [2, ...input(part.width ?? 0.5)] : [shape === "saw" ? 1 : 0]),
+					...wave(),
 					...(part.hz === undefined ? [0, ...input(part.ratio ?? 1)] : [1, ...input(part.hz)]),
 					...input(part.phase ?? 0),
 					...input(part.feedback ?? 0),
@@ -69,6 +80,18 @@ export function encodePatch({ parts, output }: Patch): number[] {
 				return [6, ...input(part.speed), ...input(part.level ?? 1)];
 			case "key-level":
 				return [7, part.hz, part.power];
+			case "noise":
+				return [8, part.seed];
+			case "random":
+				return [9, part.seed];
+			case "filter":
+				return [
+					10,
+					["low", "band", "high", "soft"].indexOf(part.pass),
+					...input(part.input),
+					...input(part.hz),
+					...input(part.resonance ?? Math.SQRT1_2),
+				];
 		}
 	};
 	return [index(output), ...Object.values(parts).flatMap(encode)];

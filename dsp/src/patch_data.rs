@@ -1,6 +1,7 @@
 //! Purpose: read a patch from the flat list of numbers written by src/patch.ts.
 //! Layout: output part, then every part as a tag and its fields. An input is two numbers, a kind and a value.
 
+use crate::filter::Pass;
 use crate::patch::{Input, Osc, Part, Pitch, Shape, Stage};
 use crate::pitch::{Interpolation, PitchCurve};
 use std::sync::Arc;
@@ -45,6 +46,7 @@ impl Reader<'_> {
                     0 => Shape::Sine,
                     1 => Shape::Saw,
                     2 => Shape::Pulse { width: self.input()? },
+                    3 => Shape::Table(self.list(Self::number)?.into()),
                     _ => return None,
                 },
                 pitch: match self.index()? {
@@ -71,6 +73,18 @@ impl Reader<'_> {
             }
             6 => Part::Twang { speed: self.input()?, level: self.input()? },
             7 => Part::KeyLevel { hz: self.number()?, power: self.number()? },
+            8 => Part::Noise { seed: self.index()? as u32 },
+            9 => Part::Random { seed: self.index()? as u32 },
+            10 => {
+                let pass = match self.index()? {
+                    0 => Pass::Low,
+                    1 => Pass::Band,
+                    2 => Pass::High,
+                    3 => Pass::Soft,
+                    _ => return None,
+                };
+                Part::Filter { pass, input: self.input()?, hz: self.input()?, resonance: self.input()? }
+            }
             _ => return None,
         })
     }
@@ -127,11 +141,16 @@ mod tests {
         #[test]
         fn any_numbers_are_read_or_refused_without_a_panic(
             numbers in proptest::collection::vec(
-                prop_oneof![8 => (0u8..8).prop_map(f64::from), 1 => any::<f64>(), 1 => Just(4_294_967_295.0)], 0..60
+                prop_oneof![8 => (0u8..11).prop_map(f64::from), 1 => any::<f64>(), 1 => Just(4_294_967_295.0)], 0..60
             ),
         ) {
             if let Some((parts, output)) = read(&numbers) {
-                let _ = Patch::new(&parts, output, 48_000.0);
+                if let Ok(mut patch) = Patch::new(&parts, output, 48_000.0) {
+                    let (mut note, mut out) = (patch.note(), [0.0; 200]);
+                    patch.start(&mut note, 220.0);
+                    patch.render(&mut note, &mut out);
+                    prop_assert!(out.iter().all(|v| v.is_finite()));
+                }
             }
         }
     }

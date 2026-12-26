@@ -51,7 +51,7 @@ impl Player {
     pub fn render(&mut self, event: usize, freq: f64, len: usize, from: usize, to: usize) -> &[f64] {
         let slot = &mut self.slots[self.slot_of[event]];
         if slot.event != event || slot.at != from {
-            self.patch.start(&mut slot.note, freq);
+            self.patch.start_numbered(&mut slot.note, freq, event as u32);
             (slot.event, slot.at) = (event, 0);
         }
         while slot.at < from {
