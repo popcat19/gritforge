@@ -70,6 +70,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Listen to `demo-kick.kdl` and `demo-fm4.kdl`. The tunes sounded machine-written, so judge sounds on real songs. No verdict on the sounds themselves.
 - [x] Import JukeBox and Slarmoo's Box songs with their 4-operator FM (`bun run import:jukebox`). On a real 48 s song the difference from Slarmoo's own synth is -48 dB before its EQ and limiter, allowing for a one-sample offset. Across 15 algorithms and 24 feedback types, 348 of 360 pairs are within -30 dB. The rest are strong feedback loops.
 - [ ] Listen to an imported JukeBox FM song beside its export
+- [x] Keep the notes of JukeBox channels whose instrument has no matching sound, on silent tracks.
 - [x] Send patches from TS to Rust as data (`src/patch.ts`, `dsp/src/patch_data.rs`) and move `jukebox-fm` over. Every sample matches the old Rust version across 360 algorithm and feedback pairs and a real 48 s song.
 - [x] Save a song and hear the edit (`bun run play song.kdl`). Recorded from a private PipeWire server: edits swap without gaps and a broken save keeps playing.
 - [x] Find sound folders by their `voice.json`, readable without running code. Two folders with one name are both refused. Every demo and the imported song render byte-identical.

@@ -76,7 +76,7 @@ test("everything left out is listed, and silent operators are not", () => {
 		...song,
 		channels: [
 			{ ...channel, instruments: [messy, fm], patterns: [{ notes: [bent, bent] }], sequence: [1] },
-			{ type: "drum", name: "Hat", instruments: [{ type: "noise" }] },
+			{ type: "drum", name: "Hat", instruments: [] },
 			{ type: "mod", name: "", instruments: [{ type: "mod" }] },
 		],
 	});
@@ -92,9 +92,31 @@ test("everything left out is listed, and silent operators are not", () => {
 		"channel 1 Lead: fade out starts at the note's end instead of before it",
 		"channel 1 Lead: pitch bends are ignored (2 times)",
 		"channel 1 Lead: volume changes inside notes are ignored (2 times)",
-		"channel 2 Hat: skipped, noise instrument is not supported",
+		"channel 2 Hat: skipped, it has no instrument",
 		"channel 3 mod: skipped, automation is not supported",
 	]);
+});
+
+test("channels without a matching sound keep their notes, bars, volume and pan", () => {
+	const row = (pitch: number) => ({ pitches: [pitch], points: [point(0), point(2)] });
+	const { project, problems } = importJukebox({
+		...song,
+		channels: [
+			{ ...channel, name: "Strings", instruments: [{ type: "Picked String", volume: 0, pan: 50, effects: ["chorus"] }] },
+			{ ...channel, type: "drum", name: "Hat", instruments: [{ type: "noise" }], patterns: [{ notes: [row(0), row(11)] }] },
+		],
+	});
+	const [strings, hat] = project.tracks;
+	expect(strings).toMatchObject({ gain: 2, pan: 0.5, voice: { moduleId: "jukebox-picked-string", params: {} } });
+	expect(resolveTrackPattern(project, strings!)).toEqual(resolveTrackPattern(importJukebox(song).project, importJukebox(song).project.tracks[0]!));
+	expect(hat!.voice.moduleId).toBe("jukebox-noise");
+	expect(project.clips!["2 Hat 1"]!.notes.map((n) => n.pitch)).toEqual([36, 102]);
+	expect(problems.slice(1)).toEqual([
+		"channel 1 Strings: Picked String sound is not supported yet, its notes are kept on a silent track",
+		"channel 2 Hat: noise sound is not supported yet, its notes are kept on a silent track",
+		"channel 2 Hat: drum rows become pitches 36 to 102",
+	]);
+	expect(parseProjectKdl(formatProjectKdl(project))).toEqual(project);
 });
 
 test("unplayed patterns and channels are listed", () => {

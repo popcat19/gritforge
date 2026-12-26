@@ -116,13 +116,19 @@ describe("patches sent as data", () => {
 	});
 
 	test("every jukebox-fm algorithm and feedback type plays", async () => {
-		const p = song("jukebox-fm");
-		p.tracks[0]!.pattern = { length: PPQ / 8, notes: [{ start: 0, length: PPQ / 8, pitch: 57 }] };
+		// One track per feedback type, each with its own beat to be heard in.
+		const levels = { feedback: 9, ratio2: 2, ratio3: 3, ratio4: 7, level2: 9, level3: -4, level4: 2 };
+		const types = Array.from({ length: 24 }, (_, i) => i + 1);
+		const beat = 24000;
 		for (let algorithm = 1; algorithm <= 15; algorithm++) {
-			for (let feedbackType = 1; feedbackType <= 24; feedbackType++) {
-				p.tracks[0]!.voice.params = { algorithm, feedbackType, feedback: 9, ratio2: 2, ratio3: 3, ratio4: 7, level2: 9, level3: -4, level4: 2 };
-				const out = await render(p);
-				expect(out.every(Number.isFinite) && out.some((v) => Math.abs(v) > 0.002)).toBe(true);
+			const tracks = types.map((feedbackType, i) => ({
+				voice: { moduleId: "jukebox-fm", params: { algorithm, feedbackType, ...levels } },
+				pattern: { length: PPQ * 24, notes: [{ start: PPQ * i, length: PPQ / 8, pitch: 57 }] },
+			}));
+			const out = await render({ ...song("jukebox-fm"), tracks });
+			expect(out.every(Number.isFinite)).toBe(true);
+			for (const i of types.keys()) {
+				expect(out.subarray(i * beat, (i + 1) * beat).some((v) => Math.abs(v) > 0.002)).toBe(true);
 			}
 		}
 	});

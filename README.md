@@ -46,7 +46,7 @@ If a song names a sound you do not have, that track stays silent and its setting
 ## Not there yet
 
 - No window with a piano roll. Songs are text for now.
-- JukeBox songs keep only their 4-operator FM channels. The import lists what it left out.
+- JukeBox songs play only their 4-operator FM channels. Other channels keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
 - No effects, note bends or automation.
 
 What happens next: [roadmap.md](roadmap.md). How the code is laid out: [context.md](context.md).

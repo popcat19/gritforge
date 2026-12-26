@@ -24,6 +24,9 @@ const PARTS_PER_BEAT = 24;
 const FADE_TICKS_PER_BEAT = 48;
 // The source mixes through a limiter that raises quiet songs to about this much.
 const LIMITER_GAIN = 2;
+// Drum rows 0 to 11 are 6 semitones apart in the source. Starting at 36 keeps them audible with any other sound.
+const DRUM_PITCH = 36;
+const DRUM_STEP = 6;
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const objects = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
@@ -91,7 +94,7 @@ function otherSettings(instrument: Json, problem: (text: string) => void) {
 	if (number(instrument.pan, 0) !== 0 && number(instrument.panDelay, 0) !== 0) problem("pan delay is ignored");
 }
 
-function patternNotes(pattern: Json, ticksPerBeat: number, basePitch: number, problem: (text: string) => void): ProjectNote[] {
+function patternNotes(pattern: Json, ticksPerBeat: number, toPitch: (row: number) => number, problem: (text: string) => void): ProjectNote[] {
 	const toTicks = (tick: number) => Math.round((tick * PARTS_PER_BEAT) / ticksPerBeat) * (PPQ / PARTS_PER_BEAT);
 	const notes: ProjectNote[] = [];
 	for (const note of objects(pattern.notes)) {
@@ -113,7 +116,7 @@ function patternNotes(pattern: Json, ticksPerBeat: number, basePitch: number, pr
 		if (points.some((p) => clamp(number(p.volume, 100), 0, 100) !== volume)) problem("volume changes inside notes are ignored");
 		if (note.continuesLastPattern) problem("notes that continue across patterns restart");
 		for (const pitch of pitches) {
-			notes.push({ start, length, pitch: basePitch + pitch, ...(volume < 100 && { velocity: (volume / 100) ** 1.5 }) });
+			notes.push({ start, length, pitch: toPitch(pitch), ...(volume < 100 && { velocity: (volume / 100) ** 1.5 }) });
 		}
 	}
 	return notes;
@@ -148,17 +151,25 @@ export function importJukebox(song: unknown): JukeboxImport {
 		}
 		const instruments = objects(channel.instruments);
 		const instrument = instruments[0];
-		if (!instrument || instrument.type !== "FM" || channel.type === "drum") {
-			problem(`skipped, ${name(instrument?.type) || "an empty"} instrument is not supported`);
+		const type = name(instrument?.type);
+		if (!instrument || !type) {
+			problem("skipped, it has no instrument");
 			continue;
 		}
 		if (instruments.length > 1) problem(`only the first of ${instruments.length} instruments plays`);
-		otherSettings(instrument, problem);
+		const supported = type === "FM";
+		if (supported) otherSettings(instrument, problem);
+		else problem(`${type} sound is not supported yet, its notes are kept on a silent track`);
+		const drum = channel.type === "drum";
+		if (drum) problem(`drum rows become pitches ${DRUM_PITCH} to ${DRUM_PITCH + 11 * DRUM_STEP}`);
+		const toPitch = (row: number) => (drum ? DRUM_PITCH + DRUM_STEP * row : basePitch + row);
 		const track: ProjectTrack = {
 			name: label,
 			gain: LIMITER_GAIN * 2 ** (0.1428 * number(instrument.volume, 0)) * number(song.masterGain, 1) ** 2,
 			pan: clamp(number(instrument.pan, 0) / 100, -1, 1),
-			voice: { moduleId: "jukebox-fm", params: fmParams(instrument, tempo, problem) },
+			voice: supported
+				? { moduleId: "jukebox-fm", params: fmParams(instrument, tempo, problem) }
+				: { moduleId: `jukebox-${type.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, params: {} },
 			placements: [],
 		};
 		const patterns = objects(channel.patterns);
@@ -167,7 +178,7 @@ export function importJukebox(song: unknown): JukeboxImport {
 			const pattern = typeof id === "number" ? patterns[id - 1] : undefined;
 			if (!pattern) continue;
 			const clip = `${label} ${id}`;
-			project.clips![clip] ??= { length: barTicks, notes: patternNotes(pattern, ticksPerBeat, basePitch, problem) };
+			project.clips![clip] ??= { length: barTicks, notes: patternNotes(pattern, ticksPerBeat, toPitch, problem) };
 			track.placements!.push({ clip, at: bar * barTicks });
 		}
 		const unplayed = patterns.filter((p, i) => objects(p.notes).length > 0 && !sequence.includes(i + 1)).length;
