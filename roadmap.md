@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
-| Core | M3 | Flat DSP node graph | A small patch gives identical output at any block size |
+| Core | M3 | Flat DSP node graph | Oscillator part covers sine, saw, pulse, fixed Hz and pitch curves |
 
 ## Milestones
 
@@ -61,6 +61,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Add `fm-ratio` in TS and Rust: modulator follows the note, FM amount fades in ms. `fm` songs unchanged.
 - [x] Listen to `demo-fm-pluck.kdl`. Verdict: plain character, but works.
 - [x] Skip runs of 64 notes that miss the current block. Output unchanged. A 32,768-note, 3 minute sine song drops from 0.147 to 0.038 ms mean per block.
+- [x] Play a patch as a flat sorted list of parts (`cd dsp && cargo test patch`). Output is identical at any block size, notes never allocate, and loops need a one-sample wire. 64 notes cost 0.22 ms per 128-sample block against 0.26 ms for handwritten `fm-ratio`.
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
