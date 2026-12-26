@@ -54,6 +54,11 @@ Why: debug by rendering and asserting. No click path to reproduce a bug. A host 
 - Sound checks use math, not ears: beat frequency, range, sample values.
 - Ears confirm. Tests decide.
 
+## README
+
+- One screen. A newcomer hears a song within two minutes.
+- A commit that changes how Gritforge is used updates `README.md` too.
+
 ## Gritforge only
 
 - LLM-built. Optional Gridforge ports are hand-written.

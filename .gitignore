@@ -1,7 +1,5 @@
 node_modules
-out.wav
-out-lead.wav
+out*.wav
+my-song.kdl
 samples/
-out-amen.wav
-out-project.wav
 dsp/target/
