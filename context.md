@@ -72,6 +72,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/bin/bench.rs`: Purpose: native timing of the dumped stress workload.
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.
 - `src/invariants.test.ts`: Purpose: seeded fast-check invariants for KDL round-trip and TS block rendering across the full voice registry, plus WASM parity for voices implemented in both backends.
+- `src/song-file.ts`: Purpose: open a song file with everything a render needs, or list its problems with line numbers.
+- `src/live-player.ts`: Purpose: loop a song and swap in an edited version without stopping or clicking.
+- `src/play-cli.ts`: Purpose: loop a song through the speakers and play edits as soon as the file is saved. Needs PipeWire's `pw-cat`.
 - `src/render-project-cli.ts`: Purpose: CLI that checks a project KDL file, then renders it to WAV unless `--check` is given.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
 - `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.

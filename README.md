@@ -4,9 +4,9 @@ Make music by editing text files. Change a number, hear the difference.
 
 ```
  JukeBox song ──┐
-                ├─→ song.kdl ─→ check ─→ WAV
- your own notes ┘       ↑
-                   edit in Helix
+                ├─→ song.kdl ─→ hear it live ─→ WAV
+ your own notes ┘       ↑             │
+                        └─ edit, save ┘
 ```
 
 ## Set up once
@@ -22,16 +22,17 @@ bun run build:dsp
 
 ```bash
 cp demo-fm4.kdl my-song.kdl
-bun run render:project my-song.kdl out.wav
-pw-play out.wav
+bun run play my-song.kdl
 ```
 
-Now open `my-song.kdl`, change `tempo`, save, and run the last two lines again.
+It loops. In another terminal, run `hx my-song.kdl`, change `tempo` and save. You hear the edit right away.
+If you save a mistake, the last good version keeps playing. Ctrl+C stops.
 
 ## Commands
 
 | I want to | Run |
 |---|---|
+| Hear a song and my edits (Linux with PipeWire) | `bun run play song.kdl` |
 | Find mistakes in a song | `bun run check song.kdl` |
 | Make a WAV | `bun run render:project song.kdl out.wav` |
 | Bring in a JukeBox or Slarmoo's Box song | `bun run import:jukebox song.json song.kdl` |

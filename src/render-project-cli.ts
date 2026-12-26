@@ -1,15 +1,11 @@
 #!/usr/bin/env bun
 // Purpose: check a project KDL file, then render it to WAV unless --check is given. Mono TS render or stereo Rust/WASM render with SoundFonts.
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { type Document, getLocation, InvalidKdlError, parse } from "@bgotink/kdl";
-import { createWasmRenderer, renderProjectWasmStereo, type WasmSoundFontMap } from "./dsp-wasm.ts";
-import type { Project } from "./project.ts";
-import { checkProject } from "./project-check.ts";
+import { writeFileSync } from "node:fs";
+import { createWasmRenderer, renderProjectWasmStereo } from "./dsp-wasm.ts";
 import { wav16, wav16Stereo } from "./render.ts";
 import { renderProject } from "./render-project.ts";
-import { soundFontProblem } from "./soundfont-file.ts";
+import { describeProblem, openSong, readEngine, type Song } from "./song-file.ts";
 
 const SR = 44100;
 const args = process.argv.slice(2);
@@ -22,50 +18,18 @@ if (!inPath || (!outPath && !checkOnly)) {
 	process.exit(1);
 }
 
-type Position = { line: number; column: number };
-
-function report(severity: 1 | 2, message: string, at?: Position) {
-	const place = at ? `${inPath}:${at.line}:${at.column}` : inPath;
-	console.error(`${place}: ${severity === 1 ? "error" : "warning"}: ${message}`);
-}
-
-function parseSource(text: string): Document {
-	try {
-		return parse(text, { storeLocations: true });
-	} catch (error) {
-		if (!(error instanceof InvalidKdlError)) throw error;
-		for (const part of error.flat()) report(1, part.message, part.start);
-		process.exit(1);
-	}
-}
-
-const baseDir = dirname(resolve(inPath));
-const { issues, stereo, project } = checkProject(parseSource(readFileSync(inPath, "utf8")), {
-	stereo: stereoFlag,
-	soundFontProblem: (spec) => soundFontProblem(spec, baseDir),
-});
-for (const { element, message, severity } of issues) report(severity, message, element && getLocation(element)?.start);
-if (!project || issues.some((issue) => issue.severity === 1)) process.exit(1);
-
-function loadSoundFonts(p: Project): WasmSoundFontMap {
-	const files = Object.entries(p.soundfonts ?? {});
-	return Object.fromEntries(files.map(([id, spec]) => [id, new Uint8Array(readFileSync(resolve(baseDir, spec.path)))]));
-}
-
-async function run(p: Project) {
+async function run({ project, stereo, soundfonts }: Song) {
 	if (stereo) {
-		const wasmUrl = new URL("../dsp/target/wasm32-unknown-unknown/release/gritforge_dsp.wasm", import.meta.url);
-		const wasm = new Uint8Array(readFileSync(wasmUrl));
-		const soundfonts = loadSoundFonts(p);
+		const wasm = readEngine();
 		if (checkOnly) {
-			await createWasmRenderer(wasm, p, SR, 256, soundfonts);
+			await createWasmRenderer(wasm, project, SR, 256, soundfonts);
 		} else {
-			const { left, right } = await renderProjectWasmStereo(wasm, p, SR, soundfonts);
+			const { left, right } = await renderProjectWasmStereo(wasm, project, SR, soundfonts);
 			writeFileSync(outPath, wav16Stereo(left, right, SR));
 			console.log(`wrote ${outPath} (${left.length} stereo frames)`);
 		}
 	} else if (!checkOnly) {
-		const samples = renderProject(p, SR);
+		const samples = renderProject(project, SR);
 		writeFileSync(outPath, wav16(samples, SR));
 		console.log(`wrote ${outPath} (${samples.length} samples)`);
 	}
@@ -73,8 +37,11 @@ async function run(p: Project) {
 }
 
 try {
-	await run(project);
+	const { problems, song } = openSong(inPath, stereoFlag);
+	for (const problem of problems) console.error(describeProblem(inPath, problem));
+	if (!song) process.exit(1);
+	await run(song);
 } catch (error) {
-	report(1, error instanceof Error ? error.message : String(error));
+	console.error(describeProblem(inPath, { severity: 1, message: error instanceof Error ? error.message : String(error) }));
 	process.exit(1);
 }

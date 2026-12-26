@@ -8,6 +8,7 @@
 		"test:inspector": "bun run studio/inspector-browser.ts",
 		"render": "bun run src/render-cli.ts",
 		"chop": "bun run src/chop-cli.ts",
+		"play": "bun run src/play-cli.ts",
 		"render:project": "bun run src/render-project-cli.ts",
 		"import:jukebox": "bun run src/import-jukebox-cli.ts",
 		"check": "bun run src/render-project-cli.ts --check",
