@@ -12,6 +12,8 @@ export type Part =
 			type: "osc";
 			/** A list plays once per cycle, with no smoothing between its values. */
 			shape?: "sine" | "saw" | "pulse" | number[];
+			/** Averages the part of a list that each sample passes over, which removes most aliasing. */
+			smooth?: boolean;
 			width?: Input;
 			/** Multiplies the note frequency. Ignored when `hz` is set. */
 			ratio?: Input;
@@ -76,7 +78,7 @@ export function encodePatch({ parts, output }: Patch): number[] {
 			case "osc": {
 				const shape = part.shape ?? "sine";
 				const wave = () => {
-					if (typeof shape !== "string") return [3, shape.length, ...shape];
+					if (typeof shape !== "string") return [part.smooth ? 4 : 3, shape.length, ...shape];
 					return shape === "pulse" ? [2, ...input(part.width ?? 0.5)] : [shape === "saw" ? 1 : 0];
 				};
 				return [

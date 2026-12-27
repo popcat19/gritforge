@@ -3,8 +3,12 @@
 import { PPQ } from "../../kernel.ts";
 import type { EqBand, Project, ProjectNote, ProjectTrack } from "../../project.ts";
 import { NOISES } from "../jukebox_noise/waves.ts";
+import { chipWave } from "../jukebox_chip/waves.ts";
+import { MOVES, SHAPES } from "./envelopes.ts";
 import { type FilterPoint, makeUpAll, readPoints, readSimple, toBand } from "./filters.ts";
-import { FILTER_TYPES, MOVING_FILTERS } from "./note-filter.ts";
+import { FILTER_ENVELOPES, FILTER_TYPES, MOVING_FILTERS } from "./note-filter.ts";
+import { readUnison, unisonGain, unisonParams } from "./unison.ts";
+import { VOLUME_ENVELOPES } from "./volume.ts";
 import { join, type Pin, type Shift, type Tone, toneToNote } from "./moves.ts";
 
 type Json = Record<string, unknown>;
@@ -26,8 +30,14 @@ const FLATS: Record<string, string> = { "D♭": "C♯", "E♭": "D♯", "G♭": 
 const ENVELOPE_SPEEDS: Record<string, number> = {
 	twang: 32, "twang -1": 128, "twang 1": 32, "twang 2": 8, "twang 3": 2,
 	decay: 10, "decay -1": 40, "decay 1": 10, "decay 2": 7, "decay 3": 4,
-	linear: 32, blip: 6, punch: 1,
+	swell: 32, "swell -1": 128, "swell 1": 32, "swell 2": 8, "swell 3": 2,
+	fall: 2, "fall 1": 8, "fall 2": 4, "fall 3": 2,
+	linear: 32, "linear 1": 32, "linear 2": 8, "linear 3": 2,
+	blip: 6, "blip 1": 6, "blip 2": 16, "blip 3": 32,
+	punch: 1,
 };
+// Hz the source adds to some operators.
+const OPERATOR_SHIFTS: Record<string, number> = { "~1×": 1.5, "~2×": -1.3, "3.5×": -0.05, "~4×": -2.4, "~20×": -5 };
 // Song ticks are stored in 24ths of a beat.
 const PARTS_PER_BEAT = 24;
 const FADE_TICKS_PER_BEAT = 48;
@@ -41,14 +51,6 @@ const SHIFTS = [
 	1 / 2, 8 / 15, 9 / 16, 3 / 5, 5 / 8, 2 / 3, 32 / 45, 3 / 4, 4 / 5, 5 / 6, 8 / 9, 15 / 16, 1, 16 / 15, 9 / 8, 6 / 5, 5 / 4,
 	4 / 3, 45 / 32, 3 / 2, 8 / 5, 5 / 3, 16 / 9, 15 / 8, 2,
 ];
-// Envelopes that can move the pitch, by seconds times their speed.
-const PITCH_ENVELOPES: Record<string, (time: number) => number> = {
-	twang: (t) => 1 / (1 + t),
-	swell: (t) => 1 - 1 / (1 + t),
-	decay: (t) => 2 ** -t,
-	linear: (t) => Math.max(0, 1 - t / 16),
-};
-const FILTER_ENVELOPES = ["twang", "swell", "decay", "punch"];
 const VIBRATOS: Record<string, { depth: number; delay: number; shaky?: boolean }> = {
 	light: { depth: 0.15, delay: 0 },
 	delayed: { depth: 0.3, delay: 18.5 },
@@ -56,6 +58,13 @@ const VIBRATOS: Record<string, { depth: number; delay: number; shaky?: boolean }
 	shaky: { depth: 0.1, delay: 0, shaky: true },
 };
 const NEVER = 50;
+// Knobs that make a sound change during a note.
+const MOVING_KNOBS = new Set([
+	...VOLUME_ENVELOPES,
+	...FILTER_ENVELOPES.map((kind) => `filter${kind[0]!.toUpperCase()}${kind.slice(1)}`),
+	...[1, 2, 3, 4].flatMap((n) => [`level${n}Move`, `ratio${n}Move`]),
+	"feedbackMove", "startMs",
+]);
 const FILTER_TARGETS = ["noteFilterAllFreqs", "noteFilterFreq"];
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -81,7 +90,8 @@ function volumeEnvelopes(instrument: Json, kinds: string[], problem: (text: stri
 	const params = Object.fromEntries(kinds.map((kind) => [kind, 0]));
 	for (const envelope of objects(instrument.envelopes)) {
 		const { type, kind, speed } = envelopeKind(envelope);
-		if (movesPitch(envelope) || movesFilter(instrument, envelope) || kind === "note size") continue;
+		if (movesPitch(envelope) || movesFilter(instrument, envelope) || movesPart(instrument, envelope)) continue;
+		if (kind === "note size" || kind === "none") continue;
 		if (isPlainVolume(envelope) && params[kind] === 0 && speed > 0) params[kind] = kind === "punch" ? 1 : speed;
 		else problem(`envelope "${type}" on ${name(envelope.target)} is ignored`);
 	}
@@ -99,7 +109,7 @@ function fades(instrument: Json, tempo: number, problem: (text: string) => void)
 }
 
 const movesPitch = (envelope: Json) =>
-	(envelope.target === "pitchShift" || envelope.target === "detune") && !envelope.discrete && envelopeKind(envelope).kind in PITCH_ENVELOPES;
+	(envelope.target === "pitchShift" || envelope.target === "detune") && !envelope.discrete && envelopeKind(envelope).kind in SHAPES;
 
 /** Pitch shift and detune, with the envelopes that move them. */
 function pitchShift(instrument: Json, step: number): Shift {
@@ -114,7 +124,7 @@ function pitchShift(instrument: Json, step: number): Shift {
 			parts.reduce((sum, { semitones, envelopes }) => {
 				const amount = envelopes.reduce((product, envelope) => {
 					const { kind, speed } = envelopeKind(envelope);
-					const value = PITCH_ENVELOPES[kind]!(seconds * speed);
+					const value = SHAPES[kind]!(seconds * speed);
 					const [low, high] = bounds(envelope);
 					return product * (envelope.inverse ? high - (high - low) * value : low + (high - low) * value);
 				}, 1);
@@ -127,8 +137,32 @@ function pitchShift(instrument: Json, step: number): Shift {
 function movesFilter(instrument: Json, envelope: Json): boolean {
 	const kindOf = (e: Json) => `${envelopeKind(e).kind} ${FILTER_TARGETS.includes(String(e.target))}`;
 	const first = objects(instrument.envelopes).find((e) => kindOf(e) === kindOf(envelope));
-	const plain = !envelope.inverse && !envelope.discrete && bounds(envelope).join() === "0,1";
+	const alone = objects(instrument.envelopes).filter((e) => FILTER_TARGETS.includes(String(e.target)) && FILTER_ENVELOPES.includes(envelopeKind(e).kind)).length === 1;
+	const ranged = alone && envelopeKind(envelope).kind !== "punch" && bounds(envelope)[0] >= 0 && bounds(envelope)[1] > 0;
+	const plain = !envelope.inverse && !envelope.discrete && (ranged || bounds(envelope).join() === "0,1");
 	return FILTER_TARGETS.includes(String(envelope.target)) && FILTER_ENVELOPES.includes(envelopeKind(envelope).kind) && plain && first === envelope;
+}
+
+/** The knob an envelope moves inside the sound itself, as in `level2Move`. */
+function movedKnob(instrument: Json, envelope: Json): string | undefined {
+	const type = name(instrument.type);
+	if (type === "PWM" && envelope.target === "pulseWidth") return "width";
+	if (type !== "FM") return undefined;
+	if (envelope.target === "feedbackAmplitude") return "feedback";
+	const operator = number(envelope.index, 0) + 1;
+	if (envelope.target === "operatorAmplitude") return `level${operator}`;
+	return envelope.target === "operatorFrequency" ? `ratio${operator}` : undefined;
+}
+
+/** Whether the sound can follow this envelope. One counts per knob. */
+function movesPart(instrument: Json, envelope: Json): boolean {
+	const knob = movedKnob(instrument, envelope);
+	const { kind, speed } = envelopeKind(envelope);
+	if (!knob || envelope.discrete || !(speed > 0 || kind === "punch")) return false;
+	if (objects(instrument.envelopes).find((e) => movedKnob(instrument, e) === knob) !== envelope) return false;
+	if (knob === "width") return kind === "blip";
+	if (envelope.inverse || bounds(envelope).join() !== "0,1") return false;
+	return knob.startsWith("ratio") ? kind in SHAPES : MOVES.indexOf(kind) > 0;
 }
 
 type Filters = { eq: EqBand[]; gain: number; params: Record<string, number> };
@@ -151,9 +185,11 @@ function filters(instrument: Json, problem: (text: string) => void): Filters {
 	const fixed: FilterPoint[] = note.filter((_, i) => !inside.some((m) => m.i === i));
 
 	const params: Record<string, number> = {};
+	const [low, high] = envelopes.length === 1 ? bounds(envelopes[0]!) : [0, 1];
+	if (inside.length > 0 && low > 0) params.filterFloor = Number((low / high).toFixed(4));
 	for (const [n, { point }] of inside.entries()) {
 		params[`filter${n + 1}`] = FILTER_TYPES.indexOf(point.type);
-		params[`filter${n + 1}Hz`] = Number(point.hz.toFixed(1));
+		params[`filter${n + 1}Hz`] = Number((point.hz * high).toFixed(1));
 		params[`filter${n + 1}Gain`] = Number(point.gain.toFixed(4));
 	}
 	let louder = 1;
@@ -210,10 +246,20 @@ function fmParams(instrument: Json, tempo: number, problem: (text: string) => vo
 		params[`ratio${i + 1}`] = ratio === 0.12 ? 0.125 : ratio === 256 ? 250 : ratio || 1;
 		params[`level${i + 1}`] = shifted && level ? -level : level;
 		if (level === 0) continue;
-		if (shifted || ratio === 3.5) problem(`operator ${i + 1} at ${frequency} plays without its small Hz offset`);
+		if (OPERATOR_SHIFTS[frequency]) params[`shift${i + 1}`] = OPERATOR_SHIFTS[frequency];
 		if (op.waveform !== undefined && op.waveform !== "sine") problem(`operator ${i + 1} wave "${name(op.waveform)}" plays as a sine`);
 	}
 
+	for (const envelope of objects(instrument.envelopes)) {
+		if (!movesPart(instrument, envelope)) continue;
+		const { kind, speed } = envelopeKind(envelope);
+		const knob = movedKnob(instrument, envelope)!;
+		// Nothing to hear when the knob is at rest, or belongs to an operator that is off.
+		const operator = /\d/.exec(knob)?.[0];
+		if (!(operator ? params[`level${operator}`] : params.feedback) || (knob.startsWith("ratio") && params[knob] === 1)) continue;
+		params[`${knob}Move`] = MOVES.indexOf(kind);
+		params[`${knob}Speed`] = kind === "punch" ? 1 : speed;
+	}
 	return { ...params, ...volumeEnvelopes(instrument, ["twang"], problem), ...fades(instrument, tempo, problem) };
 }
 
@@ -226,15 +272,36 @@ function noiseWave(instrument: Json): number {
 function noiseParams(instrument: Json, root: number, tempo: number, problem: (text: string) => void): Record<string, number> {
 	const wave = noiseWave(instrument);
 	if (NOISES[wave]!.name !== name(instrument.wave)) problem(`noise "${name(instrument.wave)}" is unknown, using "white"`);
-	const unison = name(instrument.unison ?? "none");
-	if (unison !== "none") problem(`unison "${unison}" plays as one voice`);
+	return { wave: wave + 1, root, ...toneParams(instrument, tempo, problem) };
+}
+
+/** Knobs shared by every sound that can play several voices. */
+function toneParams(instrument: Json, tempo: number, problem: (text: string) => void): Record<string, number> {
+	const unison = readUnison(instrument);
+	if (!unison) problem(`unison "${name(instrument.unison)}" is unknown and plays as one voice`);
 	return {
-		wave: wave + 1,
-		root,
-		...volumeEnvelopes(instrument, ["twang", "decay", "linear", "blip", "punch"], problem),
+		...(unison && unison.voices + Math.abs(unison.offset) > 1 && unisonParams(unison)),
+		...volumeEnvelopes(instrument, VOLUME_ENVELOPES, problem),
 		...fades(instrument, tempo, problem),
 	};
 }
+
+const customWave = (instrument: Json) => Object.values((instrument.customChipWave ?? {}) as Record<string, unknown>).filter((v) => typeof v === "number");
+
+/** Params of a pulse, which may start with another width. */
+function pulseParams(instrument: Json): Record<string, number> {
+	const width = clamp(number(instrument.pulseWidth, 50), 1, 50) - number(instrument.decimalOffset, 0) / 100;
+	const envelope = objects(instrument.envelopes).find((e) => movesPart(instrument, e));
+	if (!envelope) return { width };
+	const [low, high] = bounds(envelope);
+	const [start, rest] = envelope.inverse ? [low, high] : [high, low];
+	return { width: width * rest, startWidth: width * start, startMs: Number((250 / Math.sqrt(envelopeKind(envelope).speed)).toFixed(2)) };
+}
+
+const SAMPLE = "sample";
+
+/** What an instrument is, with chips that play a recording set apart. */
+const soundType = (instrument: Json) => (instrument.type === "chip" && chipWave(name(instrument.wave)) === 0 ? SAMPLE : name(instrument.type));
 
 function otherSettings(instrument: Json, problem: (text: string) => void) {
 	const transition = name(instrument.transition ?? "normal");
@@ -307,16 +374,17 @@ export function importJukebox(song: unknown): JukeboxImport {
 		}
 		const instruments = objects(channel.instruments);
 		const instrument = instruments[0];
-		const type = name(instrument?.type);
+		const type = instrument ? soundType(instrument) : "";
 		if (!instrument || !type) {
 			problem("skipped, it has no instrument");
 			continue;
 		}
 		if (instruments.length > 1) problem(`only the first of ${instruments.length} instruments plays`);
 		const noise = type === "noise";
-		const plays = type === "FM" || noise;
+		const plays = ["FM", "noise", "chip", "custom chip", "PWM"].includes(type);
 		const filter = plays ? filters(instrument, problem) : { eq: [], gain: 1, params: {} };
 		if (plays) otherSettings(instrument, problem);
+		else if (type === SAMPLE) problem(`recording "${name(instrument.wave)}" is not in the song file, its notes are kept on a silent track`);
 		else problem(`${type} sound is not supported yet, its notes are kept on a silent track`);
 		const drum = channel.type === "drum";
 		if (drum) problem(`drum rows become pitches ${DRUM_PITCH} to ${DRUM_PITCH + 11 * DRUM_STEP}`);
@@ -324,15 +392,21 @@ export function importJukebox(song: unknown): JukeboxImport {
 		const voice = () => {
 			if (type === "FM") return { moduleId: "jukebox-fm", params: { ...fmParams(instrument, tempo, problem), ...filter.params } };
 			if (noise) return { moduleId: "jukebox-noise", params: { ...noiseParams(instrument, drum ? DRUM_PITCH : 12, tempo, problem), ...filter.params } };
+			const tone = () => ({ ...toneParams(instrument, tempo, problem), ...filter.params });
+			if (type === "chip") return { moduleId: "jukebox-chip", params: { wave: chipWave(name(instrument.wave)), ...tone() } };
+			if (type === "custom chip") return { moduleId: "jukebox-custom-chip", params: { ...Object.fromEntries(customWave(instrument).slice(0, 64).map((v, i) => [`s${i + 1}`, v])), ...tone() } };
+			if (type === "PWM") return { moduleId: "jukebox-pwm", params: { ...pulseParams(instrument), ...tone() } };
 			return { moduleId: `jukebox-${type.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, params: {} };
 		};
 		// In pitch channels the source levels noise from the song's key, not from a fixed pitch.
 		const keyGain = noise && !drum ? 2 ** ((basePitch - 12) / NOISES[noiseWave(instrument)]!.halving) : 1;
+		const unison = plays && type !== "FM" ? readUnison(instrument) : undefined;
+		const voicesGain = unison ? unisonGain(unison) : 1;
 		// Filters add up the same way on each track as on the whole song.
 		const eq = plays ? [...filter.eq, ...songEq.map(toBand)] : [];
 		const track: ProjectTrack = {
 			name: label,
-			gain: filter.gain * (plays ? makeUpAll(songEq) : 1) * keyGain * LIMITER_GAIN * 2 ** (0.1428 * number(instrument.volume, 0)) * number(song.masterGain, 1) ** 2,
+			gain: filter.gain * (plays ? makeUpAll(songEq) : 1) * keyGain * voicesGain * LIMITER_GAIN * 2 ** (0.1428 * number(instrument.volume, 0)) * number(song.masterGain, 1) ** 2,
 			pan: clamp(number(instrument.pan, 0) / 100, -1, 1),
 			voice: voice(),
 			...(eq.length > 0 && { eq }),
@@ -346,7 +420,7 @@ export function importJukebox(song: unknown): JukeboxImport {
 		const transition = name(instrument.transition ?? "normal");
 		const seamless = transition === "interrupt" || transition === "continue";
 		// Interrupting restarts the envelopes. Without any, the note only changes pitch.
-		const restarts = transition === "interrupt" && (shift.moving || Object.entries(track.voice.params).some(([k, v]) => k in ENVELOPE_SPEEDS && v > 0));
+		const restarts = transition === "interrupt" && (shift.moving || Object.entries(track.voice.params).some(([k, v]) => MOVING_KNOBS.has(k) && v > 0));
 		const sized = objects(instrument.envelopes).every((e) => envelopeKind(e).kind !== "note size" || e.target === "noteVolume");
 		const parsed = new Map<number, Chord[]>();
 		const bars = new Map<number, { tone: Tone; cut: boolean }[]>();

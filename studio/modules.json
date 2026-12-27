@@ -268,7 +268,31 @@
       "filterTwang": 0,
       "filterSwell": 0,
       "filterDecay": 0,
-      "filterPunch": 0
+      "filterPunch": 0,
+      "filterFall": 0,
+      "filterFloor": 0,
+      "shift1": 0,
+      "level1Move": 0,
+      "level1Speed": 32,
+      "ratio1Move": 0,
+      "ratio1Speed": 32,
+      "shift2": 0,
+      "level2Move": 0,
+      "level2Speed": 32,
+      "ratio2Move": 0,
+      "ratio2Speed": 32,
+      "shift3": 0,
+      "level3Move": 0,
+      "level3Speed": 32,
+      "ratio3Move": 0,
+      "ratio3Speed": 32,
+      "shift4": 0,
+      "level4Move": 0,
+      "level4Speed": 32,
+      "ratio4Move": 0,
+      "ratio4Speed": 32,
+      "feedbackMove": 0,
+      "feedbackSpeed": 32
     },
     "params": [
       {
@@ -465,6 +489,1212 @@
         "max": 1,
         "default": 0,
         "integer": true
+      },
+      {
+        "id": "filterFall",
+        "label": "FilterFall",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterFloor",
+        "label": "FilterFloor",
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      {
+        "id": "shift1",
+        "label": "Shift1",
+        "min": -20,
+        "max": 20,
+        "default": 0
+      },
+      {
+        "id": "level1Move",
+        "label": "Level1Move",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "level1Speed",
+        "label": "Level1Speed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      },
+      {
+        "id": "ratio1Move",
+        "label": "Ratio1Move",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "ratio1Speed",
+        "label": "Ratio1Speed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      },
+      {
+        "id": "shift2",
+        "label": "Shift2",
+        "min": -20,
+        "max": 20,
+        "default": 0
+      },
+      {
+        "id": "level2Move",
+        "label": "Level2Move",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "level2Speed",
+        "label": "Level2Speed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      },
+      {
+        "id": "ratio2Move",
+        "label": "Ratio2Move",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "ratio2Speed",
+        "label": "Ratio2Speed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      },
+      {
+        "id": "shift3",
+        "label": "Shift3",
+        "min": -20,
+        "max": 20,
+        "default": 0
+      },
+      {
+        "id": "level3Move",
+        "label": "Level3Move",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "level3Speed",
+        "label": "Level3Speed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      },
+      {
+        "id": "ratio3Move",
+        "label": "Ratio3Move",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "ratio3Speed",
+        "label": "Ratio3Speed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      },
+      {
+        "id": "shift4",
+        "label": "Shift4",
+        "min": -20,
+        "max": 20,
+        "default": 0
+      },
+      {
+        "id": "level4Move",
+        "label": "Level4Move",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "level4Speed",
+        "label": "Level4Speed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      },
+      {
+        "id": "ratio4Move",
+        "label": "Ratio4Move",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "ratio4Speed",
+        "label": "Ratio4Speed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      },
+      {
+        "id": "feedbackMove",
+        "label": "FeedbackMove",
+        "min": 0,
+        "max": 6,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "feedbackSpeed",
+        "label": "FeedbackSpeed",
+        "min": 0,
+        "max": 256,
+        "default": 32
+      }
+    ]
+  },
+  {
+    "id": "jukebox-chip",
+    "kind": "voice",
+    "defaultValues": {
+      "wave": 2,
+      "voices": 1,
+      "spread": 0,
+      "offset": 0,
+      "sign": 1,
+      "twang": 0,
+      "decay": 0,
+      "linear": 0,
+      "blip": 0,
+      "punch": 0,
+      "fadeInMs": 0,
+      "fadeOutMs": 10,
+      "filter1": 0,
+      "filter1Hz": 8000,
+      "filter1Gain": 0.7,
+      "filter2": 0,
+      "filter2Hz": 8000,
+      "filter2Gain": 0.7,
+      "filter3": 0,
+      "filter3Hz": 8000,
+      "filter3Gain": 0.7,
+      "filterTwang": 0,
+      "filterSwell": 0,
+      "filterDecay": 0,
+      "filterPunch": 0,
+      "filterFall": 0,
+      "filterFloor": 0
+    },
+    "params": [
+      {
+        "id": "wave",
+        "label": "Wave",
+        "min": 1,
+        "max": 87,
+        "default": 2,
+        "integer": true
+      },
+      {
+        "id": "voices",
+        "label": "Voices",
+        "min": 1,
+        "max": 9,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "spread",
+        "label": "Spread",
+        "min": -96,
+        "max": 96,
+        "default": 0
+      },
+      {
+        "id": "offset",
+        "label": "Offset",
+        "min": -96,
+        "max": 96,
+        "default": 0
+      },
+      {
+        "id": "sign",
+        "label": "Sign",
+        "min": -3,
+        "max": 3,
+        "default": 1
+      },
+      {
+        "id": "twang",
+        "label": "Twang",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "decay",
+        "label": "Decay",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "linear",
+        "label": "Linear",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "blip",
+        "label": "Blip",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "punch",
+        "label": "Punch",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "fadeInMs",
+        "label": "FadeInMs",
+        "min": 0,
+        "max": 1000,
+        "default": 0
+      },
+      {
+        "id": "fadeOutMs",
+        "label": "FadeOutMs",
+        "min": 0,
+        "max": 10000,
+        "default": 10
+      },
+      {
+        "id": "filter1",
+        "label": "Filter1",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter1Hz",
+        "label": "Filter1Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter1Gain",
+        "label": "Filter1Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter2",
+        "label": "Filter2",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter2Hz",
+        "label": "Filter2Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter2Gain",
+        "label": "Filter2Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter3",
+        "label": "Filter3",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter3Hz",
+        "label": "Filter3Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter3Gain",
+        "label": "Filter3Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filterTwang",
+        "label": "FilterTwang",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterSwell",
+        "label": "FilterSwell",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterDecay",
+        "label": "FilterDecay",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterPunch",
+        "label": "FilterPunch",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filterFall",
+        "label": "FilterFall",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterFloor",
+        "label": "FilterFloor",
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    ]
+  },
+  {
+    "id": "jukebox-custom-chip",
+    "kind": "voice",
+    "defaultValues": {
+      "s1": 24,
+      "s2": 24,
+      "s3": 23,
+      "s4": 22,
+      "s5": 21,
+      "s6": 21,
+      "s7": 20,
+      "s8": 19,
+      "s9": 18,
+      "s10": 18,
+      "s11": 17,
+      "s12": 16,
+      "s13": 15,
+      "s14": 15,
+      "s15": 14,
+      "s16": 13,
+      "s17": 12,
+      "s18": 12,
+      "s19": 11,
+      "s20": 10,
+      "s21": 9,
+      "s22": 9,
+      "s23": 8,
+      "s24": 7,
+      "s25": 6,
+      "s26": 6,
+      "s27": 5,
+      "s28": 4,
+      "s29": 3,
+      "s30": 3,
+      "s31": 2,
+      "s32": 1,
+      "s33": 0,
+      "s34": 0,
+      "s35": -1,
+      "s36": -2,
+      "s37": -3,
+      "s38": -3,
+      "s39": -4,
+      "s40": -5,
+      "s41": -6,
+      "s42": -6,
+      "s43": -7,
+      "s44": -8,
+      "s45": -9,
+      "s46": -9,
+      "s47": -10,
+      "s48": -11,
+      "s49": -12,
+      "s50": -12,
+      "s51": -13,
+      "s52": -14,
+      "s53": -15,
+      "s54": -15,
+      "s55": -16,
+      "s56": -17,
+      "s57": -18,
+      "s58": -18,
+      "s59": -19,
+      "s60": -20,
+      "s61": -21,
+      "s62": -21,
+      "s63": -22,
+      "s64": -23,
+      "voices": 1,
+      "spread": 0,
+      "offset": 0,
+      "sign": 1,
+      "twang": 0,
+      "decay": 0,
+      "linear": 0,
+      "blip": 0,
+      "punch": 0,
+      "fadeInMs": 0,
+      "fadeOutMs": 10,
+      "filter1": 0,
+      "filter1Hz": 8000,
+      "filter1Gain": 0.7,
+      "filter2": 0,
+      "filter2Hz": 8000,
+      "filter2Gain": 0.7,
+      "filter3": 0,
+      "filter3Hz": 8000,
+      "filter3Gain": 0.7,
+      "filterTwang": 0,
+      "filterSwell": 0,
+      "filterDecay": 0,
+      "filterPunch": 0,
+      "filterFall": 0,
+      "filterFloor": 0
+    },
+    "params": [
+      {
+        "id": "s1",
+        "label": "S1",
+        "min": -24,
+        "max": 24,
+        "default": 24,
+        "integer": true
+      },
+      {
+        "id": "s2",
+        "label": "S2",
+        "min": -24,
+        "max": 24,
+        "default": 24,
+        "integer": true
+      },
+      {
+        "id": "s3",
+        "label": "S3",
+        "min": -24,
+        "max": 24,
+        "default": 23,
+        "integer": true
+      },
+      {
+        "id": "s4",
+        "label": "S4",
+        "min": -24,
+        "max": 24,
+        "default": 22,
+        "integer": true
+      },
+      {
+        "id": "s5",
+        "label": "S5",
+        "min": -24,
+        "max": 24,
+        "default": 21,
+        "integer": true
+      },
+      {
+        "id": "s6",
+        "label": "S6",
+        "min": -24,
+        "max": 24,
+        "default": 21,
+        "integer": true
+      },
+      {
+        "id": "s7",
+        "label": "S7",
+        "min": -24,
+        "max": 24,
+        "default": 20,
+        "integer": true
+      },
+      {
+        "id": "s8",
+        "label": "S8",
+        "min": -24,
+        "max": 24,
+        "default": 19,
+        "integer": true
+      },
+      {
+        "id": "s9",
+        "label": "S9",
+        "min": -24,
+        "max": 24,
+        "default": 18,
+        "integer": true
+      },
+      {
+        "id": "s10",
+        "label": "S10",
+        "min": -24,
+        "max": 24,
+        "default": 18,
+        "integer": true
+      },
+      {
+        "id": "s11",
+        "label": "S11",
+        "min": -24,
+        "max": 24,
+        "default": 17,
+        "integer": true
+      },
+      {
+        "id": "s12",
+        "label": "S12",
+        "min": -24,
+        "max": 24,
+        "default": 16,
+        "integer": true
+      },
+      {
+        "id": "s13",
+        "label": "S13",
+        "min": -24,
+        "max": 24,
+        "default": 15,
+        "integer": true
+      },
+      {
+        "id": "s14",
+        "label": "S14",
+        "min": -24,
+        "max": 24,
+        "default": 15,
+        "integer": true
+      },
+      {
+        "id": "s15",
+        "label": "S15",
+        "min": -24,
+        "max": 24,
+        "default": 14,
+        "integer": true
+      },
+      {
+        "id": "s16",
+        "label": "S16",
+        "min": -24,
+        "max": 24,
+        "default": 13,
+        "integer": true
+      },
+      {
+        "id": "s17",
+        "label": "S17",
+        "min": -24,
+        "max": 24,
+        "default": 12,
+        "integer": true
+      },
+      {
+        "id": "s18",
+        "label": "S18",
+        "min": -24,
+        "max": 24,
+        "default": 12,
+        "integer": true
+      },
+      {
+        "id": "s19",
+        "label": "S19",
+        "min": -24,
+        "max": 24,
+        "default": 11,
+        "integer": true
+      },
+      {
+        "id": "s20",
+        "label": "S20",
+        "min": -24,
+        "max": 24,
+        "default": 10,
+        "integer": true
+      },
+      {
+        "id": "s21",
+        "label": "S21",
+        "min": -24,
+        "max": 24,
+        "default": 9,
+        "integer": true
+      },
+      {
+        "id": "s22",
+        "label": "S22",
+        "min": -24,
+        "max": 24,
+        "default": 9,
+        "integer": true
+      },
+      {
+        "id": "s23",
+        "label": "S23",
+        "min": -24,
+        "max": 24,
+        "default": 8,
+        "integer": true
+      },
+      {
+        "id": "s24",
+        "label": "S24",
+        "min": -24,
+        "max": 24,
+        "default": 7,
+        "integer": true
+      },
+      {
+        "id": "s25",
+        "label": "S25",
+        "min": -24,
+        "max": 24,
+        "default": 6,
+        "integer": true
+      },
+      {
+        "id": "s26",
+        "label": "S26",
+        "min": -24,
+        "max": 24,
+        "default": 6,
+        "integer": true
+      },
+      {
+        "id": "s27",
+        "label": "S27",
+        "min": -24,
+        "max": 24,
+        "default": 5,
+        "integer": true
+      },
+      {
+        "id": "s28",
+        "label": "S28",
+        "min": -24,
+        "max": 24,
+        "default": 4,
+        "integer": true
+      },
+      {
+        "id": "s29",
+        "label": "S29",
+        "min": -24,
+        "max": 24,
+        "default": 3,
+        "integer": true
+      },
+      {
+        "id": "s30",
+        "label": "S30",
+        "min": -24,
+        "max": 24,
+        "default": 3,
+        "integer": true
+      },
+      {
+        "id": "s31",
+        "label": "S31",
+        "min": -24,
+        "max": 24,
+        "default": 2,
+        "integer": true
+      },
+      {
+        "id": "s32",
+        "label": "S32",
+        "min": -24,
+        "max": 24,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "s33",
+        "label": "S33",
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "s34",
+        "label": "S34",
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "s35",
+        "label": "S35",
+        "min": -24,
+        "max": 24,
+        "default": -1,
+        "integer": true
+      },
+      {
+        "id": "s36",
+        "label": "S36",
+        "min": -24,
+        "max": 24,
+        "default": -2,
+        "integer": true
+      },
+      {
+        "id": "s37",
+        "label": "S37",
+        "min": -24,
+        "max": 24,
+        "default": -3,
+        "integer": true
+      },
+      {
+        "id": "s38",
+        "label": "S38",
+        "min": -24,
+        "max": 24,
+        "default": -3,
+        "integer": true
+      },
+      {
+        "id": "s39",
+        "label": "S39",
+        "min": -24,
+        "max": 24,
+        "default": -4,
+        "integer": true
+      },
+      {
+        "id": "s40",
+        "label": "S40",
+        "min": -24,
+        "max": 24,
+        "default": -5,
+        "integer": true
+      },
+      {
+        "id": "s41",
+        "label": "S41",
+        "min": -24,
+        "max": 24,
+        "default": -6,
+        "integer": true
+      },
+      {
+        "id": "s42",
+        "label": "S42",
+        "min": -24,
+        "max": 24,
+        "default": -6,
+        "integer": true
+      },
+      {
+        "id": "s43",
+        "label": "S43",
+        "min": -24,
+        "max": 24,
+        "default": -7,
+        "integer": true
+      },
+      {
+        "id": "s44",
+        "label": "S44",
+        "min": -24,
+        "max": 24,
+        "default": -8,
+        "integer": true
+      },
+      {
+        "id": "s45",
+        "label": "S45",
+        "min": -24,
+        "max": 24,
+        "default": -9,
+        "integer": true
+      },
+      {
+        "id": "s46",
+        "label": "S46",
+        "min": -24,
+        "max": 24,
+        "default": -9,
+        "integer": true
+      },
+      {
+        "id": "s47",
+        "label": "S47",
+        "min": -24,
+        "max": 24,
+        "default": -10,
+        "integer": true
+      },
+      {
+        "id": "s48",
+        "label": "S48",
+        "min": -24,
+        "max": 24,
+        "default": -11,
+        "integer": true
+      },
+      {
+        "id": "s49",
+        "label": "S49",
+        "min": -24,
+        "max": 24,
+        "default": -12,
+        "integer": true
+      },
+      {
+        "id": "s50",
+        "label": "S50",
+        "min": -24,
+        "max": 24,
+        "default": -12,
+        "integer": true
+      },
+      {
+        "id": "s51",
+        "label": "S51",
+        "min": -24,
+        "max": 24,
+        "default": -13,
+        "integer": true
+      },
+      {
+        "id": "s52",
+        "label": "S52",
+        "min": -24,
+        "max": 24,
+        "default": -14,
+        "integer": true
+      },
+      {
+        "id": "s53",
+        "label": "S53",
+        "min": -24,
+        "max": 24,
+        "default": -15,
+        "integer": true
+      },
+      {
+        "id": "s54",
+        "label": "S54",
+        "min": -24,
+        "max": 24,
+        "default": -15,
+        "integer": true
+      },
+      {
+        "id": "s55",
+        "label": "S55",
+        "min": -24,
+        "max": 24,
+        "default": -16,
+        "integer": true
+      },
+      {
+        "id": "s56",
+        "label": "S56",
+        "min": -24,
+        "max": 24,
+        "default": -17,
+        "integer": true
+      },
+      {
+        "id": "s57",
+        "label": "S57",
+        "min": -24,
+        "max": 24,
+        "default": -18,
+        "integer": true
+      },
+      {
+        "id": "s58",
+        "label": "S58",
+        "min": -24,
+        "max": 24,
+        "default": -18,
+        "integer": true
+      },
+      {
+        "id": "s59",
+        "label": "S59",
+        "min": -24,
+        "max": 24,
+        "default": -19,
+        "integer": true
+      },
+      {
+        "id": "s60",
+        "label": "S60",
+        "min": -24,
+        "max": 24,
+        "default": -20,
+        "integer": true
+      },
+      {
+        "id": "s61",
+        "label": "S61",
+        "min": -24,
+        "max": 24,
+        "default": -21,
+        "integer": true
+      },
+      {
+        "id": "s62",
+        "label": "S62",
+        "min": -24,
+        "max": 24,
+        "default": -21,
+        "integer": true
+      },
+      {
+        "id": "s63",
+        "label": "S63",
+        "min": -24,
+        "max": 24,
+        "default": -22,
+        "integer": true
+      },
+      {
+        "id": "s64",
+        "label": "S64",
+        "min": -24,
+        "max": 24,
+        "default": -23,
+        "integer": true
+      },
+      {
+        "id": "voices",
+        "label": "Voices",
+        "min": 1,
+        "max": 9,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "spread",
+        "label": "Spread",
+        "min": -96,
+        "max": 96,
+        "default": 0
+      },
+      {
+        "id": "offset",
+        "label": "Offset",
+        "min": -96,
+        "max": 96,
+        "default": 0
+      },
+      {
+        "id": "sign",
+        "label": "Sign",
+        "min": -3,
+        "max": 3,
+        "default": 1
+      },
+      {
+        "id": "twang",
+        "label": "Twang",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "decay",
+        "label": "Decay",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "linear",
+        "label": "Linear",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "blip",
+        "label": "Blip",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "punch",
+        "label": "Punch",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "fadeInMs",
+        "label": "FadeInMs",
+        "min": 0,
+        "max": 1000,
+        "default": 0
+      },
+      {
+        "id": "fadeOutMs",
+        "label": "FadeOutMs",
+        "min": 0,
+        "max": 10000,
+        "default": 10
+      },
+      {
+        "id": "filter1",
+        "label": "Filter1",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter1Hz",
+        "label": "Filter1Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter1Gain",
+        "label": "Filter1Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter2",
+        "label": "Filter2",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter2Hz",
+        "label": "Filter2Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter2Gain",
+        "label": "Filter2Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter3",
+        "label": "Filter3",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter3Hz",
+        "label": "Filter3Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter3Gain",
+        "label": "Filter3Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filterTwang",
+        "label": "FilterTwang",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterSwell",
+        "label": "FilterSwell",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterDecay",
+        "label": "FilterDecay",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterPunch",
+        "label": "FilterPunch",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filterFall",
+        "label": "FilterFall",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterFloor",
+        "label": "FilterFloor",
+        "min": 0,
+        "max": 1,
+        "default": 0
       }
     ]
   },
@@ -493,7 +1723,13 @@
       "filterTwang": 0,
       "filterSwell": 0,
       "filterDecay": 0,
-      "filterPunch": 0
+      "filterPunch": 0,
+      "filterFall": 0,
+      "filterFloor": 0,
+      "voices": 1,
+      "spread": 0,
+      "offset": 0,
+      "sign": 1
     },
     "params": [
       {
@@ -656,6 +1892,295 @@
         "max": 1,
         "default": 0,
         "integer": true
+      },
+      {
+        "id": "filterFall",
+        "label": "FilterFall",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterFloor",
+        "label": "FilterFloor",
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      {
+        "id": "voices",
+        "label": "Voices",
+        "min": 1,
+        "max": 9,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "spread",
+        "label": "Spread",
+        "min": -96,
+        "max": 96,
+        "default": 0
+      },
+      {
+        "id": "offset",
+        "label": "Offset",
+        "min": -96,
+        "max": 96,
+        "default": 0
+      },
+      {
+        "id": "sign",
+        "label": "Sign",
+        "min": -3,
+        "max": 3,
+        "default": 1
+      }
+    ]
+  },
+  {
+    "id": "jukebox-pwm",
+    "kind": "voice",
+    "defaultValues": {
+      "width": 50,
+      "startWidth": 50,
+      "startMs": 0,
+      "voices": 1,
+      "spread": 0,
+      "offset": 0,
+      "sign": 1,
+      "twang": 0,
+      "decay": 0,
+      "linear": 0,
+      "blip": 0,
+      "punch": 0,
+      "fadeInMs": 0,
+      "fadeOutMs": 10,
+      "filter1": 0,
+      "filter1Hz": 8000,
+      "filter1Gain": 0.7,
+      "filter2": 0,
+      "filter2Hz": 8000,
+      "filter2Gain": 0.7,
+      "filter3": 0,
+      "filter3Hz": 8000,
+      "filter3Gain": 0.7,
+      "filterTwang": 0,
+      "filterSwell": 0,
+      "filterDecay": 0,
+      "filterPunch": 0,
+      "filterFall": 0,
+      "filterFloor": 0
+    },
+    "params": [
+      {
+        "id": "width",
+        "label": "Width",
+        "min": 0,
+        "max": 50,
+        "default": 50
+      },
+      {
+        "id": "startWidth",
+        "label": "StartWidth",
+        "min": 0,
+        "max": 50,
+        "default": 50
+      },
+      {
+        "id": "startMs",
+        "label": "StartMs",
+        "min": 0,
+        "max": 1000,
+        "default": 0
+      },
+      {
+        "id": "voices",
+        "label": "Voices",
+        "min": 1,
+        "max": 9,
+        "default": 1,
+        "integer": true
+      },
+      {
+        "id": "spread",
+        "label": "Spread",
+        "min": -96,
+        "max": 96,
+        "default": 0
+      },
+      {
+        "id": "offset",
+        "label": "Offset",
+        "min": -96,
+        "max": 96,
+        "default": 0
+      },
+      {
+        "id": "sign",
+        "label": "Sign",
+        "min": -3,
+        "max": 3,
+        "default": 1
+      },
+      {
+        "id": "twang",
+        "label": "Twang",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "decay",
+        "label": "Decay",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "linear",
+        "label": "Linear",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "blip",
+        "label": "Blip",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "punch",
+        "label": "Punch",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "fadeInMs",
+        "label": "FadeInMs",
+        "min": 0,
+        "max": 1000,
+        "default": 0
+      },
+      {
+        "id": "fadeOutMs",
+        "label": "FadeOutMs",
+        "min": 0,
+        "max": 10000,
+        "default": 10
+      },
+      {
+        "id": "filter1",
+        "label": "Filter1",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter1Hz",
+        "label": "Filter1Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter1Gain",
+        "label": "Filter1Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter2",
+        "label": "Filter2",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter2Hz",
+        "label": "Filter2Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter2Gain",
+        "label": "Filter2Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter3",
+        "label": "Filter3",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter3Hz",
+        "label": "Filter3Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter3Gain",
+        "label": "Filter3Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filterTwang",
+        "label": "FilterTwang",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterSwell",
+        "label": "FilterSwell",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterDecay",
+        "label": "FilterDecay",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterPunch",
+        "label": "FilterPunch",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filterFall",
+        "label": "FilterFall",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterFloor",
+        "label": "FilterFloor",
+        "min": 0,
+        "max": 1,
+        "default": 0
       }
     ]
   },

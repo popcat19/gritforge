@@ -30,6 +30,12 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/modules/jukebox/moves.ts`: Purpose: turn JukeBox note pins, held notes, pitch envelopes and vibrato into lines inside Gritforge notes.
 - `src/modules/jukebox/filters.ts`: Purpose: read JukeBox and Slarmoo's Box filters as EQ bands, with the volume the source adds to make up for them.
 - `src/modules/jukebox/note-filter.ts`: Purpose: filters that move while a JukeBox or Slarmoo's Box note plays, as parts of its patch.
+- `src/modules/jukebox/envelopes.ts`: Purpose: the envelopes of JukeBox and Slarmoo's Box, as curves and as patch parts.
+- `src/modules/jukebox/volume.ts`: Purpose: how loud a JukeBox or Slarmoo's Box note is over time, as parts of its patch.
+- `src/modules/jukebox/unison.ts`: Purpose: play a JukeBox or Slarmoo's Box note with several voices side by side.
+- `src/modules/jukebox/tone.ts`: Purpose: what the chip, custom chip and pulse sounds of JukeBox and Slarmoo's Box share, from voices to volume.
+- `src/modules/jukebox/tone.test.ts`: Purpose: check that the JukeBox chip, custom chip and pulse sounds, their voices and moving FM parts sound as described.
+- `src/modules/jukebox_chip/waves.ts`: Purpose: the single-cycle chip waves of JukeBox and Slarmoo's Box.
 - `src/modules/jukebox/LICENSE.md`: Slarmoo's Box MIT license, the source of the FM tables and level formulas.
 - `src/modules/jukebox_noise/waves.ts`: Purpose: draw the noise tables of JukeBox and Slarmoo's Box, the same on every run.
 - `src/modules/jukebox_noise/waves.test.ts`: Purpose: check that every JukeBox noise table is drawn as in the source, and the same on every run.

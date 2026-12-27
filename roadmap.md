@@ -79,8 +79,11 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] JukeBox noise (`jukebox-noise`). All 15 types match Slarmoo's own synth within about 1 dB in most frequency bands, more only in the lowest band of random types. Of 168 songs, 143 now make sound (99 before) and 50 play every track (23 before).
 - [x] Bends, volume moves, held notes, seamless notes, vibrato, pitch shift and detune in JukeBox songs. All 168 songs convert and keep their length, and 107 of them change. In channels whose volume moves, loudness over time now matches Slarmoo's synth at 0.97 or better (0.14 to 0.82 before, leaving out one that already matched).
 - [x] Track `eq`, and JukeBox EQ and note filters. Settings match Slarmoo's own functions for all 1,618 filters tried. Soloed channels with filters got closer to its synth in 15 of 16 cases, median 9.8 to 2.8 dB, and the last one is 0.1 dB further off. Key octaves beyond 2 follow JukeBox, which allows 8, not Slarmoo's Box.
-- [ ] JukeBox chip, custom chip and pulse sounds. About 400 channels in the 168 songs are silent without them.
-- [ ] JukeBox FM envelopes on operator pitch and level, unison, and other operator waves
+- [x] JukeBox chip, custom chip and pulse sounds, with unison. Of 1,073 tracks in 168 songs, 786 now play (460 before) and 64 songs play every track (50 before). Seven whole songs were compared with the same channels in Slarmoo's synth and without effects Gritforge lacks. They differ by 0.4 to 4.3 dB, and all got closer.
+- [ ] JukeBox Picked String, harmonics, drumset and spectrum sounds. 202 tracks.
+- [ ] JukeBox reverb, chorus, echo and bitcrusher
+- [x] JukeBox FM envelopes on operator level, ratio and feedback, and the small Hz offsets. They were why imported FM sounded too bright: above 5 kHz one song went from 3 to 6 dB too loud to within 1 dB.
+- [ ] JukeBox operator waves other than sine
 - [x] `hat`, `snare` and `filter-bass` as patches (`demo-drums.kdl`).
 - [x] Attack, decay, sustain and release knobs on those three, from one shared `adsr()` in `src/patch.ts`. Defaults stay within 0.2 dB of the first version.
 - [ ] Listen to `hat`, `snare`, `filter-bass` and `jukebox-noise` on a real song

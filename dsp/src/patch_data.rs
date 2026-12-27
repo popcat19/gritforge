@@ -47,6 +47,7 @@ impl Reader<'_> {
                     1 => Shape::Saw,
                     2 => Shape::Pulse { width: self.input()? },
                     3 => Shape::Table(self.list(Self::number)?.into()),
+                    4 => Shape::smooth(&self.list(Self::number)?),
                     _ => return None,
                 },
                 pitch: match self.index()? {

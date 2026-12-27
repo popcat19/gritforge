@@ -65,6 +65,21 @@ pub fn table(values: &[f64], cycles: f64) -> f64 {
     values[at as usize % values.len()]
 }
 
+/// `sums` holds the running total before each value, then the total of all.
+#[inline(always)]
+pub fn smooth_table(sums: &[f64], cycles: f64, step: f64) -> f64 {
+    let count = sums.len() - 1;
+    let start = cycles - cycles.floor();
+    let total = |cycles: f64| {
+        let at = (cycles - cycles.floor()) * count as f64;
+        let i = (at as usize).min(count - 1);
+        cycles.floor() * sums[count] + sums[i] + (sums[i + 1] - sums[i]) * (at - i as f64)
+    };
+    // Below this the difference would be mostly rounding.
+    let step = if step.abs() < 1e-7 { 1e-7 } else { step };
+    (total(start + step) - total(start)) / (step * count as f64)
+}
+
 #[inline(always)]
 pub fn finite(v: f64) -> f64 {
     if v.is_finite() { v } else { 0.0 }

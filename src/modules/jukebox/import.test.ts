@@ -5,6 +5,7 @@ import { resolveTrackPattern } from "../../project.ts";
 import { formatProjectKdl, parseProjectKdl } from "../../project-kdl.ts";
 import { resolve } from "../voice-module.ts";
 import { getVoiceModule } from "../registry.ts";
+import { CHIP_WAVES } from "../jukebox_chip/waves.ts";
 import { importJukebox } from "./import.ts";
 
 const point = (tick: number, volume = 100, pitchBend = 0) => ({ tick, volume, pitchBend });
@@ -55,7 +56,7 @@ test("FM settings map to in-range voice parameters", () => {
 		moduleId: "jukebox-fm",
 		params: {
 			algorithm: 13, feedbackType: 1, feedback: 3,
-			ratio1: 1, ratio2: 2, ratio3: 0.125, ratio4: 7,
+			ratio1: 1, ratio2: 2, ratio3: 0.125, ratio4: 7, shift2: -1.3,
 			level1: 15, level2: -9, level3: 4, level4: 0,
 			twang: 4, fadeInMs: 0, fadeOutMs: 50,
 		},
@@ -70,7 +71,7 @@ test("everything left out is listed, and silent operators are not", () => {
 		effects: ["panning", "reverb"],
 		eqFilter: [{ type: "low-pass" }],
 		fadeOutTicks: -3,
-		envelopes: [...fm.envelopes, { target: "operatorAmplitude", envelope: "swell" }],
+		envelopes: [...fm.envelopes, { target: "operatorAmplitude", envelope: "flare" }],
 	};
 	const { project, problems } = importJukebox({
 		...song,
@@ -85,9 +86,8 @@ test("everything left out is listed, and silent operators are not", () => {
 		"song: limiter is replaced by a fixed gain of 2",
 		"channel 1 Lead: only the first of 2 instruments plays",
 		'channel 1 Lead: effect "reverb" is ignored',
-		"channel 1 Lead: operator 2 at ~2× plays without its small Hz offset",
 		'channel 1 Lead: operator 3 wave "triangle" plays as a sine',
-		'channel 1 Lead: envelope "swell" on operatorAmplitude is ignored',
+		'channel 1 Lead: envelope "flare" on operatorAmplitude is ignored',
 		"channel 1 Lead: fade out starts at the note's end instead of before it",
 		"channel 2 Hat: skipped, it has no instrument",
 		"channel 3 mod: skipped, automation is not supported",
@@ -136,9 +136,10 @@ test("noise keeps its wave, volume envelopes and level in any key", () => {
 		"channel 1 Lead: fade out starts at the note's end instead of before it",
 	]);
 	const drum = convert("drum", { ...noise, wave: "purple", unison: "vary", envelopes: [envelope("twang 2")] });
-	expect(drum.project.tracks[0]).toMatchObject({ gain: 2, voice: { params: { wave: 2, root: 36, twang: 8 } } });
+	expect(drum.project.tracks[0]).toMatchObject({ voice: { params: { wave: 2, root: 36, twang: 8, voices: 2, spread: 0.002, offset: 0, sign: 1.6 } } });
+	// Two voices at 0.85 each, against one at 1.4 that counts twice.
+	expect(drum.project.tracks[0]!.gain).toBeCloseTo((2 * 2 * 0.85) / 1.4, 10);
 	expect(drum.problems).toContain('channel 1 Lead: noise "purple" is unknown, using "white"');
-	expect(drum.problems).toContain('channel 1 Lead: unison "vary" plays as one voice');
 });
 
 test("unplayed patterns and channels are listed", () => {
@@ -265,6 +266,52 @@ test("an envelope range that is upside down counts as the whole range", () => {
 	const envelopes = [{ target: "noteVolume", envelope: "twang", perEnvelopeSpeed: 40, perEnvelopeLowerBound: 1.9, perEnvelopeUpperBound: 1 }];
 	const { project } = importJukebox({ ...song, channels: [{ ...channel, instruments: [{ ...plain, envelopes }] }] });
 	expect(project.tracks[0]!.voice.params.twang).toBe(40);
+});
+
+const convertOne = (instrument: object) => {
+	const { project, problems } = importJukebox({ ...song, channels: [{ ...channel, instruments: [{ volume: 0, fadeOutTicks: 1, ...instrument }] }] });
+	expect(parseProjectKdl(formatProjectKdl(project))).toEqual(project);
+	const track = project.tracks[0]!;
+	return { track, params: track.voice.params, problems: problems.slice(1) };
+};
+
+test("chip, drawn and pulse instruments get their own sounds", () => {
+	const chip = convertOne({ type: "chip", wave: "modbox piccolo", unison: "recurve" });
+	expect(chip.track.voice).toMatchObject({ moduleId: "jukebox-chip", params: { voices: 2, spread: 0.005 } });
+	expect(CHIP_WAVES[chip.params.wave! - 1]!.name).toBe("modbox piccolo");
+	const customChipWave = Array.from({ length: 64 }, (_, i) => (i < 20 ? 24 : -8));
+	const drawn = convertOne({ type: "custom chip", wave: "square", customChipWave: { ...customChipWave } });
+	expect(drawn.track.voice).toMatchObject({ moduleId: "jukebox-custom-chip", params: { s1: 24, s20: 24, s21: -8, s64: -8 } });
+	const blip = { target: "pulseWidth", envelope: "blip", perEnvelopeSpeed: 25, inverse: true, perEnvelopeLowerBound: 0.5, perEnvelopeUpperBound: 1 };
+	const pulse = convertOne({ type: "PWM", pulseWidth: 40, envelopes: [blip] });
+	expect(pulse.track.voice).toMatchObject({ moduleId: "jukebox-pwm", params: { startWidth: 20, width: 40, startMs: 50 } });
+	expect([...chip.problems, ...drawn.problems, ...pulse.problems]).toEqual([]);
+	const custom = convertOne({ type: "chip", wave: "square", unison: "custom", unisonVoices: 3, unisonSpread: 12, unisonOffset: -12, unisonExpression: 1, unisonSign: -1 });
+	expect(custom.params).toMatchObject({ voices: 3, spread: 12, offset: -12, sign: -1 });
+	const recording = convertOne({ type: "chip", wave: "break.wav" });
+	expect(recording.track.voice).toEqual({ moduleId: "jukebox-sample", params: {} });
+	expect(recording.problems).toEqual(['channel 1 Lead: recording "break.wav" is not in the song file, its notes are kept on a silent track']);
+});
+
+test("envelopes inside an FM sound move its levels, ratios and feedback", () => {
+	const operators = ["1×", "3×", "2×", "1×"].map((frequency, i) => ({ frequency, amplitude: i === 2 ? 0 : 9 }));
+	const move = (target: string, envelope: string, index = 0, more = {}) => ({ target, envelope, index, perEnvelopeSpeed: 8, ...more });
+	const convert = (envelopes: object[]) => convertOne({ ...plain, operators, feedbackAmplitude: 5, fadeOutTicks: 1, envelopes });
+	const { params, problems } = convert([
+		move("operatorAmplitude", "swell", 1), move("operatorFrequency", "twang", 1), move("feedbackAmplitude", "punch"),
+		// A silent operator and one at the pitch of the note have nothing to move.
+		move("operatorAmplitude", "twang", 2), move("operatorFrequency", "twang", 0),
+	]);
+	expect(params).toMatchObject({ level2Move: 2, level2Speed: 8, ratio2Move: 1, ratio2Speed: 8, feedbackMove: 4 });
+	expect(Object.keys(params).filter((id) => /Move$/.test(id))).toHaveLength(3);
+	expect(problems).toEqual([]);
+	expect(convert([move("operatorAmplitude", "twang", 1, { inverse: true })]).problems).toEqual(['channel 1 Lead: envelope "twang" on operatorAmplitude is ignored']);
+});
+
+test("a filter envelope with a range keeps its floor", () => {
+	const envelopes = [{ target: "noteFilterAllFreqs", envelope: "fall", perEnvelopeSpeed: 2, perEnvelopeLowerBound: 0.6, perEnvelopeUpperBound: 0.8 }];
+	const { params } = convertOne({ ...plain, effects: ["note filter"], noteFilter: [{ type: "low-pass", cutoffHz: 1000, linearGain: 1 }], envelopes });
+	expect(params).toMatchObject({ filter1Hz: 800, filterFall: 2, filterFloor: 0.75 });
 });
 
 test("other JSON is rejected", () => {

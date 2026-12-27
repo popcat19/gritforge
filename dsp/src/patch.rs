@@ -3,7 +3,7 @@
 use crate::filter::{Filter, Pass};
 use crate::noise::Random;
 use crate::pitch::PitchCurve;
-use crate::wave::{finite, oscillate, pulse, saw, table, Feedback, Knobs};
+use crate::wave::{finite, oscillate, pulse, saw, smooth_table, table, Feedback, Knobs};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -27,6 +27,19 @@ pub enum Shape {
     Pulse { width: Input },
     /// One cycle reads every value once, with no smoothing between them.
     Table(Arc<[f64]>),
+    /// Same, but each sample is the average of what it passes over, which removes most aliasing. Make it with `Shape::smooth`.
+    Smooth(Arc<[f64]>),
+}
+
+impl Shape {
+    pub fn smooth(values: &[f64]) -> Shape {
+        let mut sum = 0.0;
+        let sums = values.iter().map(|v| {
+            sum += v;
+            sum
+        });
+        Shape::Smooth(std::iter::once(0.0).chain(sums).collect())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -354,6 +367,9 @@ impl Patch {
             if matches!(p, Part::Osc(Osc { shape: Shape::Table(values), .. }) if values.is_empty() || !values.iter().all(|v| v.is_finite())) {
                 return Err(PatchError::BadTable { part });
             }
+            if matches!(p, Part::Osc(Osc { shape: Shape::Smooth(sums), .. }) if sums.len() < 2 || !sums.iter().all(|v| v.is_finite())) {
+                return Err(PatchError::BadTable { part });
+            }
             if let Part::Steps { values, ms, repeat } = p {
                 let good = ms.is_finite() && *ms > 0.0 && !values.is_empty() && values.iter().all(|v| v.is_finite());
                 if !good || repeat.is_some_and(|r| r >= values.len()) {
@@ -577,6 +593,9 @@ impl Patch {
                             }
                             Shape::Table(values) => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, _, _| {
                                 table(values, radians / TAU)
+                            }),
+                            Shape::Smooth(sums) => oscillate(dest, knobs, scale, feedback, cycles, last, |radians, step, _| {
+                                smooth_table(sums, radians / TAU, step)
                             }),
                         }
                     }
@@ -1053,6 +1072,32 @@ mod tests {
         assert_close(&out, |i| values[i % 5]);
         for bad in [vec![], vec![0.0, f64::NAN]] {
             let part = Part::Osc(Osc { shape: Shape::Table(bad.into()), ..Osc::default() });
+            assert_eq!(Patch::new(&[part], 0, SR).err(), Some(PatchError::BadTable { part: 0 }));
+        }
+    }
+
+    #[test]
+    fn a_smooth_table_averages_what_each_sample_passes_over() {
+        let values = [1.0, -0.5, 0.25, -0.75, 0.6];
+        let play = |hz: f64| {
+            let part = Part::Osc(Osc { shape: Shape::smooth(&values), ..Osc::default() });
+            let mut patch = Patch::new(&[part], 0, SR).unwrap();
+            let (mut note, mut out) = (patch.note(), [0.0; 5_000]);
+            patch.start(&mut note, hz);
+            patch.render(&mut note, &mut out);
+            out
+        };
+        // Two values per sample, starting halfway through a cycle on every other round.
+        let pair = |i: usize| (values[2 * i % 5] + values[(2 * i + 1) % 5]) / 2.0;
+        assert_close(&play(SR * 2.0 / 5.0), pair);
+        // Slow notes settle on the values themselves, and a note above the sample rate stays finite.
+        let slow = play(SR / 5_000.0);
+        for (i, v) in values.iter().enumerate() {
+            assert!((slow[i * 1_000 + 500] - v).abs() < 1e-9);
+        }
+        assert!(play(SR * 3.7).iter().all(|v| v.abs() <= 1.0));
+        for bad in [vec![], vec![f64::INFINITY]] {
+            let part = Part::Osc(Osc { shape: Shape::smooth(&bad), ..Osc::default() });
             assert_eq!(Patch::new(&[part], 0, SR).err(), Some(PatchError::BadTable { part: 0 }));
         }
     }
