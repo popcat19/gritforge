@@ -2,6 +2,7 @@
 // Wiring tables and level formulas come from Slarmoo's Box, MIT, see LICENSE.md.
 
 import type { Input, Part, Patch } from "../../patch.ts";
+import { addNoteFilters } from "./note-filter.ts";
 
 type PerOp<T> = [T, T, T, T];
 
@@ -102,10 +103,11 @@ export function patch(v: Record<string, number>): Patch {
 		.slice(0, carriers)
 		.map((op): [Input, Input] => [`op${op}`, base * slider(levels[op - 1]!) * 2 ** (-DETUNE[op - 1]! / 48)]);
 
+	const sound: Record<string, Part> = { ...parts, ...phases, carriers: { type: "mix", inputs: outputs } };
+	const heard = addNoteFilters(sound, "carriers", v);
 	return {
 		parts: {
-			...parts,
-			...phases,
+			...sound,
 			keyLevel: { type: "key-level", hz: LEVEL_HZ, power: -0.25 },
 			twang: { type: "twang", speed: v.twang!, level: "keyLevel" },
 			fades: {
@@ -114,8 +116,7 @@ export function patch(v: Record<string, number>): Patch {
 				release: { ms: v.fadeOutMs!, to: 0, bend: -1.2 },
 				level: "twang",
 			},
-			carriers: { type: "mix", inputs: outputs },
-			out: { type: "mix", inputs: [["carriers", "fades"]] },
+			out: { type: "mix", inputs: [[heard, "fades"]] },
 		},
 		output: "out",
 	};

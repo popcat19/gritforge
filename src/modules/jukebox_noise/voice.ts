@@ -2,6 +2,7 @@
 // Level and envelope formulas come from Slarmoo's Box, MIT, see ../jukebox/LICENSE.md.
 
 import type { Input, Part, Patch } from "../../patch.ts";
+import { addNoteFilters } from "../jukebox/note-filter.ts";
 import { NOISES, noiseTable } from "./waves.ts";
 
 const TAU = 2 * Math.PI;
@@ -49,6 +50,6 @@ export function patch(v: Record<string, number>): Patch {
 	if (v.punch! > 0) shape("punch", { type: "envelope", stages: [{ ms: 0, to: 2 }, { ms: 100, to: 1 }], release });
 
 	parts.loud = { type: "mix", inputs: [[parts.soft ? "soft" : "noise", BASE * noise.level]] };
-	parts.out = { type: "mix", inputs: [["loud", level]] };
+	parts.out = { type: "mix", inputs: [[addNoteFilters(parts, "loud", v), level]] };
 	return { parts, output: "out" };
 }

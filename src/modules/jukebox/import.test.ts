@@ -60,7 +60,7 @@ test("FM settings map to in-range voice parameters", () => {
 			twang: 4, fadeInMs: 0, fadeOutMs: 50,
 		},
 	});
-	expect(resolve(getVoiceModule("jukebox-fm"), track.voice.params)).toEqual(track.voice.params);
+	expect(resolve(getVoiceModule("jukebox-fm"), track.voice.params)).toMatchObject(track.voice.params);
 });
 
 test("everything left out is listed, and silent operators are not", () => {
@@ -85,7 +85,6 @@ test("everything left out is listed, and silent operators are not", () => {
 		"song: limiter is replaced by a fixed gain of 2",
 		"channel 1 Lead: only the first of 2 instruments plays",
 		'channel 1 Lead: effect "reverb" is ignored',
-		"channel 1 Lead: EQ filter is ignored",
 		"channel 1 Lead: operator 2 at ~2× plays without its small Hz offset",
 		'channel 1 Lead: operator 3 wave "triangle" plays as a sine',
 		'channel 1 Lead: envelope "swell" on operatorAmplitude is ignored',
@@ -214,6 +213,58 @@ test("pitch shift, detune and vibrato move the notes", () => {
 	expect(Math.abs(end.at - 0.25 * 2.5 * 960)).toBeLessThanOrEqual(20);
 	expect(first({ vibrato: "custom", vibratoDepth: 0.24, vibratoSpeed: 5, vibratoDelay: 6 }).vibrato).toEqual([{ at: 240, hz: 0.5 / 0.14, depth: 0.24 }]);
 	expect(first({ vibrato: "custom", vibratoDepth: 0.24, vibratoSpeed: 5, vibratoDelay: 50 }).vibrato).toBeUndefined();
+});
+
+test("fixed filters become the EQ of the track, with the volume the source adds back", () => {
+	const filter = (type: string, cutoffHz: number, linearGain: number) => ({ type, cutoffHz, linearGain });
+	const instrument = {
+		...plain, effects: ["note filter"],
+		eqFilter: [filter("low-pass", 1000, 0.7071), filter("peak", 500, 0.0884)],
+		noteFilter: [filter("high-pass", 250, 1.4142)],
+	};
+	const convert = (settings: object, more: object = {}) => importJukebox({ ...song, ...more, channels: [{ ...channel, instruments: [{ ...instrument, ...settings }] }] });
+	const { project, problems } = convert({}, { songEq: [filter("peak", 2000, 2)] });
+	const [track] = project.tracks;
+	expect(track!.eq).toEqual([
+		{ type: "high-pass", hz: 250, resonance: 1.4142 },
+		{ type: "low-pass", hz: 1000, resonance: 0.7071 },
+		{ type: "peak", hz: 500, db: -21.07 },
+		{ type: "peak", hz: 2000, db: 6.02 },
+	]);
+	expect(problems.join()).not.toMatch(/filter|EQ/);
+	expect(parseProjectKdl(formatProjectKdl(project))).toEqual(project);
+	// Closing a low pass makes the source louder, up to three times.
+	const gain = (hz: number) => convert({ effects: [], eqFilter: [filter("low-pass", hz, 0.0884)] }).project.tracks[0]!.gain!;
+	expect(gain(125)).toBeCloseTo(6, 10);
+	expect(gain(1000)).toBeCloseTo(6, 10);
+	expect(gain(8000)).toBeLessThan(5);
+	// A note filter that is switched off does nothing.
+	expect(convert({ effects: [], eqFilter: [] }).project.tracks[0]!.eq).toBeUndefined();
+	// The old two sliders, at their most open.
+	expect(convert({ effects: [], eqFilterType: true, eqSimpleCut: 10, eqSimplePeak: 1 }).project.tracks[0]!.eq).toEqual([{ type: "low-pass", hz: 14711.4, resonance: 1 }]);
+});
+
+test("filters that an envelope moves become knobs of the sound", () => {
+	const points = [{ type: "low-pass", cutoffHz: 1000, linearGain: 1 }, { type: "peak", cutoffHz: 500, linearGain: 2 }];
+	const convert = (envelopes: object[]) => {
+		const instrument = { ...plain, effects: ["note filter"], noteFilter: points, envelopes };
+		const { project, problems } = importJukebox({ ...song, channels: [{ ...channel, instruments: [instrument] }] });
+		return { track: project.tracks[0]!, problems: problems.slice(1) };
+	};
+	const one = convert([{ target: "noteFilterFreq", envelope: "punch", index: 0 }]);
+	expect(one.track.voice.params).toMatchObject({ filter1: 1, filter1Hz: 1000, filter1Gain: 1, filterPunch: 1 });
+	expect(one.track.eq).toEqual([{ type: "peak", hz: 500, db: 6.02 }]);
+	const all = convert([{ target: "noteFilterAllFreqs", envelope: "twang", perEnvelopeSpeed: 8 }]);
+	expect(all.track.voice.params).toMatchObject({ filter1: 1, filter2: 3, filter2Hz: 500, filter2Gain: 2, filterTwang: 8 });
+	expect(all.track.eq).toBeUndefined();
+	expect([...one.problems, ...all.problems]).toEqual([]);
+	expect(convert([{ target: "noteFilterAllFreqs", envelope: "blip" }]).problems).toEqual(['channel 1 Lead: envelope "blip" on noteFilterAllFreqs is ignored']);
+});
+
+test("an envelope range that is upside down counts as the whole range", () => {
+	const envelopes = [{ target: "noteVolume", envelope: "twang", perEnvelopeSpeed: 40, perEnvelopeLowerBound: 1.9, perEnvelopeUpperBound: 1 }];
+	const { project } = importJukebox({ ...song, channels: [{ ...channel, instruments: [{ ...plain, envelopes }] }] });
+	expect(project.tracks[0]!.voice.params.twang).toBe(40);
 });
 
 test("other JSON is rejected", () => {

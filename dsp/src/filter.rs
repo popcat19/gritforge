@@ -35,12 +35,17 @@ impl Filter {
             return;
         }
         let g = (PI * (hz / sample_rate).clamp(1e-5, 0.49)).tan();
-        self.damping = 1.0 / resonance.clamp(0.5, 50.0);
+        self.damping = 1.0 / resonance.clamp(0.05, 50.0);
         let first = 1.0 / (1.0 + g * (g + self.damping));
         self.factors = [first, g * first, g * g * first];
     }
 
-    /// `resonance` is Q, from 0.5 to 50. 0.707 is flat.
+    /// Nothing is left ringing.
+    pub fn is_still(&self) -> bool {
+        self.memory == [0.0; 2]
+    }
+
+    /// `resonance` is Q, from 0.05 to 50. 0.707 is flat.
     #[inline(always)]
     pub fn next(&mut self, pass: Pass, input: f64, hz: f64, resonance: f64, sample_rate: f64) -> f64 {
         if hz != self.hz || resonance != self.resonance {

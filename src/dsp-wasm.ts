@@ -4,7 +4,7 @@
 import { resolve } from "./modules/voice-module.ts";
 import { findVoiceModule } from "./modules/registry.ts";
 import { encodePatch } from "./patch.ts";
-import { resolveTrackPattern, type Project } from "./project.ts";
+import { type EqBand, resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";
 import { prepareEvents } from "./render.ts";
 import { type Event, schedule } from "./schedule.ts";
@@ -17,6 +17,7 @@ type Exports = {
 	gf_params_ptr: (len: number) => number;
 	gf_add_track_params: (kind: number, nParams: number, gain: number, pan: number, nEvents: number) => number;
 	gf_moves_ptr: (nMoves: number) => number;
+	gf_eq_ptr: (nBands: number) => number;
 	gf_out_ptr: () => number;
 	gf_out_l_ptr: () => number;
 	gf_out_r_ptr: () => number;
@@ -26,6 +27,9 @@ type Exports = {
 const STRIDE = 6;
 // Layout is read by dsp/src/moves.rs. Change both together.
 const MOVE_STRIDE = 5;
+// And by dsp/src/eq.rs.
+const BAND_STRIDE = 3;
+const BANDS = ["low-pass", "high-pass", "peak"];
 const VOICE_SINE = 0;
 const VOICE_SAW_LEAD = 1;
 const VOICE_FM = 2;
@@ -55,6 +59,7 @@ export type TrackSpec = {
 	pan: number;
 	events: Float64Array;
 	moves?: Float64Array;
+	eq?: Float64Array;
 };
 
 function encodeMoves(events: Event[]): Float64Array {
@@ -64,6 +69,12 @@ function encodeMoves(events: Event[]): Float64Array {
 			...(e.volume ?? []).flatMap(({ at, to }) => [i, 1, at, to, 0]),
 			...(e.vibrato ?? []).flatMap(({ at, hz, depth }) => [i, 2, at, hz, depth]),
 		]),
+	);
+}
+
+function encodeEq(bands: EqBand[] = []): Float64Array {
+	return Float64Array.from(
+		bands.flatMap((b) => [BANDS.indexOf(b.type), b.hz, b.type === "peak" ? b.db : (b.resonance ?? Math.SQRT1_2)]),
 	);
 }
 
@@ -82,6 +93,7 @@ export function trackSpecs(
 	return p.tracks.flatMap((t) => {
 		const gain = t.gain ?? 1;
 		const pan = t.pan ?? 0;
+		const eq = encodeEq(t.eq);
 		const scheduled = schedule(resolveTrackPattern(p, t), p.tempo, sampleRate);
 		const prepared = prepareEvents(scheduled, sampleRate);
 
@@ -99,7 +111,7 @@ export function trackSpecs(
 				// For SF2 voices, slot 2 carries integer MIDI pitch rather than Hz.
 				events.set([pr.start, pr.end, ev.pitch, pr.vel, pr.atk, pr.rel], i * STRIDE);
 			});
-			return { kind: VOICE_SF2, params: [sfId, bank, preset, channel], gain, pan, events };
+			return { kind: VOICE_SF2, params: [sfId, bank, preset, channel], gain, pan, events, eq };
 		}
 
 		const m = findVoiceModule(t.voice.moduleId);
@@ -114,8 +126,8 @@ export function trackSpecs(
 			events.set([e.start, e.end, e.freq, e.vel, e.atk, release], i * STRIDE);
 		});
 		const moves = encodeMoves(scheduled);
-		if (m.patch) return { kind: VOICE_PATCH, params: encodePatch(m.patch(v)), gain, pan, events, moves };
-		return { kind: voice!.kind, params: voice!.params.map((id) => v[id]!), gain, pan, events, moves };
+		if (m.patch) return { kind: VOICE_PATCH, params: encodePatch(m.patch(v)), gain, pan, events, moves, eq };
+		return { kind: voice!.kind, params: voice!.params.map((id) => v[id]!), gain, pan, events, moves, eq };
 	});
 }
 
@@ -152,6 +164,10 @@ export async function createWasmRenderer(
 		if (t.moves?.length) {
 			const at = x.gf_moves_ptr(t.moves.length / MOVE_STRIDE);
 			new Float64Array(x.memory.buffer, at, t.moves.length).set(t.moves);
+		}
+		if (t.eq?.length) {
+			const at = x.gf_eq_ptr(t.eq.length / BAND_STRIDE);
+			new Float64Array(x.memory.buffer, at, t.eq.length).set(t.eq);
 		}
 	}
 	// The first call allocates note pools and schedules, which can move memory.

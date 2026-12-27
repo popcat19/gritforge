@@ -78,7 +78,9 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Patch parts for seeded noise, one random value per note, table waves and a low, band, high or gentle filter with a moving cutoff.
 - [x] JukeBox noise (`jukebox-noise`). All 15 types match Slarmoo's own synth within about 1 dB in most frequency bands, more only in the lowest band of random types. Of 168 songs, 143 now make sound (99 before) and 50 play every track (23 before).
 - [x] Bends, volume moves, held notes, seamless notes, vibrato, pitch shift and detune in JukeBox songs. All 168 songs convert and keep their length, and 107 of them change. In channels whose volume moves, loudness over time now matches Slarmoo's synth at 0.97 or better (0.14 to 0.82 before, leaving out one that already matched).
-- [ ] JukeBox EQ and note filters
+- [x] Track `eq`, and JukeBox EQ and note filters. Settings match Slarmoo's own functions for all 1,618 filters tried. Soloed channels with filters got closer to its synth in 15 of 16 cases, median 9.8 to 2.8 dB, and the last one is 0.1 dB further off. Key octaves beyond 2 follow JukeBox, which allows 8, not Slarmoo's Box.
+- [ ] JukeBox chip, custom chip and pulse sounds. About 400 channels in the 168 songs are silent without them.
+- [ ] JukeBox FM envelopes on operator pitch and level, unison, and other operator waves
 - [x] `hat`, `snare` and `filter-bass` as patches (`demo-drums.kdl`).
 - [x] Attack, decay, sustain and release knobs on those three, from one shared `adsr()` in `src/patch.ts`. Defaults stay within 0.2 dB of the first version.
 - [ ] Listen to `hat`, `snare`, `filter-bass` and `jukebox-noise` on a real song

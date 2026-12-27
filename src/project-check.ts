@@ -6,7 +6,7 @@ import { findVoiceModule, leftOut } from "./modules/registry.ts";
 import { normalizeParamValue, type ParamSpec } from "./modules/voice-module.ts";
 import { hasMoves } from "./pattern.ts";
 import { type Project, type ProjectSoundFont, type ProjectTrack, resolveTrackPattern } from "./project.ts";
-import { MOVE_NODES, ProjectKdlError, parseProjectDocument } from "./project-kdl.ts";
+import { EQ_NODES, MOVE_NODES, ProjectKdlError, parseProjectDocument } from "./project-kdl.ts";
 import type { SoundFontProblem } from "./soundfont-file.ts";
 
 // SF2 uses trackSpecs directly rather than the built-in module registry.
@@ -28,7 +28,7 @@ function rustOnly(id: string): boolean {
 
 export function needsStereo(p: Project): boolean {
 	const moves = (t: ProjectTrack) => resolveTrackPattern(p, t).notes.some(hasMoves);
-	return p.tracks.some((t) => rustOnly(t.voice.moduleId) || t.pan !== undefined || t.gain !== undefined || moves(t));
+	return p.tracks.some((t) => rustOnly(t.voice.moduleId) || t.pan !== undefined || t.gain !== undefined || !!t.eq?.length || moves(t));
 }
 
 export function bounds(p: ParamSpec): string {
@@ -43,7 +43,7 @@ function checkNumbers(node: Node): Issue[] {
 			issues.push({ element: entry.value, message: `${key} must be finite`, severity: 1 });
 		}
 	}
-	const known = node.children?.nodes.filter((n) => ["pattern", "place", "note", "voice", ...MOVE_NODES].includes(n.getName())) ?? [];
+	const known = node.children?.nodes.filter((n) => ["pattern", "place", "note", "voice", "eq", ...EQ_NODES, ...MOVE_NODES].includes(n.getName())) ?? [];
 	return [...issues, ...known.flatMap(checkNumbers)];
 }
 

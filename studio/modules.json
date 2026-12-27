@@ -255,7 +255,20 @@
       "level4": 0,
       "twang": 0,
       "fadeInMs": 0,
-      "fadeOutMs": 10
+      "fadeOutMs": 10,
+      "filter1": 0,
+      "filter1Hz": 8000,
+      "filter1Gain": 0.7,
+      "filter2": 0,
+      "filter2Hz": 8000,
+      "filter2Gain": 0.7,
+      "filter3": 0,
+      "filter3Hz": 8000,
+      "filter3Gain": 0.7,
+      "filterTwang": 0,
+      "filterSwell": 0,
+      "filterDecay": 0,
+      "filterPunch": 0
     },
     "params": [
       {
@@ -357,6 +370,101 @@
         "min": 0,
         "max": 10000,
         "default": 10
+      },
+      {
+        "id": "filter1",
+        "label": "Filter1",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter1Hz",
+        "label": "Filter1Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter1Gain",
+        "label": "Filter1Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter2",
+        "label": "Filter2",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter2Hz",
+        "label": "Filter2Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter2Gain",
+        "label": "Filter2Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter3",
+        "label": "Filter3",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter3Hz",
+        "label": "Filter3Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter3Gain",
+        "label": "Filter3Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filterTwang",
+        "label": "FilterTwang",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterSwell",
+        "label": "FilterSwell",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterDecay",
+        "label": "FilterDecay",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterPunch",
+        "label": "FilterPunch",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
       }
     ]
   },
@@ -372,7 +480,20 @@
       "blip": 0,
       "punch": 0,
       "fadeInMs": 0,
-      "fadeOutMs": 10
+      "fadeOutMs": 10,
+      "filter1": 0,
+      "filter1Hz": 8000,
+      "filter1Gain": 0.7,
+      "filter2": 0,
+      "filter2Hz": 8000,
+      "filter2Gain": 0.7,
+      "filter3": 0,
+      "filter3Hz": 8000,
+      "filter3Gain": 0.7,
+      "filterTwang": 0,
+      "filterSwell": 0,
+      "filterDecay": 0,
+      "filterPunch": 0
     },
     "params": [
       {
@@ -440,6 +561,101 @@
         "min": 0,
         "max": 10000,
         "default": 10
+      },
+      {
+        "id": "filter1",
+        "label": "Filter1",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter1Hz",
+        "label": "Filter1Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter1Gain",
+        "label": "Filter1Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter2",
+        "label": "Filter2",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter2Hz",
+        "label": "Filter2Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter2Gain",
+        "label": "Filter2Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filter3",
+        "label": "Filter3",
+        "min": 0,
+        "max": 3,
+        "default": 0,
+        "integer": true
+      },
+      {
+        "id": "filter3Hz",
+        "label": "Filter3Hz",
+        "min": 20,
+        "max": 20000,
+        "default": 8000
+      },
+      {
+        "id": "filter3Gain",
+        "label": "Filter3Gain",
+        "min": 0,
+        "max": 12,
+        "default": 0.7
+      },
+      {
+        "id": "filterTwang",
+        "label": "FilterTwang",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterSwell",
+        "label": "FilterSwell",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterDecay",
+        "label": "FilterDecay",
+        "min": 0,
+        "max": 256,
+        "default": 0
+      },
+      {
+        "id": "filterPunch",
+        "label": "FilterPunch",
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "integer": true
       }
     ]
   },

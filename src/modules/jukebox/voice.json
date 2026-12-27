@@ -1,6 +1,6 @@
 {
 	"id": "jukebox-fm",
-	"description": "The 4-operator FM instrument from JukeBox and Slarmoo's Box. A negative level flips that operator's wave.",
+	"description": "The 4-operator FM instrument from JukeBox and Slarmoo's Box. A negative level flips that operator's wave. Filters 1 to 3 are off (0), low-pass (1), high-pass (2) or peak (3), and the other filter knobs move them during a note.",
 	"ownsEnvelope": true,
 	"params": [
 		{ "id": "algorithm", "label": "Algorithm", "min": 1, "max": 15, "default": 1, "integer": true },
@@ -16,6 +16,19 @@
 		{ "id": "level4", "label": "Level4", "min": -15, "max": 15, "default": 0 },
 		{ "id": "twang", "label": "Twang", "min": 0, "max": 256, "default": 0 },
 		{ "id": "fadeInMs", "label": "FadeInMs", "min": 0, "max": 1000, "default": 0 },
-		{ "id": "fadeOutMs", "label": "FadeOutMs", "min": 0, "max": 10000, "default": 10 }
+		{ "id": "fadeOutMs", "label": "FadeOutMs", "min": 0, "max": 10000, "default": 10 },
+		{ "id": "filter1", "label": "Filter1", "min": 0, "max": 3, "default": 0, "integer": true },
+		{ "id": "filter1Hz", "label": "Filter1Hz", "min": 20, "max": 20000, "default": 8000 },
+		{ "id": "filter1Gain", "label": "Filter1Gain", "min": 0, "max": 12, "default": 0.7 },
+		{ "id": "filter2", "label": "Filter2", "min": 0, "max": 3, "default": 0, "integer": true },
+		{ "id": "filter2Hz", "label": "Filter2Hz", "min": 20, "max": 20000, "default": 8000 },
+		{ "id": "filter2Gain", "label": "Filter2Gain", "min": 0, "max": 12, "default": 0.7 },
+		{ "id": "filter3", "label": "Filter3", "min": 0, "max": 3, "default": 0, "integer": true },
+		{ "id": "filter3Hz", "label": "Filter3Hz", "min": 20, "max": 20000, "default": 8000 },
+		{ "id": "filter3Gain", "label": "Filter3Gain", "min": 0, "max": 12, "default": 0.7 },
+		{ "id": "filterTwang", "label": "FilterTwang", "min": 0, "max": 256, "default": 0 },
+		{ "id": "filterSwell", "label": "FilterSwell", "min": 0, "max": 256, "default": 0 },
+		{ "id": "filterDecay", "label": "FilterDecay", "min": 0, "max": 256, "default": 0 },
+		{ "id": "filterPunch", "label": "FilterPunch", "min": 0, "max": 1, "default": 0, "integer": true }
 	]
 }

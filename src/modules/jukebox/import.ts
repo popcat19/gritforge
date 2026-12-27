@@ -1,8 +1,10 @@
 // Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
 
 import { PPQ } from "../../kernel.ts";
-import type { Project, ProjectNote, ProjectTrack } from "../../project.ts";
+import type { EqBand, Project, ProjectNote, ProjectTrack } from "../../project.ts";
 import { NOISES } from "../jukebox_noise/waves.ts";
+import { type FilterPoint, makeUpAll, readPoints, readSimple, toBand } from "./filters.ts";
+import { FILTER_TYPES, MOVING_FILTERS } from "./note-filter.ts";
 import { join, type Pin, type Shift, type Tone, toneToNote } from "./moves.ts";
 
 type Json = Record<string, unknown>;
@@ -46,6 +48,7 @@ const PITCH_ENVELOPES: Record<string, (time: number) => number> = {
 	decay: (t) => 2 ** -t,
 	linear: (t) => Math.max(0, 1 - t / 16),
 };
+const FILTER_ENVELOPES = ["twang", "swell", "decay", "punch"];
 const VIBRATOS: Record<string, { depth: number; delay: number; shaky?: boolean }> = {
 	light: { depth: 0.15, delay: 0 },
 	delayed: { depth: 0.3, delay: 18.5 },
@@ -53,6 +56,7 @@ const VIBRATOS: Record<string, { depth: number; delay: number; shaky?: boolean }
 	shaky: { depth: 0.1, delay: 0, shaky: true },
 };
 const NEVER = 50;
+const FILTER_TARGETS = ["noteFilterAllFreqs", "noteFilterFreq"];
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const objects = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
@@ -66,12 +70,18 @@ const envelopeKind = (envelope: Json) => {
 	return { type, kind: type.replace(/ -?\d$/, ""), speed: number(envelope.perEnvelopeSpeed, ENVELOPE_SPEEDS[type] ?? 0) };
 };
 
+/** Lowest and highest value. The source ignores a range that is upside down. */
+function bounds(envelope: Json): [number, number] {
+	const [low, high] = [number(envelope.perEnvelopeLowerBound, 0), number(envelope.perEnvelopeUpperBound, 1)];
+	return low <= high ? [low, high] : [0, 1];
+}
+
 /** Volume envelopes the voice can play, as its params. Reports the others. */
 function volumeEnvelopes(instrument: Json, kinds: string[], problem: (text: string) => void): Record<string, number> {
 	const params = Object.fromEntries(kinds.map((kind) => [kind, 0]));
 	for (const envelope of objects(instrument.envelopes)) {
 		const { type, kind, speed } = envelopeKind(envelope);
-		if (movesPitch(envelope) || kind === "note size") continue;
+		if (movesPitch(envelope) || movesFilter(instrument, envelope) || kind === "note size") continue;
 		if (isPlainVolume(envelope) && params[kind] === 0 && speed > 0) params[kind] = kind === "punch" ? 1 : speed;
 		else problem(`envelope "${type}" on ${name(envelope.target)} is ignored`);
 	}
@@ -105,12 +115,57 @@ function pitchShift(instrument: Json, step: number): Shift {
 				const amount = envelopes.reduce((product, envelope) => {
 					const { kind, speed } = envelopeKind(envelope);
 					const value = PITCH_ENVELOPES[kind]!(seconds * speed);
-					const [low, high] = [number(envelope.perEnvelopeLowerBound, 0), number(envelope.perEnvelopeUpperBound, 1)];
+					const [low, high] = bounds(envelope);
 					return product * (envelope.inverse ? high - (high - low) * value : low + (high - low) * value);
 				}, 1);
 				return sum + semitones * amount;
 			}, 0),
 	};
+}
+
+/** Envelopes on filters. One kind can be used once, as each is a knob of the sound. */
+function movesFilter(instrument: Json, envelope: Json): boolean {
+	const kindOf = (e: Json) => `${envelopeKind(e).kind} ${FILTER_TARGETS.includes(String(e.target))}`;
+	const first = objects(instrument.envelopes).find((e) => kindOf(e) === kindOf(envelope));
+	const plain = !envelope.inverse && !envelope.discrete && bounds(envelope).join() === "0,1";
+	return FILTER_TARGETS.includes(String(envelope.target)) && FILTER_ENVELOPES.includes(envelopeKind(envelope).kind) && plain && first === envelope;
+}
+
+type Filters = { eq: EqBand[]; gain: number; params: Record<string, number> };
+
+/** Fixed filters become the EQ of the track. Those an envelope moves become knobs of the sound. */
+function filters(instrument: Json, problem: (text: string) => void): Filters {
+	const read = (kind: "eq" | "note") =>
+		instrument[`${kind}FilterType`] === true
+			? [readSimple(number(instrument[`${kind}SimpleCut`], 10), number(instrument[`${kind}SimplePeak`], 0))]
+			: readPoints(objects(instrument[`${kind}Filter`]));
+	const eq = read("eq");
+	const effects = Array.isArray(instrument.effects) ? instrument.effects.map(name) : [];
+	const note = effects.includes("note filter") ? read("note") : [];
+	const envelopes = objects(instrument.envelopes).filter((e) => movesFilter(instrument, e));
+	const reaches = (e: Json, i: number) => e.target === "noteFilterAllFreqs" || number(e.index, 0) === i;
+	const moving = note.flatMap((point, i) => (envelopes.some((e) => reaches(e, i)) ? [{ point, i }] : []));
+	if (moving.some(({ i }) => envelopes.some((e) => !reaches(e, i)))) problem("filters that move differently within a note move together");
+	if (moving.length > MOVING_FILTERS) problem(`only ${MOVING_FILTERS} filters move within a note`);
+	const inside = moving.slice(0, MOVING_FILTERS);
+	const fixed: FilterPoint[] = note.filter((_, i) => !inside.some((m) => m.i === i));
+
+	const params: Record<string, number> = {};
+	for (const [n, { point }] of inside.entries()) {
+		params[`filter${n + 1}`] = FILTER_TYPES.indexOf(point.type);
+		params[`filter${n + 1}Hz`] = Number(point.hz.toFixed(1));
+		params[`filter${n + 1}Gain`] = Number(point.gain.toFixed(4));
+	}
+	let louder = 1;
+	for (const envelope of envelopes) {
+		const { kind, speed } = envelopeKind(envelope);
+		if (inside.length > 0) params[`filter${kind[0]!.toUpperCase()}${kind.slice(1)}`] = kind === "punch" ? 1 : speed;
+		// The source plays a sound whose low pass closes a little louder.
+		if (note[number(envelope.index, 0)]?.type !== "low-pass") continue;
+		if (kind === "decay") louder = Math.max(louder, 1.25 + 0.025 * speed);
+		if (kind === "twang") louder = Math.max(louder, 1 + 0.02 * speed);
+	}
+	return { eq: [...fixed, ...eq].map(toBand), gain: makeUpAll(eq) * makeUpAll(note, louder), params };
 }
 
 function vibrato(instrument: Json, step: number, problem: (text: string) => void) {
@@ -129,8 +184,7 @@ function isPlainVolume(envelope: Json): boolean {
 	const plain =
 		!envelope.inverse &&
 		!envelope.discrete &&
-		number(envelope.perEnvelopeLowerBound, 0) === 0 &&
-		number(envelope.perEnvelopeUpperBound, 1) === 1;
+		bounds(envelope).join() === "0,1";
 	return envelope.target === "noteVolume" && plain;
 }
 
@@ -185,8 +239,7 @@ function noiseParams(instrument: Json, root: number, tempo: number, problem: (te
 function otherSettings(instrument: Json, problem: (text: string) => void) {
 	const transition = name(instrument.transition ?? "normal");
 	const effects = Array.isArray(instrument.effects) ? instrument.effects.map(name) : [];
-	for (const effect of effects) if (!["panning", "pitch shift", "detune", "vibrato"].includes(effect) && !(effect === "transition type" && transition !== "slide")) problem(`effect "${effect}" is ignored`);
-	if (Array.isArray(instrument.eqFilter) && instrument.eqFilter.length > 0) problem("EQ filter is ignored");
+	for (const effect of effects) if (!["panning", "pitch shift", "detune", "vibrato", "note filter"].includes(effect) && !(effect === "transition type" && transition !== "slide")) problem(`effect "${effect}" is ignored`);
 	if (number(instrument.pan, 0) !== 0 && number(instrument.panDelay, 0) !== 0) problem("pan delay is ignored");
 }
 
@@ -241,7 +294,7 @@ export function importJukebox(song: unknown): JukeboxImport {
 	const keyIndex = KEYS.indexOf(FLATS[key] ?? key);
 	if (keyIndex < 0) songProblem(`key "${key}" is unknown, using C`);
 	const basePitch = 12 + Math.max(0, keyIndex) + 12 * number(song.keyOctave, 0);
-	if (Array.isArray(song.songEq) && song.songEq.length > 0) songProblem("song EQ is ignored");
+	const songEq = readPoints(objects(song.songEq));
 	songProblem(`limiter is replaced by a fixed gain of ${LIMITER_GAIN}`);
 
 	const project: Project = { format: "gritforge-project", version: 1, tempo, clips: {}, tracks: [] };
@@ -261,23 +314,28 @@ export function importJukebox(song: unknown): JukeboxImport {
 		}
 		if (instruments.length > 1) problem(`only the first of ${instruments.length} instruments plays`);
 		const noise = type === "noise";
-		if (type === "FM" || noise) otherSettings(instrument, problem);
+		const plays = type === "FM" || noise;
+		const filter = plays ? filters(instrument, problem) : { eq: [], gain: 1, params: {} };
+		if (plays) otherSettings(instrument, problem);
 		else problem(`${type} sound is not supported yet, its notes are kept on a silent track`);
 		const drum = channel.type === "drum";
 		if (drum) problem(`drum rows become pitches ${DRUM_PITCH} to ${DRUM_PITCH + 11 * DRUM_STEP}`);
 		const toPitch = (row: number) => (drum ? DRUM_PITCH + DRUM_STEP * row : basePitch + row);
 		const voice = () => {
-			if (type === "FM") return { moduleId: "jukebox-fm", params: fmParams(instrument, tempo, problem) };
-			if (noise) return { moduleId: "jukebox-noise", params: noiseParams(instrument, drum ? DRUM_PITCH : 12, tempo, problem) };
+			if (type === "FM") return { moduleId: "jukebox-fm", params: { ...fmParams(instrument, tempo, problem), ...filter.params } };
+			if (noise) return { moduleId: "jukebox-noise", params: { ...noiseParams(instrument, drum ? DRUM_PITCH : 12, tempo, problem), ...filter.params } };
 			return { moduleId: `jukebox-${type.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, params: {} };
 		};
 		// In pitch channels the source levels noise from the song's key, not from a fixed pitch.
 		const keyGain = noise && !drum ? 2 ** ((basePitch - 12) / NOISES[noiseWave(instrument)]!.halving) : 1;
+		// Filters add up the same way on each track as on the whole song.
+		const eq = plays ? [...filter.eq, ...songEq.map(toBand)] : [];
 		const track: ProjectTrack = {
 			name: label,
-			gain: keyGain * LIMITER_GAIN * 2 ** (0.1428 * number(instrument.volume, 0)) * number(song.masterGain, 1) ** 2,
+			gain: filter.gain * (plays ? makeUpAll(songEq) : 1) * keyGain * LIMITER_GAIN * 2 ** (0.1428 * number(instrument.volume, 0)) * number(song.masterGain, 1) ** 2,
 			pan: clamp(number(instrument.pan, 0) / 100, -1, 1),
 			voice: voice(),
+			...(eq.length > 0 && { eq }),
 			placements: [],
 		};
 		const patterns = objects(channel.patterns);

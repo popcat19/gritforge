@@ -23,6 +23,7 @@ function prepareTracks(p: Project, sampleRate: number): PreparedTrack[] {
 		if (!module) return [];
 		const pattern = resolveTrackPattern(p, track);
 		if (pattern.notes.some(hasMoves)) throw new RangeError("only the Rust engine plays bend, volume and vibrato lines");
+		if (track.eq?.length) throw new RangeError("only the Rust engine plays an eq");
 		const events = prepareEvents(schedule(pattern, p.tempo, sampleRate), sampleRate);
 		return [{ voice: instantiate(module, track.voice.params), events }];
 	});

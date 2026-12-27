@@ -13,6 +13,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/pattern.test.ts`: Purpose: immutable Pattern and Note operation tests.
 - `src/schedule.ts`: Purpose: pattern to sample-position events via kernel time.
 - `src/note-moves.test.ts`: Purpose: check bend, volume and vibrato lines inside notes, from song text to sound.
+- `src/track-eq.test.ts`: Purpose: check a track's EQ and the moving filters of the JukeBox sounds, from song text to sound.
 - `src/voice.ts`: Purpose: Voice slot type, sine and polyBLEP saw voices, stack (detune layers) and distort (tanh) combinators.
 - `src/voice.test.ts`: Purpose: tests for saw, stack beating, and distort range.
 - `src/fm-voice.ts`: Purpose: two-operator FM voices, one with a fixed-Hz modulator and one with a pitch-following ratio and fading modulation.
@@ -27,6 +28,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `bunfig.toml`: Purpose: load the sound folders before any test runs.
 - `src/modules/jukebox/import.ts`: Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
 - `src/modules/jukebox/moves.ts`: Purpose: turn JukeBox note pins, held notes, pitch envelopes and vibrato into lines inside Gritforge notes.
+- `src/modules/jukebox/filters.ts`: Purpose: read JukeBox and Slarmoo's Box filters as EQ bands, with the volume the source adds to make up for them.
+- `src/modules/jukebox/note-filter.ts`: Purpose: filters that move while a JukeBox or Slarmoo's Box note plays, as parts of its patch.
 - `src/modules/jukebox/LICENSE.md`: Slarmoo's Box MIT license, the source of the FM tables and level formulas.
 - `src/modules/jukebox_noise/waves.ts`: Purpose: draw the noise tables of JukeBox and Slarmoo's Box, the same on every run.
 - `src/modules/jukebox_noise/waves.test.ts`: Purpose: check that every JukeBox noise table is drawn as in the source, and the same on every run.
@@ -78,6 +81,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/modules/drums.test.ts`: Purpose: check that the hat, snare and filtered bass are heard, end on time and follow their knobs.
 - `demo-drums.kdl`: sound check for `hat`, `snare` and `filter-bass`.
 - `dsp/src/moves.rs`: Purpose: pitch and volume that move while a note plays.
+- `dsp/src/eq.rs`: Purpose: a track's EQ, a row of fixed filters over everything the track plays.
 - `dsp/src/noise.rs`: Purpose: seeded random numbers, so noise plays the same way every time.
 - `dsp/src/filter.rs`: Purpose: a filter whose cutoff can move every sample without clicks or blowing up.
 - `dsp/src/wave.rs`: Purpose: run an oscillator through its cycles and draw the wave shapes.

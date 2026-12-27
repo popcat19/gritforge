@@ -1,6 +1,7 @@
 //! Purpose: block DSP engine mirroring src/render.ts and src/voice.ts plus stereo mix and SoundFont (.sf2) voices via rustysynth.
 //! Allocates at setup only. Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
 
+mod eq;
 pub mod filter;
 pub mod fm4;
 pub mod kick;
@@ -13,6 +14,7 @@ pub mod percussion;
 pub mod pitch;
 mod wave;
 
+use eq::{Eq, BAND_STRIDE};
 use moves::{Moves, MOVE_STRIDE};
 use patch::{Part, Patch, PatchError};
 use player::Player;
@@ -315,6 +317,9 @@ pub struct Track {
     /// What bends, swells and vibrates inside notes, see `moves`. Read together with `events`.
     pub moves: Vec<f64>,
     prepared_moves: Moves,
+    /// Bands over the whole track, see `eq`. Read together with `events`.
+    pub eq: Vec<f64>,
+    prepared_eq: Option<Eq>,
     spans: Vec<Span>,
     sf2: Option<Sf2State>,
     player: Option<Player>,
@@ -333,6 +338,8 @@ pub struct Engine {
     pub sf2_scratch: Vec<u8>,
     volume: Vec<f64>,
     pitch: Vec<f64>,
+    /// The mix so far, set aside while a track with an EQ plays alone. Mono, left, right.
+    aside: [Vec<f32>; 3],
 }
 
 impl Engine {
@@ -350,6 +357,7 @@ impl Engine {
             sf2_scratch: Vec::new(),
             volume: vec![0.0; max_block],
             pitch: vec![0.0; max_block],
+            aside: std::array::from_fn(|_| vec![0.0; max_block]),
         }
     }
 
@@ -400,6 +408,8 @@ impl Engine {
             events: vec![0.0; n_events * EVENT_STRIDE],
             moves: Vec::new(),
             prepared_moves: Moves::default(),
+            eq: Vec::new(),
+            prepared_eq: None,
             spans: Vec::with_capacity(n_events.div_ceil(GROUP_EVENTS)),
             sf2,
             player,
@@ -419,6 +429,13 @@ impl Engine {
         let sr = self.sample_rate;
         for tr in &mut self.tracks {
             let (pan_l, pan_r) = pan_gains(tr.gain, tr.pan);
+            if !tr.eq.is_empty() {
+                tr.prepared_eq.get_or_insert_with(|| Eq::new(&tr.eq, sr)).seek(block_start, frames);
+                for (mix, aside) in [&mut self.out, &mut self.out_l, &mut self.out_r].into_iter().zip(&mut self.aside) {
+                    std::mem::swap(mix, aside);
+                    mix[..frames].fill(0.0);
+                }
+            }
             if let Some(sf2) = tr.sf2.as_mut() {
                 sf2.ensure_schedule(&tr.events);
                 let active_frames = block_end.saturating_sub(block_start).min(frames);
@@ -433,6 +450,16 @@ impl Engine {
                         pan_l * norm,
                         pan_r * norm,
                     );
+                }
+                if let Some(eq) = tr.prepared_eq.as_mut() {
+                    eq.run(0, &mut self.out_l[..frames], sr);
+                    eq.run(1, &mut self.out_r[..frames], sr);
+                    for (mix, aside) in [&mut self.out, &mut self.out_l, &mut self.out_r].into_iter().zip(&mut self.aside) {
+                        std::mem::swap(mix, aside);
+                        for (mix, own) in mix[..frames].iter_mut().zip(&aside[..frames]) {
+                            *mix += own;
+                        }
+                    }
                 }
                 continue;
             }
@@ -509,6 +536,19 @@ impl Engine {
                             self.out_r[idx] += (s as f32) * pan_r;
                         }
                     }
+                }
+            }
+            if let Some(eq) = tr.prepared_eq.as_mut() {
+                // Everything else is mono until panned, so one pass is enough.
+                eq.run(0, &mut self.out[..frames], sr);
+                let (left, right) = pan_gains(1.0, tr.pan);
+                for (mix, aside) in [&mut self.out, &mut self.out_l, &mut self.out_r].into_iter().zip(&mut self.aside) {
+                    std::mem::swap(mix, aside);
+                }
+                for (i, own) in self.aside[0][..frames].iter().enumerate() {
+                    self.out[i] += own;
+                    self.out_l[i] += own * left;
+                    self.out_r[i] += own * right;
                 }
             }
         }
@@ -600,6 +640,19 @@ pub extern "C" fn gf_moves_ptr(n_moves: u32) -> *mut f64 {
         Some(track) => {
             track.moves.resize(n_moves as usize * MOVE_STRIDE, 0.0);
             track.moves.as_mut_ptr()
+        }
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Makes room for `n_bands * BAND_STRIDE` f64 slots on the track added last, for the host to fill.
+/// Can move memory, so fill the track's events first.
+#[no_mangle]
+pub extern "C" fn gf_eq_ptr(n_bands: u32) -> *mut f64 {
+    match engine().tracks.last_mut() {
+        Some(track) => {
+            track.eq.resize(n_bands as usize * BAND_STRIDE, 0.0);
+            track.eq.as_mut_ptr()
         }
         None => std::ptr::null_mut(),
     }

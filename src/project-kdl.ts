@@ -2,13 +2,15 @@
 
 import { type Document, format, type Identifier, type Node, parse, type Value } from "@bgotink/kdl";
 import { moveProblem, type Point, type Vibrato } from "./pattern.ts";
-import type {
-	Project,
-	ProjectClipPlacement,
-	ProjectNote,
-	ProjectPattern,
-	ProjectSoundFont,
-	ProjectTrack,
+import {
+	type EqBand,
+	eqProblem,
+	type Project,
+	type ProjectClipPlacement,
+	type ProjectNote,
+	type ProjectPattern,
+	type ProjectSoundFont,
+	type ProjectTrack,
 } from "./project.ts";
 
 export const HEADER = "gritforge-project";
@@ -22,6 +24,10 @@ export const NOTE_KEYS: ReadonlySet<string> = new Set<string>([...NOTE_REQUIRED,
 /** Lines inside a note, with the properties each one needs. */
 export const MOVE_KEYS = { bend: ["at", "to"], volume: ["at", "to"], vibrato: ["at", "hz", "depth"] } as const;
 export const MOVE_NODES = Object.keys(MOVE_KEYS) as (keyof typeof MOVE_KEYS)[];
+
+/** Bands inside a track's eq, with their properties. The first ones are required. */
+export const EQ_KEYS = { "low-pass": ["hz", "resonance"], "high-pass": ["hz", "resonance"], peak: ["hz", "db"] } as const;
+export const EQ_NODES = Object.keys(EQ_KEYS) as EqBand["type"][];
 
 function num(n: number, where: string): string {
 	if (!Number.isFinite(n)) throw new RangeError(`${where}: number must be finite, got ${n}`);
@@ -84,6 +90,17 @@ function trackBlock(t: ProjectTrack): string[] {
 	if (t.soundfont !== undefined) headParts.push(`soundfont=${JSON.stringify(t.soundfont)}`);
 	const head = `${headParts.join(" ")} {`;
 	const body: string[] = [`${INDENT}${["voice", JSON.stringify(t.voice.moduleId), ...params].join(" ")}`];
+	if (t.eq) {
+		body.push(`${INDENT}eq {`);
+		for (const band of t.eq) {
+			const values = EQ_KEYS[band.type].flatMap((k) => {
+				const v = (band as Record<string, unknown>)[k];
+				return v === undefined ? [] : [`${k}=${num(v as number, `${band.type}.${k}`)}`];
+			});
+			body.push(`${INDENT}${INDENT}${[band.type, ...values].join(" ")}`);
+		}
+		body.push(`${INDENT}}`);
+	}
 	if (t.pattern) {
 		body.push(`${INDENT}pattern length=${num(t.pattern.length, "pattern.length")} {`);
 		for (const line of t.pattern.notes.flatMap(noteLines)) body.push(`${INDENT}${INDENT}${line}`);
@@ -248,6 +265,21 @@ function parseSoundFont(node: Node): [string, ProjectSoundFont] {
 	return [id, sf];
 }
 
+function parseEq(node: Node): EqBand[] {
+	return onlyChildren(node, EQ_NODES).map((child) => {
+		const type = child.getName() as EqBand["type"];
+		const keys: readonly string[] = EQ_KEYS[type];
+		for (const key of child.getProperties().keys()) if (!keys.includes(key)) throw unknownProperty(child, key);
+		const hz = numProp(child, "hz", true);
+		const resonance = numProp(child, "resonance", false);
+		const band: EqBand =
+			type === "peak" ? { type, hz, db: numProp(child, "db", true) } : { type, hz, ...(resonance !== undefined && { resonance }) };
+		const problem = eqProblem(band);
+		if (problem) throw invalid(child, problem.message, problem.key);
+		return band;
+	});
+}
+
 function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>): ProjectTrack {
 	const nameArg = node.getArgument(0);
 	if (nameArg !== undefined && typeof nameArg !== "string") throw invalid(node, "track name must be a string", 0);
@@ -268,11 +300,13 @@ function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>)
 	const voice = kids.filter((k) => k.getName() === "voice");
 	const pattern = kids.filter((k) => k.getName() === "pattern");
 	const placeNodes = kids.filter((k) => k.getName() === "place");
+	const eq = kids.filter((k) => k.getName() === "eq");
 	const unknownNodes = kids
-		.filter((k) => k.getName() !== "voice" && k.getName() !== "pattern" && k.getName() !== "place")
+		.filter((k) => !["voice", "eq", "pattern", "place"].includes(k.getName()))
 		.map(serializeOpaqueNode);
 	if (voice.length !== 1)
 		throw new ProjectKdlError(`${at(node)}: needs exactly one voice`, voice[1]?.name ?? node.name);
+	if (eq.length > 1) throw new ProjectKdlError(`${at(node)}: at most one eq allowed`, eq[1]!.name);
 	if (pattern.length > 1) throw new ProjectKdlError(`${at(node)}: at most one inline pattern allowed`, pattern[1].name);
 	if (pattern.length === 1 && placeNodes.length > 0) {
 		throw new ProjectKdlError(`${at(node)}: cannot combine inline pattern and place nodes`, placeNodes[0].name);
@@ -293,6 +327,7 @@ function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>)
 	if (gain !== undefined) track.gain = gain;
 	if (pan !== undefined) track.pan = pan;
 	if (soundfont !== undefined) track.soundfont = soundfont;
+	if (eq[0]) track.eq = parseEq(eq[0]);
 	if (pattern.length === 1) {
 		const pat = pattern[0];
 		track.pattern = { length: numProp(pat, "length", true), notes: onlyChildren(pat, ["note"]).map(parseNote) };

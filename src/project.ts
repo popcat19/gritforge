@@ -22,12 +22,25 @@ export type ProjectClipPlacement = {
 	at: number;
 };
 
+/** Passes keep their side of `hz`, with `resonance` as Q (0.707 is flat). A peak raises or lowers what is around `hz`. */
+export type EqBand = { type: "low-pass" | "high-pass"; hz: number; resonance?: number } | { type: "peak"; hz: number; db: number };
+
+/** What is wrong with a band, and in which property. */
+export function eqProblem(band: EqBand): { key: string; message: string } | undefined {
+	if (!(band.hz >= 1 && band.hz <= 24000)) return { key: "hz", message: "hz must be 1..24000" };
+	if (band.type === "peak") return Math.abs(band.db) <= 60 ? undefined : { key: "db", message: "db must be -60..60" };
+	const { resonance = 1 } = band;
+	return resonance >= 0.05 && resonance <= 50 ? undefined : { key: "resonance", message: "resonance must be 0.05..50" };
+}
+
 export type ProjectTrack = {
 	name?: string;
 	gain?: number;
 	pan?: number;
 	soundfont?: string;
 	voice: ProjectVoice;
+	/** Runs over everything the track plays, in order. */
+	eq?: EqBand[];
 	pattern?: ProjectPattern;
 	placements?: ProjectClipPlacement[];
 	unknownNodes?: string[];

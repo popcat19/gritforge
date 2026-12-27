@@ -8,7 +8,7 @@ import { positionAt } from "authoring-kit/source";
 import { voiceModules } from "./modules/registry.ts";
 import type { ProjectSoundFont } from "./project.ts";
 import { bounds, checkProject, soundFontKeys } from "./project-check.ts";
-import { HEADER, MOVE_KEYS, MOVE_NODES, NOTE_KEYS } from "./project-kdl.ts";
+import { EQ_KEYS, EQ_NODES, HEADER, MOVE_KEYS, MOVE_NODES, NOTE_KEYS } from "./project-kdl.ts";
 import type { SoundFontProblem } from "./soundfont-file.ts";
 
 type AssetCheck = (spec: ProjectSoundFont, baseDir: string) => SoundFontProblem | undefined;
@@ -33,7 +33,7 @@ function quoted(label: string): Suggestion {
 function trackChildren(track: Node, current: Node) {
 	const siblings = track.children?.nodes.filter((n) => n !== current) ?? [];
 	const used = new Set(siblings.map((n) => n.getName()));
-	const ids = used.has("voice") ? [] : ["voice"];
+	const ids = ["voice", "eq"].filter((id) => !used.has(id));
 	if (!used.has("pattern")) {
 		if (!used.has("place")) ids.push("pattern");
 		ids.push("place");
@@ -52,11 +52,13 @@ function suggestions({ document, text }: Source, cursor: Cursor): Suggestion[] {
 	const inTrack = path.length === 1 && path[0] === "track";
 	const inPattern =
 		(path.length === 1 && path[0] === "clip") || (path.length === 2 && path[0] === "track" && path[1] === "pattern");
+	const inEq = path.length === 2 && path[0] === "track" && path[1] === "eq";
 	const inNote = path.at(-1) === "note" && (path[0] === "clip" ? path.length === 2 : path.length === 3 && path[1] === "pattern");
 	if (kind === "node") {
 		if (root) return names(["soundfont", "clip", "track"]);
 		if (inTrack) return trackChildren(parents[0], node);
 		if (inNote) return names(MOVE_NODES);
+		if (inEq) return names(EQ_NODES);
 		return inPattern ? names(["note"]) : [];
 	}
 
@@ -97,6 +99,10 @@ function suggestions({ document, text }: Source, cursor: Cursor): Suggestion[] {
 	if (inNote) {
 		const kind = MOVE_NODES.find((id) => id === name);
 		return kind ? keys(MOVE_KEYS[kind]) : [];
+	}
+	if (inEq) {
+		const type = EQ_NODES.find((id) => id === name);
+		return type ? keys(EQ_KEYS[type]) : [];
 	}
 	if (!inTrack) return [];
 	if (name === "pattern") return keys(["length"]);

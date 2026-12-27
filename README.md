@@ -49,6 +49,21 @@ note start=0 length=960 pitch=48 {
 }
 ```
 
+A track can have an EQ. Its filters run in order over everything the track plays:
+
+```kdl
+track "bass" {
+    voice "saw-lead"
+    eq {
+        low-pass hz=2000
+        peak hz=300 db=-6
+    }
+    pattern length=960 {
+        note start=0 length=960 pitch=36
+    }
+}
+```
+
 To add a sound, copy a folder in `src/modules/`, for example `jukebox`, and give it a new `id` in `voice.json`. Restart `play` and Helix to pick it up.
 
 If a song names a sound you do not have, that track stays silent and its settings are kept.
@@ -58,6 +73,6 @@ If a song names a sound you do not have, that track stays silent and its setting
 - No window with a piano roll. Songs are text for now.
 - Furnace songs play only two-operator OPL, OPL2 and OPL3 sounds. Other sounds keep their notes on silent tracks.
 - JukeBox songs play only their 4-operator FM and noise channels. Other channels keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
-- No effects or automation. SoundFont tracks ignore bends.
+- No reverb, delay or other effects besides EQ, and no automation. SoundFont tracks ignore bends.
 
 What happens next: [roadmap.md](roadmap.md). How the code is laid out: [context.md](context.md).
