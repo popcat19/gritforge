@@ -26,6 +26,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/modules/<folder>/voice.ts`: the sound itself. Exports `create` (TS and mono) or `patch` (wired parts for the Rust engine). `kick` and `fm4` have none, the engine plays them by name.
 - `bunfig.toml`: Purpose: load the sound folders before any test runs.
 - `src/modules/jukebox/import.ts`: Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
+- `src/modules/jukebox/moves.ts`: Purpose: turn JukeBox note pins, held notes, pitch envelopes and vibrato into lines inside Gritforge notes.
 - `src/modules/jukebox/LICENSE.md`: Slarmoo's Box MIT license, the source of the FM tables and level formulas.
 - `src/modules/jukebox_noise/waves.ts`: Purpose: draw the noise tables of JukeBox and Slarmoo's Box, the same on every run.
 - `src/modules/jukebox_noise/waves.test.ts`: Purpose: check that every JukeBox noise table is drawn as in the source, and the same on every run.

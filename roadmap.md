@@ -77,6 +77,8 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Open songs whose sound is missing: silent track, settings kept, sound named with the reason. A misspelled sound name is now a warning, not an error.
 - [x] Patch parts for seeded noise, one random value per note, table waves and a low, band, high or gentle filter with a moving cutoff.
 - [x] JukeBox noise (`jukebox-noise`). All 15 types match Slarmoo's own synth within about 1 dB in most frequency bands, more only in the lowest band of random types. Of 168 songs, 143 now make sound (99 before) and 50 play every track (23 before).
+- [x] Bends, volume moves, held notes, seamless notes, vibrato, pitch shift and detune in JukeBox songs. All 168 songs convert and keep their length, and 107 of them change. In channels whose volume moves, loudness over time now matches Slarmoo's synth at 0.97 or better (0.14 to 0.82 before, leaving out one that already matched).
+- [ ] JukeBox EQ and note filters
 - [x] `hat`, `snare` and `filter-bass` as patches (`demo-drums.kdl`).
 - [x] Attack, decay, sustain and release knobs on those three, from one shared `adsr()` in `src/patch.ts`. Defaults stay within 0.2 dB of the first version.
 - [ ] Listen to `hat`, `snare`, `filter-bass` and `jukebox-noise` on a real song

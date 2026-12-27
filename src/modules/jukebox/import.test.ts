@@ -90,8 +90,6 @@ test("everything left out is listed, and silent operators are not", () => {
 		'channel 1 Lead: operator 3 wave "triangle" plays as a sine',
 		'channel 1 Lead: envelope "swell" on operatorAmplitude is ignored',
 		"channel 1 Lead: fade out starts at the note's end instead of before it",
-		"channel 1 Lead: pitch bends are ignored (2 times)",
-		"channel 1 Lead: volume changes inside notes are ignored (2 times)",
 		"channel 2 Hat: skipped, it has no instrument",
 		"channel 3 mod: skipped, automation is not supported",
 	]);
@@ -123,7 +121,7 @@ test("noise keeps its wave, volume envelopes and level in any key", () => {
 	const envelope = (kind: string, speed?: number, target = "noteVolume") => ({ target, envelope: kind, ...(speed && { perEnvelopeSpeed: speed }) });
 	const noise = {
 		type: "noise", wave: "hollow", unison: "none", volume: 0, fadeOutTicks: -1,
-		envelopes: [envelope("decay 1", 12), envelope("linear", 9.5), envelope("punch", 1), envelope("linear", 64, "pitchShift")],
+		envelopes: [envelope("decay 1", 12), envelope("linear", 9.5), envelope("punch", 1), envelope("flare", 64, "pitchShift")],
 	};
 	const convert = (type: string, instrument: object) =>
 		importJukebox({ ...song, channels: [{ ...channel, type, instruments: [instrument] }] });
@@ -135,7 +133,7 @@ test("noise keeps its wave, volume envelopes and level in any key", () => {
 	// A♯ one octave up is 22 semitones, and hollow noise halves every 24.
 	expect(pitched.project.tracks[0]!.gain).toBeCloseTo(2 * 2 ** (22 / 24), 10);
 	expect(pitched.problems.slice(1)).toEqual([
-		'channel 1 Lead: envelope "linear" on pitchShift is ignored',
+		'channel 1 Lead: envelope "flare" on pitchShift is ignored',
 		"channel 1 Lead: fade out starts at the note's end instead of before it",
 	]);
 	const drum = convert("drum", { ...noise, wave: "purple", unison: "vary", envelopes: [envelope("twang 2")] });
@@ -156,11 +154,66 @@ test("unplayed patterns and channels are listed", () => {
 	expect(Object.keys(project.clips!)).toEqual(["1 Lead 1"]);
 });
 
-test("a note that swells up from nothing is heard, and a silent one is dropped", () => {
-	const swell = { pitches: [1], points: [point(0, 0), point(4, 50)] };
+const convertBars = (instrument: object, patterns: object[][], sequence: number[], type = "pitch") => {
+	const { project, problems } = importJukebox({ ...song, channels: [{ ...channel, type, instruments: [instrument], patterns: patterns.map((notes) => ({ notes })), sequence }] });
+	return { notes: resolveTrackPattern(project, project.tracks[0]!).notes, clips: Object.keys(project.clips!), problems: problems.slice(1), project };
+};
+const plain = { ...fm, envelopes: [], operators: [], pan: 0 };
+
+test("bends and volume moves become lines, and a silent note is dropped", () => {
+	const swell = { pitches: [1, 5], points: [point(0, 0), point(2, 100, 2), point(4, 100, 2)] };
 	const silent = { pitches: [2], points: [point(4, 0), point(8, 0)] };
-	const { project } = importJukebox({ ...song, channels: [{ ...channel, patterns: [{ notes: [swell, silent] }], sequence: [1] }] });
-	expect(project.clips!["1 Lead 1"]!.notes.map((n) => n.velocity)).toEqual([0.5 ** 1.5 / 2]);
+	const { notes, problems, project } = convertBars(plain, [[swell, silent]], [1]);
+	expect(notes.map((n) => [n.pitch, n.velocity, n.bend])).toEqual([[35, 0.8, [{ at: 480, to: 2 }]], [39, 0.8, [{ at: 480, to: 2 }]]]);
+	const volume = notes[0]!.volume!;
+	expect([volume[0], volume.at(-1)]).toEqual([{ at: 0, to: 0 }, { at: 480, to: 1 }]);
+	expect(volume.find((p) => p.at === 240)!.to).toBeCloseTo(0.5 ** 1.5, 4);
+	expect(problems).toEqual([]);
+	expect(parseProjectKdl(formatProjectKdl(project))).toEqual(project);
+	const drum = convertBars({ type: "noise", wave: "white" }, [[{ pitches: [1], points: [point(0), point(4, 100, 2)] }]], [1], "drum");
+	expect(drum.notes[0]).toMatchObject({ pitch: 42, bend: [{ at: 960, to: 12 }] });
+});
+
+test("a note held over the bar line plays once, and only its own bars get their own clip", () => {
+	const ending = { pitches: [1, 4], points: [point(8), point(16, 100, 1)] };
+	const held = { pitches: [5, 2], points: [point(0), point(4, 40)], continuesLastPattern: true };
+	const { notes, clips } = convertBars(plain, [[ending], [held], []], [1, 2, 3, 1, 3, 2]);
+	expect(notes.map((n) => [n.start, n.length, n.pitch])).toEqual([
+		[1920, 2880, 35], [1920, 2880, 38], [3 * 3840 + 1920, 1920, 35], [3 * 3840 + 1920, 1920, 38], [5 * 3840, 960, 36], [5 * 3840, 960, 39],
+	]);
+	expect(notes[0]!.bend).toEqual([{ at: 1920, to: 1 }]);
+	expect(notes[0]!.volume!.at(-1)!.at).toBe(2880);
+	expect(clips).toEqual(["1 Lead 1", "1 Lead 2", "1 Lead 3", "1 Lead 1 held 2", "1 Lead 2 held 2"]);
+});
+
+test("seamless notes join, or cut the one before when their envelopes restart", () => {
+	const pair = [{ pitches: [1], points: [point(0), point(4)] }, { pitches: [6], points: [point(4), point(8)] }];
+	const joined = convertBars({ ...plain, transition: "interrupt", effects: ["transition type"] }, [pair], [1]);
+	expect(joined.notes).toEqual([{ start: 0, length: 1920, pitch: 35, bend: [{ at: 960, to: 0 }, { at: 960, to: 5 }] }]);
+	expect(joined.problems).toEqual([]);
+	const twang = { ...fm, transition: "interrupt" };
+	expect(convertBars(twang, [pair], [1]).notes.map((n) => n.releaseMs)).toEqual([2, undefined]);
+	expect(convertBars({ ...twang, transition: "continue" }, [pair], [1]).notes).toHaveLength(1);
+	expect(convertBars({ ...twang, transition: "normal" }, [pair], [1]).notes.map((n) => n.releaseMs)).toEqual([undefined, undefined]);
+	expect(convertBars({ ...plain, transition: "slide", effects: ["transition type"] }, [pair], [1]).problems).toEqual(['channel 1 Lead: effect "transition type" is ignored']);
+});
+
+test("pitch shift, detune and vibrato move the notes", () => {
+	const long = [{ pitches: [0], points: [point(0), point(16)] }];
+	const first = (settings: object, type?: string) => convertBars({ ...plain, ...settings }, [long], [1], type).notes[0]!;
+	expect(first({ pitchShiftSemitones: 19 }).pitch).toBeCloseTo(34 + 7.02, 3);
+	expect(first({ detuneCents: -50 }).pitch).toBe(33.5);
+	expect(first({ detuneCents: 50 }, "drum").pitch).toBe(39);
+	// Two envelopes multiply: 7 semitones up, and back at the note after a quarter of a second.
+	const linear = (perEnvelopeSpeed: number) => ({ target: "pitchShift", envelope: "linear", perEnvelopeSpeed });
+	const blip = first({ pitchShiftSemitones: 19, envelopes: [linear(64), linear(24)] });
+	expect(blip.pitch).toBe(34);
+	expect(blip.bend![0]).toEqual({ at: 0, to: 7.0196 });
+	const end = blip.bend!.at(-1)!;
+	expect(end.to).toBe(0);
+	expect(Math.abs(end.at - 0.25 * 2.5 * 960)).toBeLessThanOrEqual(20);
+	expect(first({ vibrato: "custom", vibratoDepth: 0.24, vibratoSpeed: 5, vibratoDelay: 6 }).vibrato).toEqual([{ at: 240, hz: 0.5 / 0.14, depth: 0.24 }]);
+	expect(first({ vibrato: "custom", vibratoDepth: 0.24, vibratoSpeed: 5, vibratoDelay: 50 }).vibrato).toBeUndefined();
 });
 
 test("other JSON is rejected", () => {

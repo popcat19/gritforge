@@ -3,6 +3,7 @@
 import { PPQ } from "../../kernel.ts";
 import type { Project, ProjectNote, ProjectTrack } from "../../project.ts";
 import { NOISES } from "../jukebox_noise/waves.ts";
+import { join, type Pin, type Shift, type Tone, toneToNote } from "./moves.ts";
 
 type Json = Record<string, unknown>;
 
@@ -33,6 +34,25 @@ const LIMITER_GAIN = 2;
 // Drum rows 0 to 11 are 6 semitones apart in the source. Starting at 36 keeps them audible with any other sound.
 const DRUM_PITCH = 36;
 const DRUM_STEP = 6;
+// Pitch shift 0 to 24 picks one of these ratios. 12 is no shift.
+const SHIFTS = [
+	1 / 2, 8 / 15, 9 / 16, 3 / 5, 5 / 8, 2 / 3, 32 / 45, 3 / 4, 4 / 5, 5 / 6, 8 / 9, 15 / 16, 1, 16 / 15, 9 / 8, 6 / 5, 5 / 4,
+	4 / 3, 45 / 32, 3 / 2, 8 / 5, 5 / 3, 16 / 9, 15 / 8, 2,
+];
+// Envelopes that can move the pitch, by seconds times their speed.
+const PITCH_ENVELOPES: Record<string, (time: number) => number> = {
+	twang: (t) => 1 / (1 + t),
+	swell: (t) => 1 - 1 / (1 + t),
+	decay: (t) => 2 ** -t,
+	linear: (t) => Math.max(0, 1 - t / 16),
+};
+const VIBRATOS: Record<string, { depth: number; delay: number; shaky?: boolean }> = {
+	light: { depth: 0.15, delay: 0 },
+	delayed: { depth: 0.3, delay: 18.5 },
+	heavy: { depth: 0.45, delay: 0 },
+	shaky: { depth: 0.1, delay: 0, shaky: true },
+};
+const NEVER = 50;
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const objects = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
@@ -40,15 +60,18 @@ const number = (v: unknown, fallback: number) => (typeof v === "number" && Numbe
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 // Names use several widths of Unicode space.
 const name = (v: unknown) => String(v ?? "").replace(/[\u2000-\u200a]/g, " ");
+// Songs from 2026 number a kind, as in "decay 1", and still store its speed.
+const envelopeKind = (envelope: Json) => {
+	const type = name(envelope.envelope);
+	return { type, kind: type.replace(/ -?\d$/, ""), speed: number(envelope.perEnvelopeSpeed, ENVELOPE_SPEEDS[type] ?? 0) };
+};
 
 /** Volume envelopes the voice can play, as its params. Reports the others. */
 function volumeEnvelopes(instrument: Json, kinds: string[], problem: (text: string) => void): Record<string, number> {
 	const params = Object.fromEntries(kinds.map((kind) => [kind, 0]));
 	for (const envelope of objects(instrument.envelopes)) {
-		const type = name(envelope.envelope);
-		// Songs from 2026 number a kind, as in "decay 1", and still store its speed.
-		const kind = type.replace(/ -?\d$/, "");
-		const speed = number(envelope.perEnvelopeSpeed, ENVELOPE_SPEEDS[type] ?? 0);
+		const { type, kind, speed } = envelopeKind(envelope);
+		if (movesPitch(envelope) || kind === "note size") continue;
 		if (isPlainVolume(envelope) && params[kind] === 0 && speed > 0) params[kind] = kind === "punch" ? 1 : speed;
 		else problem(`envelope "${type}" on ${name(envelope.target)} is ignored`);
 	}
@@ -63,6 +86,43 @@ function fades(instrument: Json, tempo: number, problem: (text: string) => void)
 		fadeInMs: number(instrument.fadeInSeconds, 0) * 1000,
 		fadeOutMs: (Math.abs(fadeOut) * 60000) / (tempo * FADE_TICKS_PER_BEAT),
 	};
+}
+
+const movesPitch = (envelope: Json) =>
+	(envelope.target === "pitchShift" || envelope.target === "detune") && !envelope.discrete && envelopeKind(envelope).kind in PITCH_ENVELOPES;
+
+/** Pitch shift and detune, with the envelopes that move them. */
+function pitchShift(instrument: Json, step: number): Shift {
+	const parts = [
+		// Shift is in real semitones even where a drum row is several.
+		{ target: "pitchShift", semitones: 12 * Math.log2(SHIFTS[number(instrument.pitchShiftSemitones, 12)] ?? 1) },
+		{ target: "detune", semitones: (number(instrument.detuneCents, 0) * step) / 100 },
+	].map(({ target, semitones }) => ({ semitones, envelopes: objects(instrument.envelopes).filter((e) => e.target === target && movesPitch(e)) }));
+	return {
+		moving: parts.some((p) => p.semitones !== 0 && p.envelopes.length > 0),
+		at: (seconds) =>
+			parts.reduce((sum, { semitones, envelopes }) => {
+				const amount = envelopes.reduce((product, envelope) => {
+					const { kind, speed } = envelopeKind(envelope);
+					const value = PITCH_ENVELOPES[kind]!(seconds * speed);
+					const [low, high] = [number(envelope.perEnvelopeLowerBound, 0), number(envelope.perEnvelopeUpperBound, 1)];
+					return product * (envelope.inverse ? high - (high - low) * value : low + (high - low) * value);
+				}, 1);
+				return sum + semitones * amount;
+			}, 0),
+	};
+}
+
+function vibrato(instrument: Json, step: number, problem: (text: string) => void) {
+	const type = name(instrument.vibrato ?? "none");
+	if (type === "none") return undefined;
+	const { depth, delay, shaky } = VIBRATOS[type] ?? {
+		depth: number(instrument.vibratoDepth, 0), delay: number(instrument.vibratoDelay, 0), shaky: instrument.vibratoType === 1,
+	};
+	const speed = VIBRATOS[type] ? 10 : number(instrument.vibratoSpeed, 10);
+	if (!(depth > 0) || !(speed > 0) || delay >= NEVER) return undefined;
+	if (shaky) problem("shaky vibrato plays as a steady one");
+	return { delay: Math.round((delay * PPQ) / PARTS_PER_BEAT), hz: speed / 10 / (shaky ? 0.11 : 0.14), depth: depth * step };
 }
 
 function isPlainVolume(envelope: Json): boolean {
@@ -123,50 +183,47 @@ function noiseParams(instrument: Json, root: number, tempo: number, problem: (te
 }
 
 function otherSettings(instrument: Json, problem: (text: string) => void) {
+	const transition = name(instrument.transition ?? "normal");
 	const effects = Array.isArray(instrument.effects) ? instrument.effects.map(name) : [];
-	for (const effect of effects) if (effect !== "panning") problem(`effect "${effect}" is ignored`);
+	for (const effect of effects) if (!["panning", "pitch shift", "detune", "vibrato"].includes(effect) && !(effect === "transition type" && transition !== "slide")) problem(`effect "${effect}" is ignored`);
 	if (Array.isArray(instrument.eqFilter) && instrument.eqFilter.length > 0) problem("EQ filter is ignored");
 	if (number(instrument.pan, 0) !== 0 && number(instrument.panDelay, 0) !== 0) problem("pan delay is ignored");
 }
 
-/** One level for a note whose volume moves, so a swell from nothing is heard and a dip is not too loud. */
-function averageLevel(points: Json[], levels: number[]): number {
-	const ticks = points.map((p) => number(p.tick, 0));
-	const area = levels.slice(1).reduce((sum, v, i) => sum + ((v + levels[i]!) / 2) * (ticks[i + 1]! - ticks[i]!), 0);
-	return clamp(area / (ticks.at(-1)! - ticks[0]!), 0, 1);
-}
+/** What a pattern plays, each entry one note or chord, with ticks from the start of the bar. */
+type Chord = { tones: Tone[]; start: number; end: number; held: boolean };
 
-function patternNotes(pattern: Json, ticksPerBeat: number, toPitch: (row: number) => number, problem: (text: string) => void): ProjectNote[] {
+function patternChords(pattern: Json, ticksPerBeat: number, sized: boolean, toPitch: (row: number) => number, problem: (text: string) => void): Chord[] {
 	const toTicks = (tick: number) => Math.round((tick * PARTS_PER_BEAT) / ticksPerBeat) * (PPQ / PARTS_PER_BEAT);
-	const notes: ProjectNote[] = [];
+	const chords: Chord[] = [];
 	for (const note of objects(pattern.notes)) {
 		const points = objects(note.points);
-		const pitches = Array.isArray(note.pitches) ? note.pitches.filter((p) => typeof p === "number") : [];
-		const [first, last] = [points[0], points.at(-1)];
-		if (!first || !last || pitches.length === 0) {
+		const rows = Array.isArray(note.pitches) ? note.pitches.filter((p) => typeof p === "number") : [];
+		if (points.length === 0 || rows.length === 0) {
 			problem("a note without pitches or points is dropped");
 			continue;
 		}
-		const start = toTicks(number(first.tick, 0));
-		const length = toTicks(number(last.tick, 0)) - start;
-		if (length <= 0) {
+		const [start, end] = [toTicks(number(points[0]!.tick, 0)), toTicks(number(points.at(-1)!.tick, 0))];
+		if (end <= start) {
 			problem("a note with no length is dropped");
 			continue;
 		}
-		const levels = points.map((p) => (clamp(number(p.volume, 100), 0, 100) / 100) ** 1.5);
-		const level = levels.every((v) => v === levels[0]) ? levels[0]! : averageLevel(points, levels);
-		// The source plays each note of a chord quieter.
-		const velocity = level / (1 + (pitches.length - 1) / 4);
-		if (points.some((p) => number(p.pitchBend, 0) !== 0)) problem("pitch bends are ignored");
-		if (levels.some((v) => v !== levels[0])) problem("volume changes inside notes are ignored");
-		if (velocity === 0) continue;
-		if (note.continuesLastPattern) problem("notes that continue across patterns restart");
-		for (const pitch of pitches) {
-			notes.push({ start, length, pitch: toPitch(pitch), ...(velocity < 1 && { velocity }) });
-		}
+		const tones = rows.map((row) => ({
+			pins: points.map((p): Pin => ({
+				at: toTicks(number(p.tick, 0)),
+				pitch: toPitch(row + number(p.pitchBend, 0)),
+				size: sized ? clamp(number(p.volume, 100), 0, 100) / 100 : 1,
+				chord: rows.length,
+			})),
+		}));
+		chords.push({ tones, start, end, held: note.continuesLastPattern === true && start === 0 });
 	}
-	return notes;
+	return chords.sort((a, b) => a.start - b.start);
 }
+
+/** Whether a note marked as held over the bar line has something to hold on to. */
+const samePitches = (before: Tone[], after: Tone[]) =>
+	before.length === after.length && before.every((a) => after.some((b) => b.pins[0]!.pitch === a.pins.at(-1)!.pitch));
 
 export function importJukebox(song: unknown): JukeboxImport {
 	if (!isObject(song) || !Array.isArray(song.channels)) throw new RangeError("not a JukeBox or Slarmoo's Box song: no channels");
@@ -225,12 +282,55 @@ export function importJukebox(song: unknown): JukeboxImport {
 		};
 		const patterns = objects(channel.patterns);
 		const sequence = Array.isArray(channel.sequence) ? channel.sequence : [];
+		const step = drum ? DRUM_STEP : 1;
+		const shift = pitchShift(instrument, step);
+		const wobble = vibrato(instrument, step, problem);
+		const transition = name(instrument.transition ?? "normal");
+		const seamless = transition === "interrupt" || transition === "continue";
+		// Interrupting restarts the envelopes. Without any, the note only changes pitch.
+		const restarts = transition === "interrupt" && (shift.moving || Object.entries(track.voice.params).some(([k, v]) => k in ENVELOPE_SPEEDS && v > 0));
+		const sized = objects(instrument.envelopes).every((e) => envelopeKind(e).kind !== "note size" || e.target === "noteVolume");
+		const parsed = new Map<number, Chord[]>();
+		const bars = new Map<number, { tone: Tone; cut: boolean }[]>();
+		let last: { tones: Tone[]; end: number; placed: { cut: boolean }[] } | undefined;
 		for (const [bar, id] of sequence.entries()) {
 			const pattern = typeof id === "number" ? patterns[id - 1] : undefined;
 			if (!pattern) continue;
-			const clip = `${label} ${id}`;
-			project.clips![clip] ??= { length: barTicks, notes: patternNotes(pattern, ticksPerBeat, toPitch, problem) };
-			track.placements!.push({ clip, at: bar * barTicks });
+			if (!parsed.has(id)) parsed.set(id, patternChords(pattern, ticksPerBeat, sized, toPitch, problem));
+			const origin = bar * barTicks;
+			const placed: { tone: Tone; cut: boolean }[] = [];
+			bars.set(bar, placed);
+			for (const chord of parsed.get(id)!) {
+				let tones: Tone[] = chord.tones.map(({ pins }) => ({ pins: pins.map((pin) => ({ ...pin, at: pin.at + origin })) }));
+				const touching = last && last.end === chord.start + origin ? last : undefined;
+				const held = chord.held && !!touching && samePitches(touching.tones, tones);
+				if (touching && seamless && restarts && !held) for (const note of touching.placed) note.cut = true;
+				if (touching && (held || (seamless && !restarts))) tones = join(touching.tones, tones);
+				const notes = tones.map((tone) => {
+					const known = touching?.placed[touching.tones.indexOf(tone)];
+					if (known) return known;
+					const note = { tone, cut: false };
+					placed.push(note);
+					return note;
+				});
+				last = { tones, end: chord.end + origin, placed: notes };
+			}
+		}
+		// Bars with the same pattern share a clip, unless a held note makes one of them different.
+		const names = new Map<string, string>();
+		for (const [bar, placed] of bars) {
+			const origin = bar * barTicks;
+			const secondsPerTick = 60 / (tempo * PPQ);
+			const notes = placed.flatMap(({ tone, cut }) => toneToNote(tone, { origin, secondsPerTick, shift, vibrato: wobble, cut }) ?? []);
+			const id = `${label} ${sequence[bar]}`;
+			const key = `${id}:${JSON.stringify(notes)}`;
+			if (!names.has(key)) {
+				let clip = id;
+				for (let n = 2; project.clips![clip]; n++) clip = `${id} held ${n}`;
+				names.set(key, clip);
+				project.clips![clip] = { length: Math.max(barTicks, ...notes.map((n) => n.start + n.length)), notes };
+			}
+			track.placements!.push({ clip: names.get(key)!, at: origin });
 		}
 		const unplayed = patterns.filter((p, i) => objects(p.notes).length > 0 && !sequence.includes(i + 1)).length;
 		if (unplayed > 0) problem(`${unplayed} patterns that never play are dropped`);
