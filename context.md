@@ -106,6 +106,10 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/live-player.ts`: Purpose: loop a song and swap in an edited version without stopping or clicking.
 - `src/play-cli.ts`: Purpose: loop a song through the speakers and play edits as soon as the file is saved. Needs PipeWire's `pw-cat`.
 - `src/render-project-cli.ts`: Purpose: CLI that checks a project KDL file, then renders it to WAV unless `--check` is given.
+- `src/drum-compare.ts`: Purpose: measure how far one drum hit sounds from another, in level per band, fine tone and punch.
+- `src/drum-fit.ts`: Purpose: turn a recorded drum hit into a patch with named settings, by finding its tones and searching for the closest sound.
+- `src/drum-fit.test.ts`: Purpose: check that the drum fitter finds starts and tones, and gets close to a drum it has never seen.
+- `src/drum-fit-cli.ts`: Purpose: fit synth drums to hits in a WAV file, save their settings and a file that plays each real hit then its synth.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
 - `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
 - `demo-fm-pluck.kdl`: Purpose: render FM plucks and a bass from the `fm-ratio` voice. LLM-built.

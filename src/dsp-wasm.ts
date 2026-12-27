@@ -3,7 +3,7 @@
 
 import { resolve } from "./modules/voice-module.ts";
 import { findVoiceModule } from "./modules/registry.ts";
-import { encodePatch } from "./patch.ts";
+import { encodePatch, type Patch } from "./patch.ts";
 import { type EqBand, resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";
 import { prepareEvents } from "./render.ts";
@@ -199,4 +199,26 @@ export async function renderProjectWasmStereo(
 		right.set(r.outR.subarray(0, n), s);
 	}
 	return { left, right };
+}
+
+/** Plays one note of a patch, again and again without reloading the engine. The note starts after `leadIn` frames. */
+export async function createPatchPlayer(wasm: Uint8Array, sampleRate: number, leadIn = 0): Promise<(patch: Patch, frames: number) => Float32Array> {
+	const { instance } = await WebAssembly.instantiate(wasm);
+	const x = instance.exports as unknown as Exports;
+	const BLOCK = 256;
+	return (patch, frames) => {
+		x.gf_init(sampleRate, BLOCK, frames);
+		const params = encodePatch(patch);
+		new Float64Array(x.memory.buffer, x.gf_params_ptr(params.length), params.length).set(params);
+		const ptr = x.gf_add_track_params(VOICE_PATCH, params.length, 1, 0, 1);
+		if (ptr === 0) throw new RangeError("the engine refused the patch, check its values and loops");
+		new Float64Array(x.memory.buffer, ptr, STRIDE).set([leadIn, frames + sampleRate, 200, 1, 0, Number.POSITIVE_INFINITY]);
+		x.gf_process(0, 0);
+		const out = new Float32Array(frames);
+		for (let s = 0; s < frames; s += BLOCK) {
+			const n = x.gf_process(s, Math.min(BLOCK, frames - s));
+			out.set(new Float32Array(x.memory.buffer, x.gf_out_ptr(), n), s);
+		}
+		return out;
+	};
 }

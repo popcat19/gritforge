@@ -1,0 +1,53 @@
+// Purpose: check that the drum fitter finds starts and tones, and gets close to a drum it has never seen.
+
+import { expect, test } from "bun:test";
+import { comparer, total } from "./drum-compare.ts";
+import { cutHit, drumKnobs, drumPatch, findStart, findTones, fitDrum, LEAD_SECONDS } from "./drum-fit.ts";
+import { createPatchPlayer } from "./dsp-wasm.ts";
+import { readEngine } from "./song-file.ts";
+
+const SR = 44100;
+const ringing = (seconds: number, silence = 0) =>
+	Float32Array.from({ length: Math.round((seconds + silence) * SR) }, (_, i) => {
+		const t = i / SR - silence;
+		if (t < 0) return 0;
+		return 0.5 * Math.exp(-t / 0.05) * Math.sin(2 * Math.PI * 200 * t) + 0.25 * Math.exp(-t / 0.08) * Math.sin(2 * Math.PI * 920 * t);
+	});
+
+test("a hit is found close to a rough time", () => {
+	const wave = ringing(0.2, 0.1);
+	expect(Math.abs(findStart(wave, SR, 0.115) / SR - 0.1)).toBeLessThan(0.002);
+	const { hit, before } = cutHit(wave, SR, Math.round(0.1 * SR), 0.15);
+	expect(hit).toHaveLength(Math.round(0.15 * SR));
+	expect(before!.every((v) => v === 0)).toBe(true);
+	expect(cutHit(wave, SR, 0, 0.1).before).toBeUndefined();
+});
+
+test("ringing tones are found with their fade", () => {
+	const [low, high] = findTones(ringing(0.2), SR);
+	expect(Math.abs(low!.hz - 200)).toBeLessThan(6);
+	expect(Math.abs(high!.hz - 920)).toBeLessThan(6);
+	expect(low!.ms).toBeGreaterThan(35);
+	expect(low!.ms).toBeLessThan(65);
+});
+
+test("the comparison is zero for the same sound and grows with the change", () => {
+	const wave = ringing(0.15), compare = comparer(wave, SR);
+	expect(total(compare(wave))).toBeLessThan(1e-9);
+	const [near, far] = [0.8, 0.3].map((g) => total(compare(wave.map((v) => v * g))));
+	expect(near).toBeGreaterThan(0.5);
+	expect(far).toBeGreaterThan(near!);
+});
+
+test("fitting gets closer than the first guess, the same way every time", async () => {
+	const hit = cutHit(ringing(0.2, 0.1), SR, Math.round(0.1 * SR), 0.12).hit;
+	const play = await createPatchPlayer(readEngine(), SR, Math.round(LEAD_SECONDS * SR));
+	const tones = findTones(hit, SR);
+	const guess = Object.fromEntries(drumKnobs(tones).map((k) => [k.id, k.guess]));
+	const first = total(comparer(hit, SR)(play(drumPatch(guess, tones.length), hit.length)));
+	const options = { candidates: 16, rounds: 12 };
+	const fitted = fitDrum(hit, SR, play, options);
+	expect(total(fitted.difference)).toBeLessThan(0.8 * first);
+	expect(fitDrum(hit, SR, play, options)).toEqual(fitted);
+	expect(() => fitDrum(new Float32Array(6000), SR, play)).toThrow("the hit is silent");
+}, 20000);

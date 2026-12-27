@@ -36,6 +36,7 @@ If you save a mistake, the last good version keeps playing. Ctrl+C stops.
 | Find mistakes in a song | `bun run check song.kdl` |
 | Make a WAV | `bun run render:project song.kdl out.wav` |
 | Bring in a JukeBox, Slarmoo's Box or Furnace song | `bun run import song.json song.kdl` (or `song.fur`) |
+| Turn drum hits in a 16-bit WAV into synth settings (experiment, takes minutes) | `bun run fit drums.wav drums.json snare=0.37+180` (start in seconds + length in ms) |
 
 Open Helix from this folder and it completes sound names and knobs as you type.
 
