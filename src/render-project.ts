@@ -1,6 +1,7 @@
 import { PPQ, secondsToSample, ticksToSeconds } from "./kernel.ts";
 import { findVoiceModule } from "./modules/registry.ts";
 import { instantiate } from "./modules/voice-module.ts";
+import { hasMoves } from "./pattern.ts";
 import { resolveTrackPattern, type Project } from "./project.ts";
 import { prepareEvents, renderInto, type PreparedEvent } from "./render.ts";
 import { schedule } from "./schedule.ts";
@@ -20,7 +21,9 @@ function prepareTracks(p: Project, sampleRate: number): PreparedTrack[] {
 	return p.tracks.flatMap((track) => {
 		const module = findVoiceModule(track.voice.moduleId);
 		if (!module) return [];
-		const events = prepareEvents(schedule(resolveTrackPattern(p, track), p.tempo, sampleRate), sampleRate);
+		const pattern = resolveTrackPattern(p, track);
+		if (pattern.notes.some(hasMoves)) throw new RangeError("only the Rust engine plays bend, volume and vibrato lines");
+		const events = prepareEvents(schedule(pattern, p.tempo, sampleRate), sampleRate);
 		return [{ voice: instantiate(module, track.voice.params), events }];
 	});
 }

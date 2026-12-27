@@ -1,6 +1,7 @@
 // Purpose: project schema v1 to and from KDL text. Canonical file format. No host I/O.
 
 import { type Document, format, type Identifier, type Node, parse, type Value } from "@bgotink/kdl";
+import { moveProblem, type Point, type Vibrato } from "./pattern.ts";
 import type {
 	Project,
 	ProjectClipPlacement,
@@ -18,6 +19,10 @@ const NOTE_REQUIRED = ["start", "length", "pitch"] as const;
 const NOTE_OPTIONAL = ["velocity", "offset", "rate", "reverse", "attackMs", "releaseMs"] as const;
 export const NOTE_KEYS: ReadonlySet<string> = new Set<string>([...NOTE_REQUIRED, ...NOTE_OPTIONAL]);
 
+/** Lines inside a note, with the properties each one needs. */
+export const MOVE_KEYS = { bend: ["at", "to"], volume: ["at", "to"], vibrato: ["at", "hz", "depth"] } as const;
+export const MOVE_NODES = Object.keys(MOVE_KEYS) as (keyof typeof MOVE_KEYS)[];
+
 function num(n: number, where: string): string {
 	if (!Number.isFinite(n)) throw new RangeError(`${where}: number must be finite, got ${n}`);
 	return String(n);
@@ -27,7 +32,7 @@ function ident(key: string): string {
 	return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(key) ? key : JSON.stringify(key);
 }
 
-function noteLine(n: ProjectNote): string {
+function noteLines(n: ProjectNote): string[] {
 	const parts = ["note"];
 	for (const k of NOTE_REQUIRED) parts.push(`${k}=${num(n[k], `note.${k}`)}`);
 	for (const k of NOTE_OPTIONAL) {
@@ -35,7 +40,13 @@ function noteLine(n: ProjectNote): string {
 		if (v === undefined) continue;
 		parts.push(typeof v === "boolean" ? `${k}=#${v}` : `${k}=${num(v, `note.${k}`)}`);
 	}
-	return parts.join(" ");
+	const moves = MOVE_NODES.flatMap((kind) =>
+		(n[kind] ?? []).map((move) => {
+			const values = MOVE_KEYS[kind].map((k) => `${k}=${num((move as Record<string, number>)[k]!, `${kind}.${k}`)}`);
+			return `${INDENT}${kind} ${values.join(" ")}`;
+		}),
+	);
+	return moves.length > 0 ? [`${parts.join(" ")} {`, ...moves, "}"] : [parts.join(" ")];
 }
 
 function indentLines(text: string, prefix: string): string[] {
@@ -54,7 +65,7 @@ function soundfontLine(id: string, sf: ProjectSoundFont): string[] {
 function clipBlock(id: string, clip: ProjectPattern): string[] {
 	return [
 		`clip ${JSON.stringify(id)} length=${num(clip.length, `clip.${id}.length`)} {`,
-		...clip.notes.map((n) => `${INDENT}${noteLine(n)}`),
+		...clip.notes.flatMap(noteLines).map((line) => `${INDENT}${line}`),
 		"}",
 	];
 }
@@ -75,7 +86,7 @@ function trackBlock(t: ProjectTrack): string[] {
 	const body: string[] = [`${INDENT}${["voice", JSON.stringify(t.voice.moduleId), ...params].join(" ")}`];
 	if (t.pattern) {
 		body.push(`${INDENT}pattern length=${num(t.pattern.length, "pattern.length")} {`);
-		for (const n of t.pattern.notes) body.push(`${INDENT}${INDENT}${noteLine(n)}`);
+		for (const line of t.pattern.notes.flatMap(noteLines)) body.push(`${INDENT}${INDENT}${line}`);
 		body.push(`${INDENT}}`);
 	} else if (t.placements) {
 		for (const pl of t.placements) {
@@ -177,6 +188,18 @@ function parseNote(node: Node): ProjectNote {
 		const v = numProp(node, k, false);
 		if (v !== undefined) n[k] = v;
 	}
+	const nodes: Record<string, Node[]> = {};
+	for (const child of onlyChildren(node, MOVE_NODES)) {
+		const kind = child.getName() as keyof typeof MOVE_KEYS;
+		const keys: readonly string[] = MOVE_KEYS[kind];
+		for (const key of child.getProperties().keys()) if (!keys.includes(key)) throw unknownProperty(child, key);
+		const move = Object.fromEntries(keys.map((key) => [key, numProp(child, key, true)]));
+		if (kind === "vibrato") (n.vibrato ??= []).push(move as Vibrato);
+		else (n[kind] ??= []).push(move as Point);
+		(nodes[kind] ??= []).push(child);
+	}
+	const problem = moveProblem(n);
+	if (problem) throw invalid(nodes[problem.kind]![problem.index]!, problem.message, problem.key);
 	return n;
 }
 

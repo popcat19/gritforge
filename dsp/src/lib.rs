@@ -4,6 +4,7 @@
 pub mod filter;
 pub mod fm4;
 pub mod kick;
+mod moves;
 mod noise;
 pub mod patch;
 mod patch_data;
@@ -12,6 +13,7 @@ pub mod percussion;
 pub mod pitch;
 mod wave;
 
+use moves::{Moves, MOVE_STRIDE};
 use patch::{Part, Patch, PatchError};
 use player::Player;
 use rustysynth::{SoundFont, Synthesizer, SynthesizerSettings};
@@ -310,6 +312,9 @@ pub struct Track {
     pub gain: f64,
     pub pan: f64,
     pub events: Vec<f64>,
+    /// What bends, swells and vibrates inside notes, see `moves`. Read together with `events`.
+    pub moves: Vec<f64>,
+    prepared_moves: Moves,
     spans: Vec<Span>,
     sf2: Option<Sf2State>,
     player: Option<Player>,
@@ -326,6 +331,8 @@ pub struct Engine {
     pub out_r: Vec<f32>,
     pub param_scratch: Vec<f64>,
     pub sf2_scratch: Vec<u8>,
+    volume: Vec<f64>,
+    pitch: Vec<f64>,
 }
 
 impl Engine {
@@ -341,6 +348,8 @@ impl Engine {
             out_r: vec![0.0; max_block],
             param_scratch: vec![0.0; 16],
             sf2_scratch: Vec::new(),
+            volume: vec![0.0; max_block],
+            pitch: vec![0.0; max_block],
         }
     }
 
@@ -389,6 +398,8 @@ impl Engine {
             gain,
             pan,
             events: vec![0.0; n_events * EVENT_STRIDE],
+            moves: Vec::new(),
+            prepared_moves: Moves::default(),
             spans: Vec::with_capacity(n_events.div_ceil(GROUP_EVENTS)),
             sf2,
             player,
@@ -431,6 +442,7 @@ impl Engine {
                 if let Some(player) = tr.player.as_mut() {
                     player.prepare(&tr.events);
                 }
+                tr.prepared_moves = Moves::new(&tr.moves, tr.events.len() / EVENT_STRIDE, sr);
                 tr.spans.extend(groups.clone().map(|group| Span::of(group, tail)));
             }
             for (g, (group, span)) in groups.zip(&tr.spans).enumerate() {
@@ -445,16 +457,23 @@ impl Engine {
                     let (freq, vel, atk, rel) = (e[2], e[3], e[4], e[5]);
                     let len = end - start;
                     let from = block_start.saturating_sub(start);
+                    let event = g * GROUP_EVENTS + n;
+                    let moves = &mut tr.prepared_moves;
                     if let Some(player) = tr.player.as_mut() {
                         let ends = len + tail.min(player::limit(rel));
                         let to = ends.min(block_end.saturating_sub(start));
                         // A tail cut short fades out over its last 2 ms.
                         let fade = if player::limit(rel) < tail { rel.min(0.002 * sr) } else { 0.0 };
                         if from < to {
-                            let wave = player.render(g * GROUP_EVENTS + n, freq, len, from, to);
+                            let wave = player.render(event, freq, len, from, to, moves);
+                            let volume = &mut self.volume[..to - from];
+                            let volume = moves.volume(event, from, volume).then_some(&*volume);
                             for (i, v) in wave.iter().enumerate() {
                                 let left = (ends - from - i) as f64;
-                                let s = self.gain * vel * v * if left < fade { left / fade } else { 1.0 };
+                                let mut s = self.gain * vel * v * if left < fade { left / fade } else { 1.0 };
+                                if let Some(volume) = volume {
+                                    s *= volume[i];
+                                }
                                 if s.is_finite() {
                                     let idx = start + from + i - block_start;
                                     self.out[idx] += (s * tr.gain) as f32;
@@ -466,12 +485,22 @@ impl Engine {
                         continue;
                     }
                     let to = len.min(block_end.saturating_sub(start));
+                    if from >= to {
+                        continue;
+                    }
+                    let (volume, pitch) = (&mut self.volume[..to - from], &mut self.pitch[..to - from]);
+                    let volume = moves.volume(event, from, volume).then_some(&*volume);
+                    let pitch = moves.average_pitch(event, from, pitch).then_some(&*pitch);
                     for i in from..to {
                         let fi = i as f64;
+                        let freq = pitch.map_or(freq, |pitch| freq * pitch[i - from]);
                         let a = if atk > 0.0 { fi / atk } else { 1.0 };
                         let r = if rel > 0.0 { (len - i) as f64 / rel } else { 1.0 };
                         let env = 1f64.min(a).min(r);
-                        let s = self.gain * env * vel * tr.voice.sample(freq, fi, sr);
+                        let mut s = self.gain * env * vel * tr.voice.sample(freq, fi, sr);
+                        if let Some(volume) = volume {
+                            s *= volume[i - from];
+                        }
                         if s.is_finite() {
                             let idx = start + i - block_start;
                             let mono = (s * tr.gain) as f32;
@@ -561,6 +590,19 @@ pub extern "C" fn gf_add_track_params(kind: u32, n_params: u32, gain: f64, pan: 
         e.add_track_with_mix(Voice::from_slice(kind, params), gain, pan, n_events as usize)
     };
     e.tracks[t].events.as_mut_ptr()
+}
+
+/// Makes room for `n_moves * MOVE_STRIDE` f64 slots on the track added last, for the host to fill.
+/// Can move memory, so fill the track's events first.
+#[no_mangle]
+pub extern "C" fn gf_moves_ptr(n_moves: u32) -> *mut f64 {
+    match engine().tracks.last_mut() {
+        Some(track) => {
+            track.moves.resize(n_moves as usize * MOVE_STRIDE, 0.0);
+            track.moves.as_mut_ptr()
+        }
+        None => std::ptr::null_mut(),
+    }
 }
 
 /// Legacy 3-param helper retained for compatibility.
@@ -912,6 +954,46 @@ mod tests {
                 prop_assert!(a.is_finite());
                 prop_assert!(b.is_finite());
                 prop_assert_eq!(a.to_bits(), b.to_bits());
+            }
+        }
+    }
+
+    fn moving_note(voice: Option<Voice>, block: usize, moves: &[[f64; MOVE_STRIDE]]) -> Vec<f32> {
+        let total = 9_600;
+        let mut engine = Engine::new(48_000.0, block, total);
+        let t = match voice {
+            Some(voice) => engine.add_track(voice, 1),
+            None => engine.add_patch_track(&[Part::Osc(patch::Osc::default())], 0, 1.0, 0.0, 1).unwrap(),
+        };
+        engine.tracks[t].events.copy_from_slice(&[0.0, total as f64, 440.0, 1.0, 0.0, 0.0]);
+        engine.tracks[t].moves = moves.concat();
+        let mut out = Vec::new();
+        for start in (0..total).step_by(block) {
+            let n = engine.process(start, block.min(total - start));
+            out.extend_from_slice(&engine.out[..n]);
+        }
+        out
+    }
+
+    #[test]
+    fn a_bent_note_turns_at_the_bent_speed_in_every_kind_of_voice_and_block_size() {
+        // An octave up over the first half, then down to a tenth of the volume.
+        let moves = [[0.0, 0.0, 4_800.0, 12.0, 0.0], [0.0, 1.0, 4_800.0, 1.0, 0.0], [0.0, 1.0, 9_600.0, 0.1, 0.0]];
+        let mut cycles = 0.0;
+        let expected: Vec<f64> = (0..9_600)
+            .map(|i| {
+                let half = (i as f64 / 4_800.0).min(1.0);
+                let volume = 1.0 - 0.9 * ((i as f64 - 4_800.0) / 4_800.0).max(0.0);
+                let v = 0.2 * volume * (2.0 * PI * cycles).sin();
+                cycles += 440.0 / 48_000.0 * half.exp2();
+                v
+            })
+            .collect();
+        for voice in [Some(Voice::Sine), None] {
+            for block in [100, 256, 9_600] {
+                let out = moving_note(voice, block, &moves);
+                let worst = out.iter().zip(&expected).map(|(a, b)| (*a as f64 - b).abs()).fold(0.0, f64::max);
+                assert!(worst < 1e-6, "largest difference {worst:e}");
             }
         }
     }

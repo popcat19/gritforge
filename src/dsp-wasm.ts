@@ -7,7 +7,7 @@ import { encodePatch } from "./patch.ts";
 import { resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";
 import { prepareEvents } from "./render.ts";
-import { schedule } from "./schedule.ts";
+import { type Event, schedule } from "./schedule.ts";
 
 type Exports = {
 	memory: WebAssembly.Memory;
@@ -16,6 +16,7 @@ type Exports = {
 	gf_sf2_commit: () => number;
 	gf_params_ptr: (len: number) => number;
 	gf_add_track_params: (kind: number, nParams: number, gain: number, pan: number, nEvents: number) => number;
+	gf_moves_ptr: (nMoves: number) => number;
 	gf_out_ptr: () => number;
 	gf_out_l_ptr: () => number;
 	gf_out_r_ptr: () => number;
@@ -23,6 +24,8 @@ type Exports = {
 };
 
 const STRIDE = 6;
+// Layout is read by dsp/src/moves.rs. Change both together.
+const MOVE_STRIDE = 5;
 const VOICE_SINE = 0;
 const VOICE_SAW_LEAD = 1;
 const VOICE_FM = 2;
@@ -51,7 +54,18 @@ export type TrackSpec = {
 	gain: number;
 	pan: number;
 	events: Float64Array;
+	moves?: Float64Array;
 };
+
+function encodeMoves(events: Event[]): Float64Array {
+	return Float64Array.from(
+		events.flatMap((e, i) => [
+			...(e.bend ?? []).flatMap(({ at, to }) => [i, 0, at, to, 0]),
+			...(e.volume ?? []).flatMap(({ at, to }) => [i, 1, at, to, 0]),
+			...(e.vibrato ?? []).flatMap(({ at, hz, depth }) => [i, 2, at, hz, depth]),
+		]),
+	);
+}
 
 export type StereoBlockRenderer = BlockRenderer & {
 	outL: Float32Array;
@@ -99,8 +113,9 @@ export function trackSpecs(
 			const release = m.ownsEnvelope && scheduled[i]!.releaseMs === undefined ? Number.POSITIVE_INFINITY : e.rel;
 			events.set([e.start, e.end, e.freq, e.vel, e.atk, release], i * STRIDE);
 		});
-		if (m.patch) return { kind: VOICE_PATCH, params: encodePatch(m.patch(v)), gain, pan, events };
-		return { kind: voice!.kind, params: voice!.params.map((id) => v[id]!), gain, pan, events };
+		const moves = encodeMoves(scheduled);
+		if (m.patch) return { kind: VOICE_PATCH, params: encodePatch(m.patch(v)), gain, pan, events, moves };
+		return { kind: voice!.kind, params: voice!.params.map((id) => v[id]!), gain, pan, events, moves };
 	});
 }
 
@@ -134,6 +149,10 @@ export async function createWasmRenderer(
 		const ptr = x.gf_add_track_params(t.kind, t.params.length, t.gain, t.pan, t.events.length / STRIDE);
 		if (ptr === 0) throw new RangeError("the engine refused a track's patch, check its values and loops");
 		new Float64Array(x.memory.buffer, ptr, t.events.length).set(t.events);
+		if (t.moves?.length) {
+			const at = x.gf_moves_ptr(t.moves.length / MOVE_STRIDE);
+			new Float64Array(x.memory.buffer, at, t.moves.length).set(t.moves);
+		}
 	}
 	// The first call allocates note pools and schedules, which can move memory.
 	x.gf_process(0, 0);

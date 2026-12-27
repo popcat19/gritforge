@@ -39,6 +39,10 @@ export type FurnaceSong = {
 	speeds: number[];
 	grooves: number[][];
 	rowsPerBeat: number;
+	/** Pitch slides move by this many 128ths of a semitone per unit of speed. Missing in songs that slide in chip steps. */
+	slideSpeed?: number;
+	/** Slides rest on the first tick of every row, as on old trackers. */
+	slidesSkipFirstTick: boolean;
 	patternLength: number;
 	/** Chip name of every channel. */
 	channels: string[];
@@ -240,14 +244,20 @@ export function readFurnace(file: Uint8Array): FurnaceSong {
 	const name = info.text();
 	info.text();
 	const tuning = info.f32();
-	info.skip(20);
+	info.skip(1);
+	const pitchRule = info.u8();
+	info.skip(18);
 	const instrumentsAt = info.list(instrumentCount, info.u32);
 	info.skip(4 * (waveCount + sampleCount));
 	const patternsAt = info.list(patternCount, info.u32);
 	const byChannel = channels.map(() => info.list(orderCount, info.u8));
 	info.skip(3 * channels.length);
 	for (let i = 0; i < 2 * channels.length + 1; i++) info.text();
-	info.skip(4 + 28);
+	info.skip(4 + 1);
+	const slidesSkipFirstTick = info.u8() !== 0;
+	info.skip(11);
+	const slideSpeed = info.u8();
+	info.skip(14);
 	const [virtual, virtualBase] = [info.u16(), info.u16()];
 	info.text();
 	info.text();
@@ -279,6 +289,8 @@ export function readFurnace(file: Uint8Array): FurnaceSong {
 		speeds: speeds.length > 0 ? speeds : twoSpeeds,
 		grooves,
 		rowsPerBeat,
+		...(pitchRule === (version >= 237 ? 1 : 2) && { slideSpeed }),
+		slidesSkipFirstTick,
 		patternLength,
 		channels,
 		orders: Array.from({ length: orderCount }, (_, order) => byChannel.map((list) => list[order]!)),

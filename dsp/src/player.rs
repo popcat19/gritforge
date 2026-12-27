@@ -1,5 +1,6 @@
 //! Purpose: play a track's events through one patch, reusing a fixed pool of notes.
 
+use crate::moves::Moves;
 use crate::patch::{Note, Patch};
 use crate::{event_range, EVENT_STRIDE};
 
@@ -16,11 +17,12 @@ pub struct Player {
     /// Slot for each event. Events that sound together never share one.
     slot_of: Vec<usize>,
     scratch: Vec<f64>,
+    bend: Vec<f64>,
 }
 
 impl Player {
     pub fn new(patch: Patch, max_block: usize) -> Player {
-        Player { patch, slots: Vec::new(), slot_of: Vec::new(), scratch: vec![0.0; max_block.max(1)] }
+        Player { patch, slots: Vec::new(), slot_of: Vec::new(), scratch: vec![0.0; max_block.max(1)], bend: vec![0.0; max_block.max(1)] }
     }
 
     pub fn tail(&self) -> usize {
@@ -48,17 +50,23 @@ impl Player {
 
     /// Renders samples `from..to` of an event that is released after `len` samples.
     /// Continues from the previous block. After a jump it replays the event from its start.
-    pub fn render(&mut self, event: usize, freq: f64, len: usize, from: usize, to: usize) -> &[f64] {
+    pub fn render(&mut self, event: usize, freq: f64, len: usize, from: usize, to: usize, moves: &Moves) -> &[f64] {
         let slot = &mut self.slots[self.slot_of[event]];
         if slot.event != event || slot.at != from {
             self.patch.start_numbered(&mut slot.note, freq, event as u32);
             (slot.event, slot.at) = (event, 0);
         }
+        let block = self.scratch.len();
+        let mut play_to = |slot: &mut Slot, end: usize| {
+            let bend = &mut self.bend[..end - slot.at];
+            let bend = moves.pitch(event, slot.at, bend).then_some(&*bend);
+            advance(&mut self.patch, slot, len, end, &mut self.scratch, bend);
+        };
         while slot.at < from {
-            let end = from.min(slot.at + self.scratch.len());
-            advance(&mut self.patch, slot, len, end, &mut self.scratch);
+            let end = from.min(slot.at + block);
+            play_to(slot, end);
         }
-        advance(&mut self.patch, slot, len, to, &mut self.scratch);
+        play_to(slot, to);
         &self.scratch[..to - from]
     }
 }
@@ -68,13 +76,13 @@ pub fn limit(release: f64) -> usize {
     if release.is_finite() { release.max(0.0).ceil() as usize } else { usize::MAX }
 }
 
-fn advance(patch: &mut Patch, slot: &mut Slot, len: usize, end: usize, out: &mut [f64]) {
+fn advance(patch: &mut Patch, slot: &mut Slot, len: usize, end: usize, out: &mut [f64], bend: Option<&[f64]>) {
     let held = len.clamp(slot.at, end) - slot.at;
     let (before, after) = out[..end - slot.at].split_at_mut(held);
-    patch.render(&mut slot.note, before);
+    patch.render_bent(&mut slot.note, before, bend.map(|b| &b[..held]));
     if !after.is_empty() {
         patch.release(&mut slot.note);
-        patch.render(&mut slot.note, after);
+        patch.render_bent(&mut slot.note, after, bend.map(|b| &b[held..]));
     }
     slot.at = end;
 }

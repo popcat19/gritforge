@@ -39,6 +39,16 @@ If you save a mistake, the last good version keeps playing. Ctrl+C stops.
 
 Open Helix from this folder and it completes sound names and knobs as you type.
 
+Notes can bend, swell and wobble. `at` counts ticks from the start of the note, 960 to a beat, and `to` for a bend is in semitones:
+
+```kdl
+note start=0 length=960 pitch=48 {
+    bend at=240 to=-12
+    volume at=960 to=0.2
+    vibrato at=480 hz=6 depth=0.3
+}
+```
+
 To add a sound, copy a folder in `src/modules/`, for example `jukebox`, and give it a new `id` in `voice.json`. Restart `play` and Helix to pick it up.
 
 If a song names a sound you do not have, that track stays silent and its settings are kept.
@@ -46,8 +56,8 @@ If a song names a sound you do not have, that track stays silent and its setting
 ## Not there yet
 
 - No window with a piano roll. Songs are text for now.
-- Furnace songs play only two-operator OPL, OPL2 and OPL3 sounds, without slides or vibrato yet. Other sounds keep their notes on silent tracks.
+- Furnace songs play only two-operator OPL, OPL2 and OPL3 sounds. Other sounds keep their notes on silent tracks.
 - JukeBox songs play only their 4-operator FM and noise channels. Other channels keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
-- No effects, note bends or automation.
+- No effects or automation. SoundFont tracks ignore bends.
 
 What happens next: [roadmap.md](roadmap.md). How the code is laid out: [context.md](context.md).

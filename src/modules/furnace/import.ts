@@ -1,6 +1,7 @@
 // Purpose: convert a Furnace song into a Gritforge project, listing everything left out.
 
 import { PPQ } from "../../kernel.ts";
+import type { Point, Vibrato } from "../../pattern.ts";
 import type { Project, ProjectNote, ProjectTrack } from "../../project.ts";
 import { type Cell, type FurnaceSong, type Instrument, type Macro, NOTE_OFF, readFurnace } from "./read.ts";
 
@@ -25,40 +26,104 @@ const MAX_MULTIPLES = 4;
 /** Length of a chip fade at rate 1. Every rate above halves it. */
 const FADE_MS = 39280.64;
 const CUT_MS = 2;
+const MACRO_RELEASE = 182;
 const IGNORED: Record<number, string> = {
-	0x00: "arpeggio", 0x01: "pitch slide", 0x02: "pitch slide", 0x03: "glide between notes", 0x04: "vibrato", 0x07: "tremolo",
-	0x0c: "retrigger", 0x83: "pan slide", 0x84: "pan wobble", 0xe1: "pitch slide", 0xe2: "pitch slide",
-	0xe6: "quick legato", 0xe8: "quick legato", 0xe9: "quick legato", 0xea: "legato",
-	0xf1: "pitch slide", 0xf2: "pitch slide",
-	0xf3: "fine volume slide", 0xf4: "fine volume slide", 0xf8: "volume step", 0xf9: "volume step", 0xd3: "volume glide",
-	0xd4: "volume glide", 0xdc: "delayed mute",
+	0x07: "tremolo", 0x0c: "retrigger", 0x83: "pan slide", 0x84: "pan wobble", 0xe3: "vibrato shape", 0xe6: "quick legato",
+	0xd3: "volume glide", 0xd4: "volume glide", 0xdc: "delayed mute",
 };
+/** Slides without a target stop at the lowest and highest note there is. */
+const LOWEST = 0;
+const HIGHEST = 179;
+const FULL_VIBRATO = 15;
+/** Slower slides are drawn as a line, faster ones as the steps the chip makes. */
+const SMOOTH_SEMITONES = 1;
+const SMOOTH_LEVEL = 0.35;
 
-type Playing = { at: number; pitch: number; instrument: number; pan: number; loud: number; levels: number; ticks: number; age: number };
+/** One tick of a note. `jump` marks a value that was set, so it did not slide there. */
+type Tick = { at: number; pitch: number; level: number; pitchJump: boolean; levelJump: boolean };
+type Note = {
+	at: number;
+	/** Missing while the note is held. */
+	end?: number;
+	pitch: number;
+	instrument: number;
+	pan: number;
+	ticks: Tick[];
+	vibrato: Vibrato[];
+	/** When the next note on the channel silences this one. */
+	silenced?: number;
+};
 type Channel = {
+	/** The note last asked for, and where slides have taken the pitch. */
+	note: number;
+	pitch: number;
+	pitchJump: boolean;
+	levelJump: boolean;
+	/** `glide` keeps new notes from starting over, they only move the target. A glide that saw its note end stops at the next one. */
+	slide?: { speed: number; target: number; glide: boolean; ends?: boolean };
+	legato: boolean;
+	/** Semitones to move by once the ticks are over. */
+	later?: { ticks: number; by: number };
+	arp?: number[];
+	/** Which step is on, and for how many more ticks. Both carry on across notes. */
+	arpStep: number;
+	arpLeft: number;
+	arpTicks: number;
+	vibrato: { rate: number; depth: number };
+	vibratoRange: number;
 	instrument: number;
 	volume: number;
 	/** Volume steps added every tick. */
-	slide: number;
+	volumeSlide: number;
 	bend: number;
 	left: number;
 	right: number;
 	/** Ticks until the note is cut. A cut longer than its row carries on into the next. */
 	cut: number;
-	playing?: Playing;
-	last?: Placed;
+	/** Ticks since the sound last started. */
+	age: number;
+	/** The note heard now, held or ringing on. */
+	playing?: Note;
 };
-type Placed = {
-	at: number;
-	end: number;
-	pitch: number;
-	velocity: number;
-	/** Ticks from the end until the next note on the channel silences it. */
-	ring?: number;
-};
-type Sound = { chip: string; instrument: number; pan: number; fixedFor?: number; notes: Placed[] };
+type Sound = { chip: string; instrument: number; pan: number; fixedFor?: number; notes: Note[] };
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/**
+ * Points through values that each last one tick, leaving out those a straight line passes within `near`.
+ * `start` is the value a note has without any points.
+ */
+function trace(values: { at: number; to: number; jump: boolean }[], start: number, near: number, digits: number): Point[] {
+	const runs: Point[][] = [[]];
+	for (const [i, { at, to, jump }] of values.entries()) {
+		const before = values[i - 1]?.to;
+		if (before === undefined) runs[0]!.push({ at: 0, to });
+		else if (jump) {
+			runs.at(-1)!.push({ at, to: before });
+			runs.push([{ at, to }]);
+		} else runs.at(-1)!.push({ at, to: (before + to) / 2 });
+	}
+	const [last, second] = [values.at(-1), values.at(-2)];
+	if (last && second) runs.at(-1)!.push({ at: 2 * last.at - second.at, to: last.to });
+	const thin = (run: Point[]): Point[] => {
+		const [first, end] = [run[0]!, run.at(-1)!];
+		let [worst, off] = [0, near];
+		for (const [i, p] of run.entries()) {
+			const line = end.at > first.at ? first.to + ((end.to - first.to) * (p.at - first.at)) / (end.at - first.at) : p.to;
+			if (Math.abs(p.to - line) > off) [worst, off] = [i, Math.abs(p.to - line)];
+		}
+		if (worst === 0) return run.length > 1 ? [first, end] : run;
+		return [...thin(run.slice(0, worst + 1)), ...thin(run.slice(worst)).slice(1)];
+	};
+	const points = runs.flatMap(thin).map(({ at, to }) => ({ at: Math.round(at), to: Number(to.toFixed(digits)) }));
+	return points.filter((p, i) => {
+		const [before, after] = [points[i - 1], points[i + 1]];
+		if (!before) return p.to !== start || after?.at === p.at;
+		if (before.at === p.at && before.to === p.to) return false;
+		// Repeating the value before it only matters when the next point moves away from here.
+		return p.to !== before.to || (after !== undefined && after.to !== p.to);
+	});
+}
 
 /** The value a list of steps settles on, and the one it starts with. A longer list keeps only those two. */
 function settle(macro: Macro | undefined): { start: number; end: number; ticks: number; exact: boolean } | undefined {
@@ -148,53 +213,162 @@ export function convert(song: FurnaceSong): FurnaceImport {
 	/** Song position in PPQ ticks, exact until notes are placed. */
 	let now = 0;
 
+	const slideSpeed = (song.slideSpeed ?? 4) / 128;
 	const channels = song.channels.map((): Channel => ({
+		note: 0,
+		pitch: 0,
+		pitchJump: false,
+		levelJump: false,
+		legato: false,
+		arpStep: -1,
+		arpLeft: 1,
+		arpTicks: 1,
+		vibrato: { rate: 0, depth: 0 },
+		vibratoRange: FULL_VIBRATO,
 		instrument: 0,
 		volume: OPL_FULL_VOLUME,
-		slide: 0,
+		volumeSlide: 0,
 		bend: 0,
 		left: 1,
 		right: 1,
 		cut: Number.POSITIVE_INFINITY,
+		age: 0,
 	}));
 	/** Notes of every instrument and pan position on a chip. */
 	const sounds = new Map<string, Sound>();
+	const held = (channel: Channel) => channel.playing !== undefined && channel.playing.end === undefined;
 
-	const finish = (channel: Channel, chip: string) => {
-		const p = channel.playing;
-		channel.playing = undefined;
-		if (!p) return;
-		const [at, end] = [Math.round(p.at), Math.round(now)];
-		const velocity = p.ticks > 0 ? p.levels / p.ticks : p.loud;
-		if (end <= at) return problem("a note with no length is dropped");
-		if (velocity === 0) return problem("a note that is always silent is dropped");
+	const release = (channel: Channel) => {
+		if (!held(channel)) return;
+		channel.playing!.end = now;
+		if (channel.slide?.glide) channel.slide.ends = true;
+	};
+	const start = (channel: Channel, chip: string) => {
+		release(channel);
+		if (channel.playing) channel.playing.silenced = now;
+		const { left, right, instrument, bend, note } = channel;
+		const pan = left + right > 0 ? (right - left) / (right + left) : 0;
+		const pitch = Math.round((note - MIDI_OFFSET + bend + tuning) * 1000) / 1000;
+		channel.playing = { at: now, pitch, instrument, pan, ticks: [], vibrato: [] };
+		if (channel.vibrato.depth > 0) wobble(channel);
 		// A step to a fixed note is a different interval from every pitch, so each pitch needs its own settings.
-		const fixed = song.instruments[p.instrument]?.macros.get(ARP_MACRO)?.values.some(isFixed);
-		const key = `${chip} ${p.instrument} ${p.pan} ${fixed ? p.pitch : ""}`;
+		const fixed = song.instruments[instrument]?.macros.get(ARP_MACRO)?.values.some(isFixed);
+		const key = `${chip} ${instrument} ${pan} ${fixed ? pitch : ""}`;
 		let sound = sounds.get(key);
-		if (!sound) sounds.set(key, (sound = { chip, instrument: p.instrument, pan: p.pan, ...(fixed && { fixedFor: p.pitch }), notes: [] }));
-		channel.last = { at, end, pitch: p.pitch, velocity };
-		sound.notes.push(channel.last);
+		if (!sound) sounds.set(key, (sound = { chip, instrument, pan, ...(fixed && { fixedFor: pitch }), notes: [] }));
+		sound.notes.push(channel.playing);
+	};
+	/** Tells the note heard now how it vibrates from here on. */
+	const wobble = (channel: Channel) => {
+		const { playing, vibrato, vibratoRange } = channel;
+		if (!playing) return;
+		const at = now - playing.at;
+		const line = {
+			at,
+			hz: vibrato.depth > 0 ? Math.round(((vibrato.rate * rate) / 64) * 1000) / 1000 : 0,
+			depth: Math.round(((vibrato.depth * vibratoRange) / FULL_VIBRATO / 16) * 10000) / 10000,
+		};
+		const last = playing.vibrato.at(-1);
+		if (last?.at === at) playing.vibrato.pop();
+		else if ((last?.depth ?? 0) === line.depth && (last?.hz ?? 0) === line.hz) return;
+		playing.vibrato.push(line);
 	};
 	const level = (channel: Channel, chip: string) => {
 		if (!OPL.test(chip)) return 1;
 		return channel.volume <= 0 ? 0 : 10 ** (((channel.volume - OPL_FULL_VOLUME) * OPL_DB_PER_STEP) / 20);
 	};
+
+	/** Everything a row does to its own channel. */
 	const begin = (channel: Channel, chip: string, cell: Cell) => {
-		if (cell.instrument !== undefined) channel.instrument = cell.instrument;
 		if (cell.volume !== undefined) {
 			channel.volume = cell.volume;
-			if (!cell.effects.some(({ id }) => id === 0x0a || id === 0xfa)) channel.slide = 0;
+			channel.levelJump = true;
+			if (!cell.effects.some(({ id }) => id === 0x0a || id === 0xfa)) channel.volumeSlide = 0;
 		}
-		if (cell.note === undefined) return;
-		finish(channel, chip);
-		if (cell.note >= NOTE_OFF) return;
-		if (channel.last) channel.last.ring = Math.round(now) - channel.last.end;
-		channel.last = undefined;
-		const { left, right, instrument, bend } = channel;
-		const pan = left + right > 0 ? (right - left) / (right + left) : 0;
-		const pitch = Math.round((cell.note - MIDI_OFFSET + bend + tuning) * 1000) / 1000;
-		channel.playing = { at: now, pitch, instrument, pan, loud: level(channel, chip), levels: 0, ticks: 0, age: 0 };
+		const { note } = cell;
+		if (note !== undefined && note >= NOTE_OFF && note !== MACRO_RELEASE) release(channel);
+		let asked = note !== undefined && note < NOTE_OFF;
+		if (asked) channel.note = note!;
+		let shortSlide = false;
+		const steps: number[] = [];
+		for (const { id, value = 0 } of cell.effects) {
+			const [high, low] = [value >> 4, value & 15];
+			const slides = id === 0x01 || id === 0x02 || id === 0x03 || id === 0xe1 || id === 0xe2 || id === 0xf1 || id === 0xf2;
+			if (slides && value > 0 && song.slideSpeed === undefined) problem("a pitch slide in chip steps plays at a guessed speed");
+			if (id === 0x01 || id === 0x02) {
+				channel.slide = value === 0 ? undefined : { speed: value, target: id === 0x01 ? HIGHEST : LOWEST, glide: false };
+			} else if (id === 0x03) {
+				channel.slide = value === 0 ? undefined : { speed: value, target: channel.note, glide: true };
+				if (value > 0 && held(channel)) asked = false;
+			} else if (id === 0xe1 || id === 0xe2) {
+				channel.slide = { speed: high * 4, target: channel.note + (id === 0xe1 ? low : -low), glide: low !== 0 };
+				shortSlide = true;
+			} else if (id === 0xf1 || id === 0xf2) steps.push(id === 0xf1 ? value : -value);
+			else if (id === 0x04 || id === 0xe4) {
+				if (id === 0x04) channel.vibrato = { rate: high, depth: low };
+				else channel.vibratoRange = value;
+				wobble(channel);
+			} else if (id === 0x00) {
+				channel.arp = value === 0 ? undefined : [0, high, low];
+				channel.pitchJump = true;
+			} else if (id === 0xe0) channel.arpTicks = Math.max(1, value);
+			else if (id === 0xea) channel.legato = value > 0;
+			else if (id === 0xe8 || id === 0xe9) channel.later = { ticks: high, by: id === 0xe8 ? low : -low };
+			else if (id === 0xe5) {
+				channel.bend = (value - 128) / 128;
+				channel.pitchJump = true;
+			} else if (id === 0x08) [channel.left, channel.right] = [high, low];
+			else if (id === 0x80) [channel.left, channel.right] = [255 - value, value];
+			else if (id === 0x81) channel.left = value / 17;
+			else if (id === 0x82) channel.right = value / 17;
+			else if (id === 0xec || id === 0xfc) {
+				if (value > 0) channel.cut = value;
+			}
+			else if (id === 0x0a || id === 0xfa) channel.volumeSlide = (high || -low) / (id === 0xfa ? 1 : 4);
+			else if (id === 0xf3 || id === 0xf4) channel.volumeSlide = (id === 0xf3 ? value : -value) / 256;
+			else if (id === 0xf8 || id === 0xf9) {
+				channel.volume = clamp(channel.volume + (id === 0xf8 ? value : -value), 0, OPL_FULL_VOLUME);
+				channel.levelJump = true;
+			} else if (IGNORED[id] && value > 0) problem(`${IGNORED[id]} is ignored`);
+			else if ((id >= 0x10 && id <= 0x7f) || id === 0xf5) problem("a sound setting changed by the song is ignored");
+		}
+		if (cell.instrument !== undefined && cell.instrument !== channel.instrument) {
+			channel.instrument = cell.instrument;
+			// The chip starts over when a glide changes the instrument.
+			if (held(channel) && channel.slide?.glide && !asked) start(channel, chip);
+		}
+		if (asked) {
+			if (channel.legato && held(channel) && !channel.slide?.glide) {
+				channel.pitch = channel.note;
+				channel.pitchJump = true;
+			} else if (channel.slide?.glide && held(channel) && !shortSlide) channel.slide.target = channel.note;
+			else {
+				if (channel.slide?.ends) channel.slide = undefined;
+				channel.pitch = channel.note;
+				start(channel, chip);
+				channel.age = 0;
+			}
+		}
+		for (const step of steps) channel.pitch += step * slideSpeed;
+	};
+	const slidePitch = (channel: Channel) => {
+		const { slide, later } = channel;
+		if (slide && slide.speed > 0) {
+			const left = slide.target - channel.pitch;
+			const step = slide.speed * slideSpeed;
+			if (Math.abs(left) > step) channel.pitch += Math.sign(left) * step;
+			else {
+				channel.pitch = slide.target;
+				channel.note = slide.target;
+				channel.slide = undefined;
+			}
+		}
+		if (later && later.ticks-- <= 0) {
+			channel.note += later.by;
+			channel.pitch = channel.note;
+			channel.pitchJump = true;
+			channel.later = undefined;
+		}
 	};
 
 	const starts: number[] = [];
@@ -209,30 +383,15 @@ export function convert(song: FurnaceSong): FurnaceImport {
 		let next: [order: number, row: number] | undefined;
 		for (; !next && !stopped && row < song.patternLength; row++) {
 			const cells = patterns.map((rows) => rows[row]);
-			for (const [c, cell] of cells.entries()) {
-				const channel = channels[c]!;
-				for (const { id, value = 0 } of cell?.effects ?? []) {
-					if (id === 0x09 && song.grooves.length > 0) speeds = song.grooves[value]?.slice() ?? speeds;
-					else if (id === 0x09 && value > 0) speeds[0] = value;
-					else if (id === 0x0f && value > 0) speeds[1] = value;
-					else if (id >= 0xc0 && id <= 0xc3) rate = (id - 0xc0) * 256 + value || rate;
-					else if (id === 0xf0 && value > 0) rate = value / 2.5;
-					else if (id === 0x0b) next = [value, 0];
-					else if (id === 0x0d) next = [order + 1, value];
-					else if (id === 0xff) stopped = true;
-					else if (id === 0x08) [channel.left, channel.right] = [value >> 4, value & 15];
-					else if (id === 0x80) [channel.left, channel.right] = [255 - value, value];
-					else if (id === 0x81) channel.left = value / 17;
-					else if (id === 0x82) channel.right = value / 17;
-					else if (id === 0xec || id === 0xfc) channel.cut = value;
-					else if (id === 0x0a || id === 0xfa) {
-						const steps = value >> 4 || -(value & 15);
-						channel.slide = id === 0xfa ? steps : steps / 4;
-						if (steps !== 0) problem("a volume slide plays at its average level");
-					} else if (id === 0xe5) channel.bend = (value - 128) / 128;
-					else if (IGNORED[id] && (value > 0 || id === 0x03)) problem(`${IGNORED[id]} is ignored`);
-					else if (((id >= 0x10 && id <= 0x7f) || id === 0xf5)) problem("a sound setting changed by the song is ignored");
-				}
+			for (const { id, value = 0 } of cells.flatMap((cell) => cell?.effects ?? [])) {
+				if (id === 0x09 && song.grooves.length > 0) speeds = song.grooves[value]?.slice() ?? speeds;
+				else if (id === 0x09 && value > 0) speeds[0] = value;
+				else if (id === 0x0f && value > 0) speeds[1] = value;
+				else if (id >= 0xc0 && id <= 0xc3) rate = (id - 0xc0) * 256 + value || rate;
+				else if (id === 0xf0 && value > 0) rate = value / 2.5;
+				else if (id === 0x0b) next = [value, 0];
+				else if (id === 0x0d) next = [order + 1, value];
+				else if (id === 0xff) stopped = true;
 			}
 			const ticks = speeds[turn % speeds.length] || 1;
 			turn++;
@@ -245,26 +404,37 @@ export function convert(song: FurnaceSong): FurnaceImport {
 					const chip = song.channels[c]!;
 					const delay = cell?.effects.find((e) => e.id === 0xed)?.value ?? 0;
 					if (cell && t === delay) begin(channel, chip, cell);
-					if (channel.cut-- === 0) finish(channel, chip);
-					channel.volume = clamp(channel.volume + channel.slide, 0, OPL_FULL_VOLUME);
-					const playing = channel.playing;
-					if (playing && OPL.test(chip) && restartsAt(song.instruments[playing.instrument]?.macros.get(RESTART_MACRO), playing.age)) {
-						finish(channel, chip);
-						if (channel.last) channel.last.ring = 0;
-						channel.playing = { ...playing, at: now, levels: 0, ticks: 0 };
+					if (channel.cut-- === 0) release(channel);
+					if (t > 0 || !song.slidesSkipFirstTick) {
+						channel.volume = clamp(channel.volume + channel.volumeSlide, 0, OPL_FULL_VOLUME);
+						slidePitch(channel);
 					}
-					if (channel.playing) {
-						channel.playing.age++;
-						channel.playing.levels += level(channel, chip);
-						channel.playing.ticks++;
+					if (held(channel) && OPL.test(chip) && restartsAt(song.instruments[channel.playing!.instrument]?.macros.get(RESTART_MACRO), channel.age)) {
+						start(channel, chip);
 					}
+					channel.age++;
+					const { playing, arp } = channel;
+					if (arp && !channel.slide && --channel.arpLeft < 1) {
+						channel.arpLeft = channel.arpTicks;
+						channel.arpStep = (channel.arpStep + 1) % arp.length;
+					}
+					if (!playing) continue;
+					const up = arp?.[channel.arpStep] ?? 0;
+					playing.ticks.push({
+						at: now,
+						pitch: channel.pitch + up + channel.bend + tuning - MIDI_OFFSET - playing.pitch,
+						level: level(channel, chip),
+						pitchJump: channel.pitchJump || arp !== undefined,
+						levelJump: channel.levelJump,
+					});
+					channel.pitchJump = channel.levelJump = false;
 				}
 			}
 			now = rowStart + ticks * tick;
 		}
 		[order, row] = next ?? [order + 1, 0];
 	}
-	for (const [c, channel] of channels.entries()) finish(channel, song.channels[c]!);
+	for (const channel of channels) release(channel);
 
 	const bounds = [...starts, now].map(Math.round);
 	const project: Project = { format: "gritforge-project", version: 1, tempo, clips: {}, tracks: [] };
@@ -290,19 +460,48 @@ export function convert(song: FurnaceSong): FurnaceImport {
 			voice: params ? { moduleId: "opl", params } : { moduleId: `furnace-${sound.chip}`, params: {} },
 			placements: [],
 		};
+		const finished = sound.notes.flatMap((n): ProjectNote[] => {
+			const end = n.end!;
+			const heard = n.ticks.filter((t) => t.at < end || (t.at - end) * msPerPosition < tailMs);
+			const velocity = heard.reduce((loudest, t) => Math.max(loudest, t.level), 0);
+			const [from, to] = [Math.round(n.at), Math.round(end)];
+			if (to <= from || velocity === 0) {
+				problem(to <= from ? "a note with no length is dropped" : "a note that is always silent is dropped");
+				return [];
+			}
+			const at = (t: Tick) => t.at - n.at;
+			const moved = (a: number, b: number | undefined, most: number) => b !== undefined && Math.abs(a - b) > most;
+			const bend = trace(
+				heard.map((t, i) => ({ at: at(t), to: t.pitch, jump: t.pitchJump || moved(t.pitch, heard[i - 1]?.pitch, SMOOTH_SEMITONES) })),
+				0, 0.02, 3,
+			);
+			const volume = trace(
+				heard.map((t, i) => {
+					const [to, before] = [t.level / velocity, heard[i - 1]];
+					return { at: at(t), to, jump: before !== undefined && (t.levelJump || moved(to, before.level / velocity, SMOOTH_LEVEL)) };
+				}),
+				1, 0.01, 4,
+			);
+			const vibrato = n.vibrato.filter((v) => (n.at + v.at - end) * msPerPosition < tailMs).map((v) => ({ ...v, at: Math.round(v.at) }));
+			const ringMs = n.silenced === undefined ? Number.POSITIVE_INFINITY : (n.silenced - end) * msPerPosition;
+			const note = {
+				start: from,
+				length: to - from,
+				pitch: n.pitch,
+				...(ringMs < tailMs && { releaseMs: Math.max(CUT_MS, Math.round(ringMs * 1000) / 1000) }),
+				...(velocity < 1 && { velocity: Math.round(velocity * 10000) / 10000 }),
+				...(bend.length > 0 && { bend }),
+				...(volume.length > 0 && { volume }),
+				...(vibrato.length > 0 && { vibrato }),
+			};
+			return [note];
+		});
 		const clips = new Map<string, string>();
 		for (let i = 0; i + 1 < bounds.length; i++) {
 			const [from, to] = [bounds[i]!, bounds[i + 1]!];
-			const notes: ProjectNote[] = sound.notes
-				.filter((n) => n.at >= from && n.at < to)
-				.map((n) => ({
-					start: n.at - from,
-					length: n.end - n.at,
-					pitch: n.pitch,
-					...(n.ring !== undefined &&
-						n.ring * msPerPosition < tailMs && { releaseMs: Math.max(CUT_MS, Math.round(n.ring * msPerPosition * 1000) / 1000) }),
-					...(n.velocity < 1 && { velocity: Math.round(n.velocity * 10000) / 10000 }),
-				}))
+			const notes: ProjectNote[] = finished
+				.filter((n) => n.start >= from && n.start < to)
+				.map((n) => ({ ...n, start: n.start - from }))
 				.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
 			if (notes.length === 0) continue;
 			const length = Math.max(to - from, ...notes.map((n) => n.start + n.length));
@@ -315,7 +514,7 @@ export function convert(song: FurnaceSong): FurnaceImport {
 			}
 			track.placements!.push({ clip, at: from });
 		}
-		project.tracks.push(track);
+		if (track.placements!.length > 0) project.tracks.push(track);
 	}
 	for (const chip of new Set(list.map((s) => s.chip))) {
 		if (silent.has(chip)) problem(`${chip} sounds that are not two-operator FM are not supported yet, their notes are kept on silent tracks`);

@@ -45,7 +45,7 @@ function song(rows: Record<number, Partial<Cell>>, more: Partial<FurnaceSong> = 
 	const cells: Cell[] = [];
 	for (const [row, cell] of Object.entries(rows)) cells[Number(row)] = { effects: [], ...cell };
 	return {
-		name: "", tuning: 440, ticksPerSecond: 60, speeds: [5], grooves: [], rowsPerBeat: 4, patternLength: 16,
+		name: "", tuning: 440, ticksPerSecond: 60, speeds: [5], grooves: [], rowsPerBeat: 4, slideSpeed: 4, slidesSkipFirstTick: false, patternLength: 16,
 		channels: ["opl3"], orders: [[0]], instruments: [instrument("lead"), instrument("bass")], pattern: () => cells, moreSongs: 0, ...more,
 	};
 }
@@ -92,7 +92,8 @@ test("notes keep their time, length and pitch, and end at the next note or note 
 });
 
 test("delays and cuts land on the right tick, and a long cut carries into the next row", () => {
-	expect(notes(song({ 1: { note: C4, effects: [fx(0xed, 2), fx(0xec, 4)] } }))).toEqual([[336, 96, 60]]);
+	expect(notes(song({ 1: { note: C4, effects: [fx(0xed, 2), fx(0xec, 4)] } }))).toEqual([[336, 192, 60]]);
+	expect(notes(song({ 0: { note: C4, effects: [fx(0xec, 0)] }, 1: { note: NOTE_OFF } }))).toEqual([[0, 240, 60]]);
 	const carried = { 0: { note: C4, effects: [fx(0xec, 5)] }, 1: { note: C4 + 1 }, 2: { note: C4 + 2 } };
 	expect(notes(song(carried))).toEqual([[0, 240, 60], [480, 3360, 62]]);
 });
@@ -114,8 +115,6 @@ test("volume is 0.75 dB a step, slides a quarter step a tick, and a new volume s
 	const db = (steps: number) => 10 ** ((steps * 0.75) / 20);
 	const end = { note: NOTE_OFF };
 	expect(velocities({ 0: { note: C4, volume: 55 }, 1: end })[0]).toBeCloseTo(db(-8), 3);
-	const falling = [-1, -2, -3, -4, -5].reduce((sum, s) => sum + db(s), 0) / 5;
-	expect(velocities({ 0: { note: C4, volume: 63, effects: [fx(0x0a, 0x04)] }, 1: end })[0]).toBeCloseTo(falling, 3);
 	const after = velocities({ 0: { note: C4, volume: 63, effects: [fx(0x0a, 0x04)] }, 1: { note: C4, volume: 63 }, 2: end });
 	expect(after[1]).toBe(1);
 	expect(velocities({ 0: { note: C4, volume: 0 }, 1: end })).toEqual([]);
@@ -138,10 +137,10 @@ test("each instrument and side gets a track, and repeated music shares a clip", 
 });
 
 test("what is not converted is reported", () => {
-	const effects = [fx(0x03, 0x80), fx(0x04, 0x42), fx(0x12, 1), fx(0x00, 0)];
+	const effects = [fx(0x07, 0x80), fx(0x83, 0x42), fx(0x12, 1), fx(0x00, 0)];
 	const { problems } = convert(song({ 0: { note: C4, effects } }, { channels: ["snes"], moreSongs: 1 }));
 	expect(problems).toEqual([
-		"glide between notes is ignored", "vibrato is ignored", "a sound setting changed by the song is ignored",
+		"tremolo is ignored", "pan slide is ignored", "a sound setting changed by the song is ignored",
 		"snes sounds that are not two-operator FM are not supported yet, their notes are kept on silent tracks", "snes volumes are ignored",
 		"only the first of 2 songs in the file is converted",
 	]);
@@ -204,4 +203,56 @@ test("the next note on a channel cuts a tail that would still ring", () => {
 	expect(releases({ 0: { note: C4 }, 2: { note: C4 } })).toEqual([2, undefined]);
 	// 3 rows of 5 ticks at 60 ticks a second.
 	expect(releases({ 0: { note: C4 }, 1: { note: NOTE_OFF }, 4: { note: C4 } })).toEqual([250, undefined]);
+});
+
+const played = (rows: Record<number, Partial<Cell>>, more: Partial<FurnaceSong> = {}) => {
+	const { project, problems } = convert(song(rows, more));
+	return { notes: project.tracks.flatMap((t) => resolveTrackPattern(project, t).notes), problems };
+};
+const off = { note: NOTE_OFF };
+
+test("a pitch slide moves from the first tick, and stops when told", () => {
+	// 16 units are half a semitone a tick. The line runs through the middle of every tick.
+	const { notes } = played({ 0: { note: C4, effects: [fx(0x02, 16)] }, 1: { effects: [fx(0x02, 0)] }, 2: off });
+	expect(notes[0]!.bend).toEqual([{ at: 0, to: -0.5 }, { at: 48, to: -0.75 }, { at: 192, to: -2.25 }, { at: 240, to: -2.5 }]);
+	// Faster ones keep the steps of the chip.
+	const fast = played({ 0: { note: C4, effects: [fx(0x02, 160)] }, 1: { effects: [fx(0x02, 0)] }, 2: off }).notes[0]!.bend!;
+	expect(fast.slice(0, 4)).toEqual([{ at: 0, to: -5 }, { at: 48, to: -5 }, { at: 48, to: -10 }, { at: 96, to: -10 }]);
+	expect(fast.at(-1)).toEqual({ at: 192, to: -25 });
+	// One that is never stopped ends at the lowest note.
+	expect(played({ 0: { note: C4, effects: [fx(0x02, 255)] } }).notes[0]!.bend!.at(-1)!.to).toBe(-C4);
+});
+
+test("a glide carries one note to the next pitch, and a cut one lets the next note start", () => {
+	const { notes } = played({ 0: { note: C4 }, 1: { note: C4 + 7, effects: [fx(0x03, 0xff)] }, 2: { note: C4 + 2 }, 4: off });
+	expect(notes.map((n) => [n.start, n.length, n.pitch])).toEqual([[0, 480, 60], [480, 480, 62]]);
+	expect(notes[0]!.bend).toEqual([{ at: 240, to: 0 }, { at: 240, to: 7 }]);
+	const short = played({ 0: { note: C4, effects: [fx(0xe1, 0x15)] }, 1: off, 2: { note: C4 }, 4: off }).notes;
+	expect(short[0]!.bend).toBeDefined();
+	expect(short[1]!.bend).toBeUndefined();
+});
+
+test("vibrato, arpeggio and legato move the pitch inside one note", () => {
+	const wavy = played({ 0: { note: C4, effects: [fx(0x04, 0x48)] }, 1: { effects: [fx(0x04, 0)] }, 2: off }).notes[0]!;
+	expect(wavy.vibrato).toEqual([{ at: 0, hz: 3.75, depth: 0.5 }, { at: 240, hz: 0, depth: 0 }]);
+	const chord = played({ 0: { note: C4, effects: [fx(0x00, 0x47)] }, 1: off }).notes[0]!;
+	expect(chord.bend!.filter((p, i, all) => all[i - 1]?.at === p.at && i > 0).map((p) => p.to)).toEqual([4, 7, 0, 4, 7]);
+	const joined = played({ 0: { note: C4, effects: [fx(0xea, 1)] }, 1: { note: C4 + 1 }, 2: off }).notes;
+	expect(joined).toHaveLength(1);
+	expect(joined[0]!.bend).toEqual([{ at: 240, to: 0 }, { at: 240, to: 1 }]);
+});
+
+test("volume moves inside a note, and the note keeps its loudest level", () => {
+	const { notes } = played({ 0: { note: C4, volume: 47, effects: [fx(0x0a, 0x40)] }, 1: { volume: 63 }, 2: off });
+	expect(notes[0]!.velocity).toBeUndefined();
+	const volume = notes[0]!.volume!;
+	expect(volume[0]!.to).toBeCloseTo(10 ** ((-15 * 0.75) / 20), 3);
+	expect(volume.slice(-2).map((p) => p.at)).toEqual([240, 240]);
+	expect(volume.at(-1)!.to).toBe(1);
+});
+
+test("old slide rules are honoured or reported", () => {
+	const rows = { 0: { note: C4, effects: [fx(0x02, 16)] }, 1: { effects: [fx(0x02, 0)] }, 2: off };
+	expect(played(rows, { slidesSkipFirstTick: true }).notes[0]!.bend![0]).toEqual({ at: 48, to: -0.25 });
+	expect(played(rows, { slideSpeed: undefined }).problems).toEqual(["a pitch slide in chip steps plays at a guessed speed"]);
 });

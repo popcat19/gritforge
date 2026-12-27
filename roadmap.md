@@ -81,7 +81,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Attack, decay, sustain and release knobs on those three, from one shared `adsr()` in `src/patch.ts`. Defaults stay within 0.2 dB of the first version.
 - [ ] Listen to `hat`, `snare`, `filter-bass` and `jukebox-noise` on a real song
 - [x] Open Furnace songs as notes (`bun run import song.fur`). Every cell of 373 demo songs matches Furnace's own text export. In *RESTART*, all 5,655 notes that start without a glide match the chip log to the tick, including 4 that are cut before they sound.
-- [ ] Play slides, glides, vibrato and volume moves inside notes. On OPL3 a pitch slide moves value/32 semitones per tick and a volume slide moves value/4 steps per tick, both from the first tick.
+- [x] Play slides, glides, vibrato and volume moves inside notes (`bend`, `volume`, `vibrato`), for every sound except SoundFonts. In *RESTART*, all 6,232 converted notes start on a chip key-on (2 key-ons are left over), and pitch is within 0.12 semitones on 99.6% of ticks for sounds without arpeggio or pitch steps of their own. Next to Furnace's render, tone per moment differs by 2.6 dB instead of 4.1.
 - [x] Add chip wave shapes and an OPL3 sound (`opl`). Next to Furnace's own render of *RESTART*, every band from 200 Hz to 16 kHz is within about 2 dB, overall loudness follows the original (correlation 0.93), and its instruments played alone differ by 1.9 dB in tone (median).
 - [ ] Four-operator OPL3 sounds and longer step lists inside sounds, once a song needs them
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)

@@ -531,10 +531,17 @@ impl Patch {
 
     /// Writes the next `out.len()` samples of `note`. Never allocates.
     pub fn render(&mut self, note: &mut Note, out: &mut [f64]) {
+        self.render_bent(note, out, None);
+    }
+
+    /// `bend` multiplies the note frequency, sample by sample, in every oscillator that follows the note.
+    /// `KeyLevel` and `KeySpeed` stay with the pitch the note started on.
+    pub fn render_bent(&mut self, note: &mut Note, out: &mut [f64], bend: Option<&[f64]>) {
         // A loop needs the sample before this one, so a patch with one runs sample by sample.
         let chunk = if self.delayed.is_empty() { CHUNK } else { 1 };
-        for out in out.chunks_mut(chunk) {
+        for (n, out) in out.chunks_mut(chunk).enumerate() {
             let frames = out.len();
+            let bend = bend.map(|bend| &bend[n * chunk..][..frames]);
             for &(buffer, step) in &self.delayed {
                 self.buffers[buffer][0] = note.previous[step];
             }
@@ -544,7 +551,17 @@ impl Patch {
                 let dest = &mut rest[0][..frames];
                 match (&step.kind, state) {
                     (Kind::Osc { shape, follows_note, feedback }, State::Osc { cycles, last }) => {
-                        let knobs = Knobs { pitch: input(0), phase: input(1), level: input(2), feedback: input(3) };
+                        let mut bent = [0.0; CHUNK];
+                        let pitch = match bend {
+                            Some(bend) if *follows_note => {
+                                for ((out, pitch), bend) in bent.iter_mut().zip(input(0)).zip(bend) {
+                                    *out = pitch * bend;
+                                }
+                                &bent[..frames]
+                            }
+                            _ => input(0),
+                        };
+                        let knobs = Knobs { pitch, phase: input(1), level: input(2), feedback: input(3) };
                         let feedback = *feedback;
                         let scale = if *follows_note { note.freq } else { 1.0 } / self.sample_rate;
                         match shape {
