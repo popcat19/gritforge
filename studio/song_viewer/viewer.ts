@@ -1,7 +1,7 @@
 // Purpose: move through a song's panels and play it. Shows songs, never edits them. LLM-built.
 
 import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
-import { colors, drawNotes, drawSong, drawSpectrum, noteArea, paintLoudness, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Span } from "./draw.ts";
+import { colors, drawNotes, drawSong, drawSpectrum, noteArea, noteRange, paintLoudness, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Span } from "./draw.ts";
 import { installGestures } from "./gestures.ts";
 import { type Command, type InputKind, installInput } from "./input.ts";
 import { BAR, type Picture } from "./picture.ts";
@@ -32,6 +32,8 @@ let picture: Picture = { tempo: 120, length: BAR, tracks: [] };
 let panel: Panel = "song";
 let overview = false;
 let track = 0;
+/** What was tapped, as places in the current track's lists. -1 is nothing. */
+let chosen = { block: -1, note: -1 };
 /** The one place in the song. Playing moves it, and moving it moves the sound. */
 let tick = 0;
 let sound: { bytes: Uint8Array; image?: OffscreenCanvas } | undefined;
@@ -59,6 +61,7 @@ function keepInView(view: Span) {
 	hold(view);
 }
 
+const KEY_HEIGHT = 16;
 /** Pixels for the rows on screen, and for all rows at their usual height. */
 function heights(p: Drawn) {
 	const height = canvasOf(p).clientHeight, room = Math.max(1, height * (p === "spectrum" ? SPLIT : 1) - RULER);
@@ -67,10 +70,10 @@ function heights(p: Drawn) {
 		const tracks = Math.max(1, picture.tracks.length), usual = tracks * rowHeight(tracks, height);
 		return { room, usual, most: Math.max(160 * tracks, 2 * room) / usual };
 	}
-	const { low, high } = pitches(), rows = high - low + 1, usual = Math.max(room, rows * 6);
-	return { room, usual, most: Math.max(1, (64 * rows) / usual) };
+	// Keys keep their height, so a bigger panel shows more of them.
+	const { low, high } = noteRange(picture.tracks[track]);
+	return { room, usual: (high - low + 1) * KEY_HEIGHT, most: 4 };
 }
-const pitches = () => (picture.tracks[track] ? pitchRange(picture.tracks[track], 12) : { low: 60, high: 71 });
 
 function downOf(p: Drawn): Down {
 	const { room, usual, most } = heights(p), view = down[p];
@@ -97,7 +100,7 @@ function pan(p: Drawn, dx: number, dy: number) {
 /** Factors above 1 zoom in. `x` and `y` are shares of the view that stay where they are. */
 function zoomAt(p: Drawn, across: number, tall: number, x: number, y: number) {
 	const view = spanOf(p), old = view.length;
-	view.length = Math.max(Math.min(2 * PPQ, picture.length), Math.min(picture.length, old / across));
+	view.length = Math.max(Math.min(2 * PPQ, picture.length), Math.min(Math.max(picture.length, old), old / across));
 	view.from += x * (old - view.length);
 	hold(view);
 	const before = downOf(p).length;
@@ -115,6 +118,7 @@ function noteAt(): number {
 
 let frame = 0;
 let paintedTick = 0;
+let notesWidth = 0;
 const draw = () => {
 	frame ||= requestAnimationFrame(paint);
 };
@@ -125,14 +129,20 @@ function paint() {
 		tick = Math.min(picture.length, (audio.currentTime * picture.tempo * PPQ) / 60);
 		draw();
 	}
+	// A wider Notes panel shows more time, even past the end of a short song.
+	const wide = areaOf("notes").width;
+	if (wide > 0) {
+		if (notesWidth) span.near.length *= wide / notesWidth;
+		notesWidth = wide;
+	}
 	// Follow the sound out of view, unless the view was already moved elsewhere.
 	for (const view of [span.song, span.near]) if (inView(view, paintedTick)) keepInView(view);
 	paintedTick = tick;
 	const note = noteAt(), current = picture.tracks[track];
 	const block = current?.blocks.find((b) => tick >= b.at && tick < b.at + b.length);
 
-	drawSong(canvasOf("song"), picture, span.song, track, downOf("song"));
-	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"));
+	drawSong(canvasOf("song"), picture, span.song, track, downOf("song"), chosen.block);
+	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"), chosen.note);
 	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick, downOf("spectrum"));
 	for (const p of DRAWN) {
 		const area = areaOf(p), view = spanOf(p), head = section[p].querySelector<HTMLElement>(".playhead")!;
@@ -149,21 +159,27 @@ function paint() {
 		set(here, before ? `← ${bar}` : `${bar} →`);
 	}
 
-	const beat = Math.floor(tick / PPQ);
-	const line = block?.line ?? current?.line;
+	const picked = current?.blocks[chosen.block], pickedNote = current?.notes[chosen.note];
+	const line = (picked ?? block)?.line ?? current?.line;
+	const pick = pickedNote ? `${pitchName(current!, pickedNote[2])} at ${barBeat(pickedNote[0])}` : picked && `${picked.name || current!.name} at ${barBeat(picked.at)}`;
 	const parts = [
-		`bar ${Math.floor(beat / 4) + 1}.${(beat % 4) + 1}`,
+		barBeat(tick),
 		current?.name,
 		current?.silent && "no sound",
 		block?.name !== current?.name && block?.name,
 		note >= 0 && pitchName(current!, current!.notes[note]![2]),
 	];
 	set(get("#place"), parts.filter(Boolean).join(" · "));
-	set(get("#title"), soundProblem || [open, line && `line ${line}`].filter(Boolean).join(" · "));
+	set(get("#title"), soundProblem || [pick ?? open, line && `line ${line}`].filter(Boolean).join(" · "));
 	set(section.song.querySelector("p")!, open);
 	set(section.notes.querySelector("p")!, current?.name ?? "");
 	set(section.spectrum.querySelector("p")!, "whole song, low to high");
 	get("#play").ariaLabel = playWhenReady ? "Wait" : audio.paused ? "Play" : "Stop";
+}
+
+function barBeat(at: number) {
+	const beat = Math.floor(at / PPQ);
+	return `bar ${Math.floor(beat / 4) + 1}.${(beat % 4) + 1}`;
 }
 
 function set(element: Element, text: string) {
@@ -179,15 +195,27 @@ function moveTo(next: number) {
 }
 
 function revealNote() {
-	const { low, high } = pitches(), notes = picture.tracks[track]?.notes ?? [];
+	const { low, high } = noteRange(picture.tracks[track]), notes = picture.tracks[track]?.notes ?? [];
 	const note = notes[noteAt()] ?? notes.find((n) => n[0] >= tick) ?? notes.at(-1);
 	if (note) revealRow("notes", high - note[2], high - low + 1);
 }
 
-function pickTrack(next: number) {
+function centreNotes() {
+	const current = picture.tracks[track];
+	if (!current) return;
+	const { low, high } = noteRange(current), used = pitchRange(current, 1);
+	down.notes.from = (high - (used.low + used.high) / 2 + 0.5) / (high - low + 1) - downOf("notes").length / 2;
+	revealNote();
+}
+
+function pickTrack(next: number, fresh = false) {
+	const before = track;
 	track = Math.max(0, Math.min(picture.tracks.length - 1, next));
 	revealRow("song", track, Math.max(1, picture.tracks.length));
-	revealNote();
+	if (fresh || track !== before) {
+		chosen = { block: -1, note: -1 };
+		centreNotes();
+	}
 	draw();
 }
 
@@ -380,13 +408,15 @@ async function loadSong() {
 	picture.length = Math.max(1, picture.length);
 	if (fresh || whole) span.song.length = picture.length;
 	span.song.length = Math.min(span.song.length, picture.length);
-	span.near.length = Math.min(fresh ? 4 * BAR : span.near.length, picture.length);
+	if (fresh) span.near.length = Math.min(4 * BAR, picture.length);
 	soundProblem = "";
 	tick = Math.min(tick, picture.length - 1);
 	if (fresh) for (const p of DRAWN) down[p] = { zoom: 1, from: 0 };
 	hold(span.song);
 	hold(span.near);
-	pickTrack(track);
+	// A save can move notes, so the old choice may now be another one.
+	chosen = { block: -1, note: -1 };
+	pickTrack(track, fresh);
 	await loadSound();
 }
 
@@ -409,6 +439,20 @@ function openSong(id: string) {
 	}
 	pickSong(songs.findIndex((s) => s.id === id));
 	show("song");
+}
+
+/** The note under a finger, or the closest one a little beside it. */
+function noteNear(x: number, y: number): number {
+	const { low, high } = noteRange(picture.tracks[track]), { from, length } = downOf("notes"), { room } = heights("notes"), area = areaOf("notes");
+	const step = room / length / (high - low + 1), top = RULER - (from / length) * room;
+	const outside = (at: number, start: number, size: number) => Math.max(start - at, 0, at - start - size);
+	let best = -1, least = 14;
+	(picture.tracks[track]?.notes ?? []).forEach(([start, size, pitch], i) => {
+		const left = area.left + ((start - span.near.from) / span.near.length) * area.width;
+		const off = Math.hypot(outside(x, left, (size / span.near.length) * area.width), outside(y, top + (high - pitch) * step, step));
+		if (off < least) [best, least] = [i, off];
+	});
+	return best;
 }
 
 function button(text: string, press: () => void) {
@@ -449,10 +493,21 @@ for (const p of PANELS) {
 		scrubs: (y) => y < RULER,
 		scrub,
 		tap: (x, y) => {
-			if (across(x) >= 0) scrub(x);
+			if (p === "notes") {
+				chosen = { ...chosen, note: noteNear(x, y) };
+				return draw();
+			}
 			if (p !== "song") return;
 			const { from, length } = downOf(p), row = Math.floor((from + ((y - RULER) / heights(p).room) * length) * picture.tracks.length);
-			if (row < picture.tracks.length) pickTrack(row);
+			if (row >= picture.tracks.length) return;
+			pickTrack(row);
+			const at = span.song.from + across(x) * span.song.length;
+			const block = across(x) < 0 ? -1 : picture.tracks[row]!.blocks.findLastIndex((b) => at >= b.at && at < b.at + b.length);
+			chosen = { block, note: -1 };
+			// Show the notes of the block without moving the sound.
+			if (block >= 0) span.near.from = picture.tracks[row]!.blocks[block]!.at;
+			hold(span.near);
+			draw();
 		},
 		pan: (dx, dy) => pan(p, dx, dy),
 		zoom: (wide, tall, x, y) =>

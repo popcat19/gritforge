@@ -26,12 +26,14 @@ const placeHas = (page: Page, text: string) => until(`place has "${text}"`, asyn
 const panelIs = (page: Page, id: string) => until(`panel is ${id}`, async () => (await panel(page)) === id);
 const soundReady = (page: Page) => until("sound is ready", () => page.evaluate(() => !document.querySelector("#play")!.ariaLabel!.includes("Wait")));
 
-/** The current panel is whole on screen, and nothing else changed size. */
+/** The current panel is whole on screen and has stopped sliding, so a tap lands where it was aimed. */
 async function inView(page: Page) {
 	await until("panel is in view", () =>
-		page.locator("section[data-current]").evaluate((node) => {
+		page.locator("section[data-current]").evaluate(async (node) => {
+			const before = node.getBoundingClientRect().left;
+			await new Promise((done) => setTimeout(done, 150));
 			const { left, right } = node.getBoundingClientRect();
-			return left >= -1 && right <= innerWidth + 1;
+			return left === before && left >= -1 && right <= innerWidth + 1;
 		}),
 	);
 }
@@ -214,6 +216,28 @@ async function gestures(page: Page) {
 	assert.notEqual(await place(page), where, "dragging the bar numbers moves the place");
 }
 
+async function choosing(page: Page) {
+	const title = () => page.locator("#title").innerText();
+	const song = (await page.locator("#song canvas").boundingBox())!, notes = (await page.locator("#notes canvas").boundingBox())!;
+	const where = (await place(page)).split(" · ")[0];
+	// The third track of demo-fm4 plays from bar 3.
+	await page.touchscreen.tap(song.x + song.width * 0.8, song.y + 28 + (song.height - 28) * 0.62);
+	await until("the block is chosen", async () => (await title()).startsWith("pluck-plain at bar 3.1"));
+	assert.equal((await place(page)).split(" · ")[0], where, "choosing a block keeps the place");
+	const line = /line (\d+)/.exec(await title())![1]!;
+	assert.match(readFileSync(file, "utf8").split("\n")[Number(line) - 1]!, /place clip="pluck-plain"/);
+	let found = false;
+	for (let y = notes.y + 36; y < notes.y + notes.height - 6 && !found; y += 12) {
+		for (let x = notes.x + 50; x < notes.x + notes.width - 6 && !found; x += 20) {
+			await page.touchscreen.tap(x, y);
+			await page.waitForTimeout(20);
+			found = /^[A-G]#?\d at bar/.test(await title());
+		}
+	}
+	assert(found, "a note can be chosen");
+	assert.equal((await place(page)).split(" · ")[0], where, "choosing a note keeps the place");
+}
+
 async function split(page: Page) {
 	await page.locator("#tabs [data-panel=song]").tap();
 	await inView(page);
@@ -248,11 +272,12 @@ async function touch(page: Page) {
 		assert.deepEqual(small, []);
 	}
 	const canvas = (await page.locator("#song canvas").boundingBox())!;
-	await page.touchscreen.tap(canvas.x + canvas.width * 0.8, canvas.y + 30);
-	await until("a tap moves the place", async () => !(await place(page)).includes("bar 1.1"));
+	await page.touchscreen.tap(canvas.x + canvas.width * 0.8, canvas.y + 14);
+	await until("a tap on the bar numbers moves the place", async () => !(await place(page)).includes("bar 1.1"));
 	await page.locator("#play").tap();
 	await until("Play plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop");
 	await page.locator("#play").tap();
+	await choosing(page);
 	await split(page);
 	await gestures(page);
 }

@@ -75,7 +75,7 @@ export const songArea = (width: number): Area => {
 };
 export const rowHeight = (tracks: number, height: number) => Math.max(28, Math.min(80, (height - RULER) / Math.max(1, tracks)));
 
-export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, down: Down) {
+export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, down: Down, chosen: number) {
 	const { g, width, height } = fitCanvas(canvas), area = songArea(width);
 	const content = (height - RULER) / down.length, scrollTop = down.from * content, row = content / Math.max(1, picture.tracks.length);
 	const edge = Math.min(2, row * 0.1), inset = Math.min(5, row * 0.15);
@@ -91,13 +91,18 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 		g.beginPath();
 		g.rect(area.left, top, area.width, row);
 		g.clip();
-		for (const block of track.blocks) {
+		for (const [j, block] of track.blocks.entries()) {
 			const x = place(block.at, span, area), w = (block.length / span.length) * area.width;
 			if (x > width || x + w < area.left) continue;
 			g.fillStyle = color;
 			g.beginPath();
 			g.roundRect(x + 1, top + edge, Math.max(1, w - 2), row - 2 * edge, Math.min(4, row / 4));
 			g.fill();
+			if (i === current && j === chosen) {
+				g.strokeStyle = base07!;
+				g.lineWidth = 3;
+				g.stroke();
+			}
 			if (!label || w < 24) continue;
 			g.save();
 			g.clip();
@@ -131,18 +136,26 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 	drawBars(g, span, area, height);
 }
 
+/** Every row of the Notes panel: all piano keys, or all slices of a recording. */
+export const noteRange = (track: PictureTrack | undefined) => {
+	const { low, high } = track ? pitchRange(track, 1) : { low: 60, high: 60 };
+	return { low: Math.min(0, low), high: Math.max(track?.sound === "slices" ? 15 : 127, high) };
+};
+
 const KEYS = 44;
 export const noteArea = (width: number): Area => ({ left: KEYS, width: width - KEYS });
 
-export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down) {
+export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down, chosen: number) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
 	const track = picture.tracks[current];
 	if (!track) return;
-	const { low, high } = pitchRange(track, 12), content = (height - RULER) / down.length, step = content / (high - low + 1);
+	const { low, high } = noteRange(track), content = (height - RULER) / down.length, step = content / (high - low + 1);
 	const top = RULER - down.from * content;
 	const label = Math.ceil(14 / step), sliced = track.sound === "slices";
 	for (let pitch = low; pitch <= high; pitch++) {
-		const y = top + (high - pitch) * step, black = !sliced && [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
+		const y = top + (high - pitch) * step;
+		if (y > height || y + step < RULER) continue;
+		const black = !sliced && [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
 		if (!black) {
 			g.fillStyle = base01!;
 			g.fillRect(area.left, y, area.width, Math.max(1, step - 1));
@@ -177,8 +190,17 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 		if (x > width || x + w < area.left) return;
 		g.fillStyle = i === note ? base07! : trackColor(picture, current);
 		g.beginPath();
-		g.roundRect(x, top + (high - pitch) * step, w, Math.max(3, step - 1), Math.min(4, step / 3));
+		const y = top + (high - pitch) * step;
+		// Notes above or below the view leave a mark on that edge.
+		if (y + step <= RULER) g.rect(x, RULER, w, 3);
+		else if (y >= height) g.rect(x, height - 3, w, 3);
+		else g.roundRect(x, y, w, Math.max(3, step - 1), Math.min(4, step / 3));
 		g.fill();
+		if (i === chosen) {
+			g.strokeStyle = base07!;
+			g.lineWidth = 3;
+			g.stroke();
+		}
 	});
 	g.restore();
 }
