@@ -1,6 +1,6 @@
 // Purpose: measure how far one drum hit sounds from another, in level per band, fine tone and punch.
 
-export type Difference = { loud: number; band: number; tone: number; punch: number };
+export type Difference = { loud: number; band: number; tone: number; low: number; punch: number };
 
 function fft(re: Float64Array, im: Float64Array): void {
 	const n = re.length;
@@ -71,9 +71,20 @@ const MOMENTS = [0.02, 0.055, 0.09];
 const fine = (wave: Float32Array, rate: number) =>
 	MOMENTS.map((t) => spectrum(wave, Math.round(t * rate), Math.round(0.06 * rate), 4096).slice(4, 372).map((v) => db(v + 0.002)));
 
+// The weight of a hit: its first 60 ms, below what the short windows can see.
+const LOW_BANDS = [[30, 90], [90, 180], [180, 350]] as const;
+function lowEnd(wave: Float32Array, rate: number): number[] {
+	const n = 8192, sizes = spectrum(wave, 0, Math.round(0.064 * rate), n);
+	return LOW_BANDS.map(([from, to]) => {
+		let sum = 1e-6;
+		for (let i = Math.ceil((from * n) / rate); i < (to * n) / rate; i++) sum += sizes[i]! ** 2;
+		return 10 * Math.log10(sum);
+	});
+}
+
 /** Compares sounds with `wanted`. `before` is what sounded just before it, and anything quieter than that is not counted. */
 export function comparer(wanted: Float32Array, rate: number, before?: Float32Array): (wave: Float32Array) => Difference {
-	const target = bands(wanted, rate), targetFine = fine(wanted, rate), targetPunch = punch(wanted);
+	const target = bands(wanted, rate), targetFine = fine(wanted, rate), targetPunch = punch(wanted), targetLow = lowEnd(wanted, rate);
 	const quiet = before && before.length >= 2048 ? bands(before, rate) : undefined;
 	const floor = SIZES.map(({ count }, z) =>
 		Array.from({ length: count }, (_, b) => 1e-7 + (quiet ? quiet[z]!.reduce((sum, f) => sum + f[b]!, 0) / quiet[z]!.length : 0)));
@@ -101,9 +112,10 @@ export function comparer(wanted: Float32Array, rate: number, before?: Float32Arr
 			loud: loudSum / (loudWeight || 1),
 			band: band / (used || 1),
 			tone: tone / (MOMENTS.length * targetFine[0]!.length),
+			low: lowEnd(wave, rate).reduce((sum, v, i) => sum + Math.abs(v - targetLow[i]!), 0) / LOW_BANDS.length,
 			punch: punch(wave) - targetPunch,
 		};
 	};
 }
 
-export const total = (d: Difference) => d.loud + d.band + 0.5 * d.tone + 0.15 * Math.abs(d.punch);
+export const total = (d: Difference) => d.loud + d.band + 0.5 * d.tone + 0.3 * d.low + 0.15 * Math.abs(d.punch);

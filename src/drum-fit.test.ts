@@ -47,6 +47,20 @@ test("noise bands stay wide and the very top can be turned down", async () => {
 	expect(top(4000)).toBeLessThan(0.1 * top(18000));
 });
 
+test("nothing may ring long enough to pile up into a hum", () => {
+	const knobs = drumKnobs([{ hz: 300, level: 0.1, ms: 400 }]);
+	expect(knobs.filter((k) => /^(ms|subMs)/.test(k.id)).every((k) => k.max <= 220)).toBe(true);
+	expect(knobs.filter((k) => k.id.startsWith("noiseMs")).every((k) => k.max <= 130)).toBe(true);
+});
+
+test("a missing low end is counted", () => {
+	const thump = (low: number) => Float32Array.from({ length: 0.15 * SR }, (_, i) =>
+		Math.exp(-i / (0.05 * SR)) * (low * Math.sin((2 * Math.PI * 60 * i) / SR) + 0.3 * Math.sin((2 * Math.PI * 900 * i) / SR)));
+	const compare = comparer(thump(0.5), SR);
+	expect(compare(thump(0.5)).low).toBeLessThan(1e-9);
+	expect(compare(thump(0.1)).low).toBeGreaterThan(3);
+});
+
 test("the comparison is zero for the same sound and grows with the change", () => {
 	const wave = ringing(0.15), compare = comparer(wave, SR);
 	expect(total(compare(wave))).toBeLessThan(1e-9);

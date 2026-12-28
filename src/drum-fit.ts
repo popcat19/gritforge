@@ -10,6 +10,9 @@ const MAX_TONES = 12;
 const HIGHEST_TONE = 2000;
 // The loudest tones share the drive with the noise, the rest ring on clean.
 const DRIVEN_TONES = 4;
+// A hit is only heard until the next one. Longer fades than this are guesses that pile up into a steady hum.
+const LONGEST_TONE_MS = 220;
+const LONGEST_NOISE_MS = 130;
 
 export type Tone = { hz: number; level: number; ms: number };
 export type Knob = { id: string; min: number; max: number; guess: number };
@@ -82,19 +85,19 @@ export function drumKnobs(tones: Tone[]): Knob[] {
 	return [
 		// One low note that falls, as in a kick. Others stay put: falling mid and high tones sound like a laser.
 		knob("subHz", 35, 140, 60), knob("subDrop", 1, 5, 2), knob("subDropMs", 3, 80, 20),
-		knob("subLevel", 0.002, 4, 0.1), knob("subMs", 8, 600, 60),
+		knob("subLevel", 0.002, 4, 0.1), knob("subMs", 8, LONGEST_TONE_MS, 60),
 		knob("attackMs", 0.2, 12, 1.5), knob("toneAttackMs", 0.1, 8, 0.5),
 		knob("topHz", 4000, 18000, 11000), knob("drive", 0.2, 8, 1), knob("out", 0.2, 5, 1),
 		knob("hit", 0.01, 12, 0.5), knob("hitMs", 0.3, 8, 1.5), knob("hitHz", 300, 8000, 2000),
 		...tones.flatMap(({ hz, level, ms }, i) => [
 			knob(`hz${i}`, hz * 0.97, hz * 1.03, hz),
 			knob(`level${i}`, level / 12, Math.max(level / 6, Math.min(4, level * 5)), level),
-			knob(`ms${i}`, Math.max(4, ms / 4), Math.min(600, ms * 3), ms),
+			knob(`ms${i}`, Math.max(4, ms / 4), Math.min(LONGEST_TONE_MS, ms * 3), ms),
 		]),
 		...Array.from({ length: NOISE_BANDS }, (_, i) => [
 			// Narrow noise bands whistle like a radio, so they stay wide.
 			knob(`noiseHz${i}`, edge(i), edge(i + 1), Math.sqrt(edge(i) * edge(i + 1))),
-			knob(`noiseQ${i}`, 0.3, 1, 0.6), knob(`noiseLevel${i}`, 0.003, 8, 0.15), knob(`noiseMs${i}`, 5, 600, 50),
+			knob(`noiseQ${i}`, 0.3, 1, 0.6), knob(`noiseLevel${i}`, 0.003, 8, 0.15), knob(`noiseMs${i}`, 5, LONGEST_NOISE_MS, 50),
 		]).flat(),
 	];
 }
