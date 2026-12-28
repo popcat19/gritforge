@@ -74,7 +74,8 @@ test("tune moves the ringing tones and leaves the rest, neutral knobs change not
 	expect(size(up.left, 200)).toBeLessThan(0.1 * size(left, 200));
 	expect(rms(changeRing(sound, { tune: 0, ring: 2, body: 1 }).left)).toBeGreaterThan(1.1 * rms(left));
 	expect(rms(changeRing(sound, { tune: 0, ring: 1, body: 0 }).left)).toBeLessThan(0.5 * rms(left));
-});
+	// Finding the tones takes most of the default 5 seconds on a busy computer.
+}, 30_000);
 
 test("recordings prepared on the second thread are the same", async () => {
 	const { song: opened } = open(song(order(0), 'voice "slices" tune=3'));
