@@ -1,18 +1,20 @@
 #!/usr/bin/env bun
-// Purpose: show songs in a browser, and again whenever their files are saved. Reads songs, never writes them. LLM-built.
+// Purpose: show songs in a browser, and again whenever their files are saved. Changes clips only when started with --edit. LLM-built.
 
-import { existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { editClips, readClipEdit } from "../../src/song-edit.ts";
 import { describeProblem, openSong } from "../../src/song-file.ts";
 import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
 import type { Sound, SoundAnswer, WorkerMessage } from "./sound-worker.ts";
 
-export type SongAnswer = { version: number; picture?: Picture; problems: string[] };
+export type SongAnswer = { version: number; picture?: Picture; problems: string[]; edits?: { undo: number; redo: number } };
+export type EditAnswer = { answer: SongAnswer; place: number };
 export type SongName = { id: string; name: string };
 
-type Entry = SongName & { path: string; text?: string; answer: SongAnswer; sound?: { version: number; made: Promise<SoundAnswer> } };
+type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; written?: string; answer: SongAnswer; sound?: { version: number; made: Promise<SoundAnswer> } };
 
 const SETTLE_MS = 30;
 
@@ -24,7 +26,7 @@ function findSongs(paths: string[]): Entry[] {
 	return files.map((path) => {
 		const name = basename(path, ".kdl"), count = (used.get(name) ?? 0) + 1;
 		used.set(name, count);
-		return { id: count > 1 ? `${name}-${count}` : name, name, path: resolve(path), answer: { version: 0, problems: [] } };
+		return { id: count > 1 ? `${name}-${count}` : name, name, path: resolve(path), undo: [], redo: [], answer: { version: 0, problems: [] } };
 	});
 }
 
@@ -42,6 +44,7 @@ function look(song: Entry): boolean {
 	try {
 		const { problems, song: opened } = openSong(song.path);
 		const picture = opened && makePicture(opened.project, text);
+		if (picture) song.good = text;
 		song.answer = {
 			version: picture ? last.version + 1 : last.version,
 			picture: picture ?? last.picture,
@@ -51,6 +54,47 @@ function look(song: Entry): boolean {
 		song.answer = { ...last, problems: [(error as Error).message] };
 	}
 	return true;
+}
+
+const MOST_UNDO = 30;
+
+function write(song: Entry, text: string) {
+	// A rename replaces the song in one step, so a crash cannot leave half a file.
+	const file = realpathSync(song.path), draft = `${file}.${process.pid}.tmp`;
+	writeFileSync(draft, text, { mode: statSync(file).mode });
+	renameSync(draft, file);
+	song.written = text;
+	look(song);
+}
+
+/** Undo only covers edits made here, so a save from another program ends it. */
+function edits(song: Entry) {
+	if (song.text !== song.written) song.undo = song.redo = [];
+	return { undo: song.undo.length, redo: song.redo.length };
+}
+
+/** `version` is what the page was showing, because an edit names clips by their order. */
+function change(song: Entry, version: unknown, edit: unknown): number {
+	look(song);
+	edits(song);
+	if (version !== song.answer.version) throw new RangeError("the song changed meanwhile, try again");
+	const text = song.text!;
+	if (edit === "undo" || edit === "redo") {
+		const [from, to] = edit === "undo" ? [song.undo, song.redo] : [song.redo, song.undo];
+		const back = from.pop();
+		if (back === undefined) throw new RangeError(`nothing to ${edit}`);
+		to.push(text);
+		write(song, back);
+		return -1;
+	}
+	if (text !== song.good) throw new RangeError("the file has a mistake, fix that first");
+	const made = editClips(text, readClipEdit(edit));
+	if (made.text !== text) {
+		song.undo = [...song.undo, text].slice(-MOST_UNDO);
+		song.redo = [];
+		write(song, made.text);
+	}
+	return made.place;
 }
 
 let rendering: Promise<unknown> = Promise.resolve();
@@ -78,7 +122,7 @@ function soundOf(song: Entry): Promise<SoundAnswer> {
 	return song.sound.made;
 }
 
-export function serve(paths: string[], hostname: string, port: number) {
+export function serve(paths: string[], hostname: string, port: number, editable = false) {
 	const songs = findSongs(paths);
 	const listeners = new Set<ReadableStreamDefaultController<string>>();
 	const tell = (id: string) => {
@@ -100,6 +144,7 @@ export function serve(paths: string[], hostname: string, port: number) {
 	}, 15000);
 
 	const missing = () => new Response("no such song", { status: 404 });
+	const answerOf = (song: Entry): SongAnswer => (editable ? { ...song.answer, edits: edits(song) } : song.answer);
 	const find = (id: string) => songs.find((s) => s.id === id);
 	async function part(id: string, pick: (sound: Sound) => Response): Promise<Response> {
 		const song = find(id);
@@ -123,7 +168,26 @@ export function serve(paths: string[], hostname: string, port: number) {
 					const song = find(params.id);
 					if (!song) return missing();
 					look(song);
-					return Response.json(song.answer);
+					return Response.json(answerOf(song));
+				},
+			},
+			"/songs/:id/edits": {
+				POST: async (request) => {
+					if (!editable) return new Response("this server only shows songs", { status: 403 });
+					// Other websites open in the same browser must not reach the songs.
+					const origin = request.headers.get("origin");
+					const own = origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
+					if (!own || request.headers.get("content-type") !== "application/json") return new Response("not from this page", { status: 403 });
+					const song = find(request.params.id);
+					if (!song) return missing();
+					try {
+						const { version, edit } = (await request.json()) as { version?: unknown; edit?: unknown };
+						const place = change(song, version, edit);
+						tell(song.id);
+						return Response.json({ answer: answerOf(song), place } satisfies EditAnswer);
+					} catch (error) {
+						return new Response((error as Error).message, { status: 409 });
+					}
 				},
 			},
 			"/songs/:id/audio": { GET: ({ params }) => part(params.id, (s) => new Response(s.audio, { headers: { "content-type": s.type } })) },
@@ -158,7 +222,7 @@ if (import.meta.main) {
 	const { values, positionals } = parseArgs({
 		args: process.argv.slice(2),
 		allowPositionals: true,
-		options: { host: { type: "string", default: "127.0.0.1" }, port: { type: "string", default: "3960" } },
+		options: { host: { type: "string", default: "127.0.0.1" }, port: { type: "string", default: "3960" }, edit: { type: "boolean", default: false } },
 	});
 	const paths = positionals.length ? positionals : ["."];
 	const wrong = paths.find((path) => !existsSync(path));
@@ -166,6 +230,6 @@ if (import.meta.main) {
 		console.error(`no such file: ${wrong}`);
 		process.exit(1);
 	}
-	const { url, count } = serve(paths, values.host, Number(values.port));
-	console.log(`${count} songs at ${url}`);
+	const { url, count } = serve(paths, values.host, Number(values.port), values.edit);
+	console.log(`${count} songs at ${url}${values.edit ? ", anyone who opens it can edit them" : ""}`);
 }

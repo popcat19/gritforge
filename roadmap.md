@@ -110,7 +110,8 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 Goal: live loop-tweak workflow in browser over the same headless kernel (Model A: vanilla TS + PMD DOM controls + swappable GPU canvas + Rust/WASM playback).
 
 - [x] Immutable project edits for adding and removing notes and changing voice params.
-- [ ] Command layer + undo (`addNote`, `removeNote`, clip placement, param edits) + Rust transport clock & voice pool
+- [x] Clip placement edits with undo in the song viewer, off unless started with `--edit` (`src/song-edit.ts`)
+- [ ] Command layer + undo (`addNote`, `removeNote`, param edits) + Rust transport clock & voice pool
 - [ ] Minimal hybrid shell wired to M1 wireframe (PMD DOM `Transport` + auto-generated `Inspector`, swappable GPU canvas `Pattern Grid` + `Bar-Cell Arranger` over `place` rows, zero idle rAF on pause)
 - [ ] Real-time playback parity check against CLI WAV export (tolerance-bounded) + Playwright axe/geometry/idle-rAF sweep
 
@@ -153,3 +154,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-26 | Made JukeBox and Slarmoo's Box the first module to use project data and patches together | Real songs replace generated demo tunes. Modules are folders in this repo. Split one out when another project needs it. |
 | 2026-12-26 | Modules describe sounds as data, following Pi Roam's plugin design | A new sound needed edits in three shared files. Skipped its accounts, permissions, multiple processes and plugin installs. |
 | 2026-12-28 | Put a read-only song viewer ahead of the Penpot Inspector item, trying the scrolling panels and gamepad early. The v1 three-pane lock and the Icebox rows stay | Owner finds text hard without a picture of the song, and asked for a scrolling, gamepad-ready layout. A view-only page tests the feel cheaply |
+| 2026-12-28 | Pulled clip editing from M4 into the song viewer. The three-pane Studio and its PMD hold stay | Owner asked to arrange clips by touch after choosing them worked. Edits patch the song text because rewriting the file loses comments |

@@ -75,7 +75,7 @@ export const songArea = (width: number): Area => {
 };
 export const rowHeight = (tracks: number, height: number) => Math.max(28, Math.min(80, (height - RULER) / Math.max(1, tracks)));
 
-export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, down: Down, chosen: number) {
+export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, down: Down, chosen: number, spot: number) {
 	const { g, width, height } = fitCanvas(canvas), area = songArea(width);
 	const content = (height - RULER) / down.length, scrollTop = down.from * content, row = content / Math.max(1, picture.tracks.length);
 	const edge = Math.min(2, row * 0.1), inset = Math.min(5, row * 0.15);
@@ -109,6 +109,11 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 			g.fillStyle = base00!;
 			g.fillText(block.name, Math.max(x, area.left) + 6, top + edge + 9);
 			g.restore();
+		}
+		if (i === current && spot >= 0) {
+			g.strokeStyle = base07!;
+			g.lineWidth = 2;
+			g.strokeRect(place(spot, span, area) + 1, top + edge + 1, Math.max(4, (BAR / span.length) * area.width - 2), row - 2 * edge - 2);
 		}
 		g.fillStyle = base00!;
 		const { low, high } = pitchRange(track, 5), step = (row - 2 * inset - label) / (high - low + 1);

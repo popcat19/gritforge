@@ -1,11 +1,12 @@
-// Purpose: move through a song's panels and play it. Shows songs, never edits them. LLM-built.
+// Purpose: move through a song's panels and play it. Clips can be edited when the server allows it. LLM-built.
 
 import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
 import { colors, drawNotes, drawSong, drawSpectrum, noteArea, noteRange, paintLoudness, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Span } from "./draw.ts";
 import { installGestures } from "./gestures.ts";
 import { type Command, type InputKind, installInput } from "./input.ts";
 import { BAR, type Picture } from "./picture.ts";
-import type { SongAnswer, SongName } from "./server.ts";
+import type { ClipEdit } from "../../src/song-edit.ts";
+import type { EditAnswer, SongAnswer, SongName } from "./server.ts";
 
 for (const [name, value] of Object.entries(colors)) document.documentElement.style.setProperty(`--${name}`, value);
 
@@ -28,12 +29,18 @@ let songs: SongName[] = [];
 let picked = 0;
 let open = "";
 let version = -1;
-let picture: Picture = { tempo: 120, length: BAR, tracks: [] };
+let picture: Picture = { tempo: 120, length: BAR, clips: [], tracks: [] };
 let panel: Panel = "song";
 let overview = false;
 let track = 0;
-/** What was tapped, as places in the current track's lists. -1 is nothing. */
-let chosen = { block: -1, note: -1 };
+/** What was tapped, as places in the current track's lists. -1 is nothing. `spot` is an empty bar, in ticks. */
+const NOTHING = { block: -1, note: -1, spot: -1 };
+let chosen = NOTHING;
+/** Missing when the server only shows songs. */
+let edits: SongAnswer["edits"];
+let saving = false;
+/** How far a finger has pulled the chosen block, in ticks. */
+let pulled = 0;
 /** The one place in the song. Playing moves it, and moving it moves the sound. */
 let tick = 0;
 let sound: { bytes: Uint8Array; image?: OffscreenCanvas } | undefined;
@@ -141,7 +148,8 @@ function paint() {
 	const note = noteAt(), current = picture.tracks[track];
 	const block = current?.blocks.find((b) => tick >= b.at && tick < b.at + b.length);
 
-	drawSong(canvasOf("song"), picture, span.song, track, downOf("song"), chosen.block);
+	drawSong(canvasOf("song"), pulled ? withPull() : picture, span.song, track, downOf("song"), chosen.block, chosen.spot);
+	showEdits();
 	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"), chosen.note);
 	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick, downOf("spectrum"));
 	for (const p of DRAWN) {
@@ -161,7 +169,7 @@ function paint() {
 
 	const picked = current?.blocks[chosen.block], pickedNote = current?.notes[chosen.note];
 	const line = (picked ?? block)?.line ?? current?.line;
-	const pick = pickedNote ? `${pitchName(current!, pickedNote[2])} at ${barBeat(pickedNote[0])}` : picked && `${picked.name || current!.name} at ${barBeat(picked.at)}`;
+	const pick = pickedNote ? `${pitchName(current!, pickedNote[2])} at ${barBeat(pickedNote[0])}` : picked ? `${picked.name || current!.name} at ${barBeat(picked.at + pulled)}` : chosen.spot >= 0 && `empty at ${barBeat(chosen.spot)}`;
 	const parts = [
 		barBeat(tick),
 		current?.name,
@@ -213,7 +221,7 @@ function pickTrack(next: number, fresh = false) {
 	track = Math.max(0, Math.min(picture.tracks.length - 1, next));
 	revealRow("song", track, Math.max(1, picture.tracks.length));
 	if (fresh || track !== before) {
-		chosen = { block: -1, note: -1 };
+		chosen = NOTHING;
 		centreNotes();
 	}
 	draw();
@@ -243,7 +251,7 @@ const beside = matchMedia("(max-height: 560px)");
 const pairSize = () => Math.max(1, beside.matches ? pair.clientWidth - divider.offsetWidth : pair.clientHeight - divider.offsetHeight);
 function setShare(next: number) {
 	// Each side keeps its names or bar numbers and a little more.
-	const least = Math.min(0.5, (beside.matches ? 140 : 52) / pairSize());
+	const least = Math.min(0.5, (beside.matches ? 140 : edits ? 104 : 52) / pairSize());
 	share = Math.max(least, Math.min(1 - least, next));
 	pair.style.setProperty("--shares", `minmax(0, ${share}fr) auto minmax(0, ${1 - share}fr)`);
 	divider.ariaOrientation = beside.matches ? "vertical" : "horizontal";
@@ -334,6 +342,12 @@ const commands: Record<Command, () => void> = {
 	split: nextShare,
 	loop: () => setLoop(!audio.loop),
 	play,
+	earlier: () => nudge(-1),
+	later: () => nudge(1),
+	copy: copyBlock,
+	delete: deleteBlock,
+	undo: () => save("undo"),
+	redo: () => save("redo"),
 	overview: () => setOverview(!overview),
 };
 
@@ -345,7 +359,8 @@ function showHints() {
 	const kind = document.documentElement.dataset.input === "gamepad" ? "gamepad" : "keyboard";
 	const main = overview || panel === "songs" ? "open" : panel === "song" ? "notes" : "play";
 	const does = [main, "back", "panels", "zoom", "height", "split", "loop", "play", overview ? "close all" : "see all"];
-	set(get("#hints"), NAMES[kind].map((name, i) => `${name} ${does[i]}`).join(" · "));
+	const editing = edits && kind === "keyboard" && panel === "song" && !overview ? [", . move", "D copy", "Del delete", "Ctrl Z undo"] : [];
+	set(get("#hints"), [...editing, ...NAMES[kind].map((name, i) => `${name} ${does[i]}`)].join(" · "));
 }
 
 function run(command: Command, from: InputKind) {
@@ -398,9 +413,17 @@ async function loadSong() {
 	const response = await fetch(`/songs/${encodeURIComponent(id)}`);
 	if (!response.ok) throw new Error(await response.text());
 	const answer: SongAnswer = await response.json();
-	if (id !== open) return;
+	if (id === open && take(answer)) await loadSound();
+}
+
+/** True when there is a new picture. */
+function take(answer: SongAnswer): boolean {
+	// An answer sent before the last edit can arrive after it.
+	if (answer.version < version) return false;
+	edits = answer.edits;
+	draw();
 	showProblem(answer.problems.slice(0, 3).join("\n"));
-	if (!answer.picture || answer.version === version) return;
+	if (!answer.picture || answer.version === version) return false;
 	const fresh = version === -1;
 	version = answer.version;
 	const whole = span.song.length >= picture.length;
@@ -415,9 +438,124 @@ async function loadSong() {
 	hold(span.song);
 	hold(span.near);
 	// A save can move notes, so the old choice may now be another one.
-	chosen = { block: -1, note: -1 };
+	chosen = NOTHING;
+	pulled = 0;
 	pickTrack(track, fresh);
-	await loadSound();
+	if (fresh) {
+		setShare(share);
+		showHints();
+	}
+	return true;
+}
+
+/** The chosen block, or the one at the place, so keys work without tapping. */
+function editable(): number {
+	const current = picture.tracks[track];
+	if (!edits || saving || !current || current.inline) return -1;
+	return chosen.block >= 0 ? chosen.block : chosen.spot >= 0 ? -1 : current.blocks.findLastIndex((b) => tick >= b.at && tick < b.at + b.length);
+}
+
+async function save(edit: ClipEdit | "undo" | "redo") {
+	if (!edits || saving) return;
+	const id = open;
+	saving = true;
+	draw();
+	try {
+		const response = await fetch(`/songs/${encodeURIComponent(id)}/edits`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ version, edit }),
+		});
+		if (id !== open) return;
+		if (!response.ok) {
+			const message = await response.text();
+			await loadSong();
+			return showProblem(`Not saved: ${message}`);
+		}
+		const { answer, place }: EditAnswer = await response.json();
+		if (id !== open) return;
+		const removed = edit !== "undo" && edit !== "redo" && edit.kind === "delete" ? picture.tracks[edit.track]?.blocks[edit.place] : undefined;
+		const changed = take(answer);
+		if (place >= 0) chosen = { ...NOTHING, block: place };
+		else if (removed) chosen = { ...NOTHING, spot: Math.floor(removed.at / BAR) * BAR };
+		// Not waited for: the next edit need not wait for the sound of this one.
+		if (changed) loadSound();
+	} catch (error) {
+		report(error);
+	} finally {
+		saving = false;
+		pulled = 0;
+		draw();
+	}
+}
+
+/** Whole bars, so a clip that starts between bars stays as far off as it was. */
+const moved = (at: number, by: number) => {
+	const next = at + Math.round(by / BAR) * BAR;
+	return next < 0 ? at % BAR : next;
+};
+
+function moveBlock(by: number) {
+	const place = editable(), block = picture.tracks[track]?.blocks[place];
+	if (!block || moved(block.at, by) === block.at) return;
+	save({ kind: "move", track, place, at: moved(block.at, by) });
+}
+const nudge = (bars: number) => moveBlock(bars * BAR);
+
+/** Into the first gap after the clip, since two on top of each other look like one. */
+function copyBlock() {
+	const place = editable(), blocks = picture.tracks[track]?.blocks ?? [], block = blocks[place];
+	if (!block) return;
+	let at = block.at + block.length;
+	for (const b of blocks.toSorted((a, b) => a.at - b.at)) if (b.at < at + block.length && at < b.at + b.length) at = b.at + b.length;
+	save({ kind: "copy", track, place, at });
+}
+
+function deleteBlock() {
+	const place = editable();
+	if (place >= 0) save({ kind: "delete", track, place });
+}
+
+/** The song as it would be if the finger let go now. */
+function withPull(): Picture {
+	const current = picture.tracks[track], block = current?.blocks[chosen.block];
+	if (!current || !block) return picture;
+	const notes = current.notes.map((n): typeof n => (n[0] >= block.at && n[0] < block.at + block.length ? [n[0] + pulled, n[1], n[2]] : n));
+	const blocks = current.blocks.with(chosen.block, { ...block, at: block.at + pulled });
+	return { ...picture, tracks: picture.tracks.with(track, { ...current, blocks, notes: notes.sort((a, b) => a[0] - b[0]) }) };
+}
+
+const editButtons = ([["←", "Move earlier", "earlier"], ["→", "Move later", "later"], ["Copy", "Copy clip", "copy"], ["Delete", "Delete clip", "delete"], ["↶", "Undo", "undo"], ["↷", "Redo", "redo"]] as const).map(
+	([text, name, command]) => {
+		const made = button(text, () => commands[command]());
+		made.ariaLabel = name;
+		get("#edit").append(made);
+		return { made, command };
+	},
+);
+const adder = get<HTMLSelectElement>("#edit select");
+adder.addEventListener("change", () => {
+	const clip = adder.value, at = chosen.spot;
+	adder.selectedIndex = 0;
+	if (clip && at >= 0) save({ kind: "add", track, clip, at });
+});
+
+function showEdits() {
+	get("#edit").hidden = !edits;
+	if (!edits) return;
+	const current = picture.tracks[track], block = chosen.block >= 0 && !current?.inline, adding = chosen.spot >= 0 && !current?.inline;
+	for (const { made, command } of editButtons) {
+		const history = command === "undo" || command === "redo";
+		made.hidden = !history && !block;
+		made.disabled = saving || (history && edits[command] === 0);
+	}
+	adder.hidden = !adding;
+	adder.disabled = saving;
+	const options = ["Add clip", ...picture.clips];
+	if (adding && options.join("\n") !== [...adder.options].map((o) => o.text).join("\n")) adder.replaceChildren(...options.map((name, i) => new Option(name, i ? name : "")));
+	const hint = get("#edit p");
+	hint.hidden = block || adding;
+	set(hint, current?.inline ? "This track has notes but no clips" : "Tap a clip or a gap");
 }
 
 const report = (error: unknown) => {
@@ -430,6 +568,7 @@ function openSong(id: string) {
 		if (audio.src) URL.revokeObjectURL(audio.src);
 		audio.removeAttribute("src");
 		sound = undefined;
+		edits = undefined;
 		playWhenReady = false;
 		open = id;
 		version = -1;
@@ -503,10 +642,30 @@ for (const p of PANELS) {
 			pickTrack(row);
 			const at = span.song.from + across(x) * span.song.length;
 			const block = across(x) < 0 ? -1 : picture.tracks[row]!.blocks.findLastIndex((b) => at >= b.at && at < b.at + b.length);
-			chosen = { block, note: -1 };
+			const empty = across(x) >= 0 && block < 0 && !!edits && !picture.tracks[row]!.inline;
+			chosen = { ...NOTHING, block, spot: empty ? Math.floor(at / BAR) * BAR : -1 };
 			// Show the notes of the block without moving the sound.
 			if (block >= 0) span.near.from = picture.tracks[row]!.blocks[block]!.at;
 			hold(span.near);
+			draw();
+		},
+		grab: (x, y) => {
+			const block = picture.tracks[track]?.blocks[chosen.block];
+			if (p !== "song" || !block || editable() < 0 || across(x) < 0) return false;
+			const { from, length } = downOf(p), row = Math.floor((from + ((y - RULER) / heights(p).room) * length) * picture.tracks.length);
+			const at = span.song.from + across(x) * span.song.length;
+			return row === track && at >= block.at && at < block.at + block.length;
+		},
+		drag: (dx) => {
+			const block = picture.tracks[track]?.blocks[chosen.block];
+			// A save from elsewhere can take the block away in the middle of a drag.
+			if (block) pulled = moved(block.at, (dx / areaOf(p).width) * span.song.length) - block.at;
+			draw();
+		},
+		drop: (done) => {
+			// The block stays where it was dropped until the save is back.
+			if (done && pulled) return moveBlock(pulled);
+			pulled = 0;
 			draw();
 		},
 		pan: (dx, dy) => pan(p, dx, dy),

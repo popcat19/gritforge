@@ -2,12 +2,12 @@
 
 import { installGamepad, type GamepadInput } from "pmd-base16/gamepad";
 
-export type Command = "left" | "right" | "up" | "down" | "open" | "back" | "previous" | "next" | "less" | "more" | "shorter" | "taller" | "split" | "loop" | "play" | "overview";
+export type Command = "left" | "right" | "up" | "down" | "open" | "back" | "previous" | "next" | "less" | "more" | "shorter" | "taller" | "split" | "loop" | "play" | "overview" | "earlier" | "later" | "copy" | "delete" | "undo" | "redo";
 export type InputKind = "keyboard" | "gamepad" | "touch";
 
 const KEYS: Record<string, Command> = {
 	ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
-	Enter: "open", Escape: "back", q: "previous", e: "next", "-": "less", "=": "more", "+": "more", "[": "shorter", "]": "taller", s: "split", l: "loop", " ": "play", o: "overview",
+	Enter: "open", Escape: "back", q: "previous", e: "next", "-": "less", "=": "more", "+": "more", "[": "shorter", "]": "taller", s: "split", l: "loop", ",": "earlier", ".": "later", d: "copy", Delete: "delete", Backspace: "delete", " ": "play", o: "overview",
 };
 const PAD: Partial<Record<GamepadInput, Command>> = {
 	ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
@@ -43,8 +43,12 @@ function installMenuButtons(run: (command: Command) => void) {
 /** False when this browser hides gamepads from the page. */
 export function installInput(run: (command: Command, from: InputKind) => void, stick: (x: number, y: number) => void): boolean {
 	window.addEventListener("keydown", (event) => {
-		const command = KEYS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
-		if (!command || event.ctrlKey || event.metaKey || event.altKey) return;
+		// A list of choices needs its own keys.
+		if (event.target instanceof HTMLSelectElement) return;
+		const key = event.key.length === 1 ? event.key.toLowerCase() : event.key, held = event.ctrlKey || event.metaKey;
+		const undoing: Command | undefined = key === "z" ? (event.shiftKey ? "redo" : "undo") : key === "y" ? "redo" : undefined;
+		const command = held ? undoing : KEYS[key];
+		if (!command || event.altKey) return;
 		// A button reached with Tab keeps its own Enter and Space.
 		const onButton = event.target instanceof Element && event.target.matches("button:focus-visible");
 		if (onButton && (event.key === "Enter" || event.key === " ")) return;

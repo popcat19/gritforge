@@ -282,8 +282,89 @@ async function touch(page: Page) {
 	await gestures(page);
 }
 
+const undoButton = (page: Page) => page.getByRole("button", { name: "Undo" });
+async function editing(page: Page) {
+	const text = readFileSync(file, "utf8");
+	const saved = (what: string, wanted: string) => until(what, async () => readFileSync(file, "utf8") === wanted);
+	const idle = () => until("the save is back", () => undoButton(page).isEnabled());
+	const title = (start: string) => until(`title starts with ${start}`, async () => (await page.locator("#title").innerText()).startsWith(start));
+	const press = async (name: string) => {
+		await idle();
+		await page.getByRole("button", { name, exact: true }).tap();
+	};
+	await inView(page);
+	const box = (await page.locator("#song canvas").boundingBox())!;
+	const left = box.width < 500 ? 84 : 148, bar = (box.width - left) / 4;
+	const at = (bars: number, track: number): [number, number] => [box.x + left + bars * bar, box.y + 28 + ((box.height - 28) * (track + 0.5)) / 4];
+
+	// Not chosen yet, so a drag only scrolls.
+	await fingers(page, [at(0.5, 0)], [at(1.5, 0)]);
+	assert.equal(readFileSync(file, "utf8"), text);
+	await page.touchscreen.tap(...at(0.5, 0));
+	await title("pluck at bar 1.1");
+	const small = await page.locator("#edit button:visible").evaluateAll((all) => all.filter((n) => n.getBoundingClientRect().width < 44 || n.getBoundingClientRect().height < 44).length);
+	assert.equal(small, 0);
+	if (shots) await page.screenshot({ path: `${shots}/edit-${page.viewportSize()!.width}.png` });
+	await fingers(page, [at(0.5, 0)], [at(1.5, 0)]);
+	const moved = text.replace('clip="pluck" at=0', 'clip="pluck" at=3840');
+	await saved("a drag moves the clip", moved);
+	await title("pluck at bar 2.1");
+	await press("Move later");
+	await saved("a button moves it on", text.replace('clip="pluck" at=0', 'clip="pluck" at=7680'));
+	await press("Undo");
+	await saved("undo", moved);
+	await press("Undo");
+	await saved("undo again", text);
+
+	await page.touchscreen.tap(...at(0.5, 1));
+	await title("bass at bar 1.1");
+	await page.getByRole("button", { name: "Copy clip" }).tap();
+	const line = '    place clip="bass" at=0\n';
+	await saved("a copy lands after it", text.replace(line, `${line}    place clip="bass" at=7680\n`));
+	await title("bass at bar 3.1");
+	await press("Delete clip");
+	await saved("delete", text);
+	await title("empty at bar 3.1");
+	await until("the menu is ready", () => page.locator("#edit select").isEnabled());
+	await page.locator("#edit select").selectOption("pluck-plain");
+	await saved("add", text.replace(line, `${line}    place clip="pluck-plain" at=7680\n`));
+	await title("pluck-plain at bar 3.1");
+
+	// A second finger turns a drag into a pinch and leaves the clip alone.
+	const now = readFileSync(file, "utf8");
+	await idle();
+	const cdp = await page.context().newCDPSession(page);
+	const point = ([x, y]: [number, number], id: number) => ({ x, y, id });
+	const send = (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: ReturnType<typeof point>[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+	await send("touchStart", [point(at(2.5, 1), 0)]);
+	await send("touchMove", [point(at(1.5, 1), 0)]);
+	await send("touchStart", [point(at(1.5, 1), 0), point(at(3, 2), 1)]);
+	await send("touchEnd", []);
+	await page.waitForTimeout(300);
+	assert.equal(readFileSync(file, "utf8"), now);
+	writeFileSync(file, text);
+	await until("a save elsewhere ends undo", async () => !(await undoButton(page).isEnabled()));
+}
+
+async function editKeys(page: Page) {
+	const text = readFileSync(file, "utf8");
+	const saved = async (what: string, wanted: string) => {
+		await until(what, async () => readFileSync(file, "utf8") === wanted);
+		await until("the save is back", () => page.locator("#edit button").evaluateAll((all) => all.some((n) => !(n as HTMLButtonElement).disabled)));
+	};
+	const moved = text.replace('clip="pluck" at=0', 'clip="pluck" at=3840');
+	await page.keyboard.press(".");
+	await saved(". moves the clip", moved);
+	await page.keyboard.press(",");
+	await saved(", moves it back", text);
+	await page.keyboard.press("Control+z");
+	await saved("undo", moved);
+	await page.keyboard.press("Control+Shift+z");
+	await saved("redo", text);
+}
+
 type Size = { width: number; height: number };
-const server = serve([dir], "127.0.0.1", 0);
+const server = serve([dir], "127.0.0.1", 0), editor = serve([dir], "127.0.0.1", 0, true);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? Bun.which("chromium") ?? undefined });
 try {
 	for (const [name, viewport, check, screen] of [
@@ -294,6 +375,9 @@ try {
 		["touch S23U", { width: 673, height: 1200 }, touch, { width: 673, height: 1443 }],
 		["touch S23U sideways", { width: 1385, height: 520 }, touch, { width: 1443, height: 673 }],
 		["touch sideways", { width: 740, height: 360 }, touch],
+		["edit by keyboard", { width: 1280, height: 720 }, editKeys],
+		["touch edit 360", { width: 360, height: 740 }, editing],
+		["touch edit S23U sideways", { width: 1385, height: 520 }, editing, { width: 1443, height: 673 }],
 	] as [string, Size, (page: Page) => Promise<void>, Size?][]) {
 		const hasTouch = name.startsWith("touch");
 		const page = await browser.newPage({ viewport, screen, hasTouch, isMobile: hasTouch });
@@ -308,7 +392,7 @@ try {
 				Object.assign(window, { hold: (b: number, on: boolean) => Object.assign(buttons[b]!, { pressed: on, value: Number(on) }) });
 			});
 		}
-		await page.goto(`${server.url}#demo-fm4`);
+		await page.goto(`${(name.includes("edit") ? editor : server).url}#demo-fm4`);
 		await placeHas(page, "Pluck fm-ratio");
 		await soundReady(page);
 		if (screen) assert(Math.abs((await page.evaluate(() => Math.min(innerWidth, (innerHeight * 673) / 520))) - 480) <= 2, "small text is made bigger");
@@ -321,6 +405,7 @@ try {
 } finally {
 	await browser.close();
 	await server.stop();
+	await editor.stop();
 	rmSync(dir, { recursive: true });
 }
 process.exit(0);

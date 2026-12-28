@@ -7,6 +7,11 @@ export type Gestures = {
 	scrubs(y: number): boolean;
 	scrub(x: number): void;
 	tap(x: number, y: number): void;
+	/** True when a drag from here moves the thing under it instead of the view. */
+	grab?(x: number, y: number): boolean;
+	drag?(dx: number): void;
+	/** False when a second finger or the system stopped the drag. */
+	drop?(done: boolean): void;
 	pan(dx: number, dy: number): void;
 	/** Factors above 1 zoom in. The song under `x, y` stays there. */
 	zoom(across: number, down: number, x: number, y: number): void;
@@ -21,7 +26,8 @@ type Point = { x: number; y: number };
 
 export function installGestures(canvas: HTMLElement, on: Gestures) {
 	const fingers = new Map<number, Point>();
-	let mode: "tap" | "pan" | "scrub" = "tap";
+	let mode: "tap" | "pan" | "scrub" | "drag" = "tap";
+	let grabbed = false;
 	let start: Point = { x: 0, y: 0 };
 	let speed: Point = { x: 0, y: 0 };
 	let movedAt = 0;
@@ -44,7 +50,11 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		if (fingers.size === 0) {
 			start = point;
 			mode = on.scrubs(point.y) ? "scrub" : "tap";
-		} else mode = "pan";
+			grabbed = mode === "tap" && !!on.grab?.(point.x, point.y);
+		} else {
+			if (mode === "drag") on.drop?.(false);
+			mode = "pan";
+		}
 		fingers.set(event.pointerId, point);
 		speed = { x: 0, y: 0 };
 		movedAt = event.timeStamp;
@@ -56,10 +66,11 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		const now = at(event);
 		if (mode === "tap") {
 			if (Math.hypot(now.x - start.x, now.y - start.y) < TAP_SLOP) return;
-			mode = "pan";
+			mode = grabbed ? "drag" : "pan";
 		}
 		fingers.set(event.pointerId, now);
 		if (mode === "scrub") return on.scrub(now.x);
+		if (mode === "drag") return on.drag?.(now.x - start.x);
 		const dx = (now.x - before.x) / fingers.size, dy = (now.y - before.y) / fingers.size;
 		on.pan(dx, dy);
 		const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
@@ -84,6 +95,7 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 			return;
 		}
 		const point = at(event);
+		if (mode === "drag") return on.drop?.(event.type === "pointerup");
 		if (event.type === "pointerup") {
 			if (mode === "tap") on.tap(point.x, point.y);
 			else if (mode === "scrub") on.scrub(point.x);
