@@ -90,7 +90,7 @@ const projectArb = (voice: fc.Arbitrary<ProjectVoice>): fc.Arbitrary<Project> =>
 	});
 
 const tsProjectArb = projectArb(voiceArb(voiceModules.filter((m) => m.create)));
-const wasmProjectArb = projectArb(voiceArb(["sine", "saw-lead", "fm", "fm-ratio"].map(getVoiceModule)));
+const wasmProjectArb = projectArb(voiceArb(["sine", "saw-lead", "fm", "fm-ratio", "beepbox-chip"].map(getVoiceModule)));
 
 describe("property invariants (seeded)", () => {
 	test("KDL format -> parse -> format is lossless and idempotent", () => {

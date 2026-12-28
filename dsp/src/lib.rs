@@ -36,6 +36,7 @@ pub const VOICE_FM4: u32 = 6;
 pub const VOICE_PATCH: u32 = 7;
 /// Its one param is the number of slices. The recording follows through `gf_sample_ptr`.
 pub const VOICE_SAMPLE: u32 = 8;
+pub const VOICE_CHIP: u32 = 9;
 
 pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
@@ -52,6 +53,9 @@ pub enum Voice {
     Fm4,
     Patch,
     Sample { slices: usize },
+    ChipPulse { width: f64 },
+    ChipTriangle,
+    ChipSaw,
 }
 
 impl Voice {
@@ -81,6 +85,11 @@ impl Voice {
             VOICE_KICK => Voice::Kick,
             VOICE_FM4 => Voice::Fm4,
             VOICE_SAMPLE => Voice::Sample { slices: p(0, 1.0).max(1.0) as usize },
+            VOICE_CHIP => match p(0, 0.0) as i32 {
+                1 => Voice::ChipTriangle,
+                2 => Voice::ChipSaw,
+                _ => Voice::ChipPulse { width: p(1, 0.5).clamp(0.125, 0.5) },
+            },
             VOICE_SF2 => Voice::Sf2 {
                 sf_id: p(0, 0.0).max(0.0) as usize,
                 bank: (p(1, 0.0) as i32).clamp(0, 128),
@@ -117,6 +126,9 @@ impl Voice {
                 let depth = index * (sustain + (1.0 - sustain) * (-1000.0 * t / decay_ms).exp());
                 (carrier * phase + depth * (modr * phase).sin()).sin()
             }
+            Voice::ChipPulse { width } => chip_pulse(f, i, sr, width),
+            Voice::ChipTriangle => 1.0 - 4.0 * ((f / sr * i) % 1.0 - 0.5).abs(),
+            Voice::ChipSaw => saw(f, i, sr),
             Voice::Sf2 { .. } | Voice::Kick | Voice::Fm4 | Voice::Patch | Voice::Sample { .. } => 0.0,
         }
     }
@@ -140,6 +152,19 @@ fn saw(f: f64, i: f64, sr: f64) -> f64 {
     let dt = f / sr;
     let t = (f * i / sr) % 1.0;
     2.0 * t - 1.0 - poly_blep(t, dt)
+}
+
+/// Averages the high part of the cycle over each sample, as in src/modules/beepbox_chip/voice.ts.
+#[inline(always)]
+fn chip_pulse(f: f64, i: f64, sr: f64, width: f64) -> f64 {
+    let step = f / sr;
+    if !(step > 0.0 && step < 0.5) {
+        return 0.0;
+    }
+    let phase = (i * step) % 1.0;
+    let end = phase + step;
+    let high = end.min(width) - phase.min(width) + (end - 1.0).max(0.0).min(width);
+    ((high / step).clamp(0.0, 1.0) - width) / (1.0 - width)
 }
 
 #[inline(always)]
@@ -873,6 +898,7 @@ mod tests {
             Just(Voice::Sine),
             Just(Voice::Kick),
             Just(Voice::Fm4),
+            (0u32..=2, 0.125f64..=0.5).prop_map(|(wave, width)| Voice::from_slice(VOICE_CHIP, &[wave as f64, width])),
             (1u32..=8, 0.0f64..40.0, 0.25f64..12.0)
                 .prop_map(|(layers, spread, drive)| Voice::from_params(VOICE_SAW_LEAD, layers as f64, spread, drive)),
             (0.25f64..8.0, 0.0f64..16.0, 0.0f64..12.0)

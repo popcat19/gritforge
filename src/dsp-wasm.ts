@@ -41,6 +41,7 @@ const VOICE_KICK = 5;
 const VOICE_FM4 = 6;
 const VOICE_PATCH = 7;
 const VOICE_SAMPLE = 8;
+const VOICE_CHIP = 9;
 
 const wasmVoices = new Map<string, { kind: number; params: string[] }>([
 	["sine", { kind: VOICE_SINE, params: [] }],
@@ -49,6 +50,7 @@ const wasmVoices = new Map<string, { kind: number; params: string[] }>([
 	["fm-ratio", { kind: VOICE_FM_RATIO, params: ["carrierRatio", "modRatio", "modIndex", "modDecayMs", "modSustain"] }],
 	["kick", { kind: VOICE_KICK, params: [] }],
 	["fm4", { kind: VOICE_FM4, params: [] }],
+	["beepbox-chip", { kind: VOICE_CHIP, params: ["waveform", "pulseWidth"] }],
 	["slices", { kind: VOICE_SAMPLE, params: [] }],
 ]);
 

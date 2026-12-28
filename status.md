@@ -67,7 +67,7 @@ In insert mode use Ctrl-x inside a voice ID, parameter or clip reference. On the
 
 ## Check a song
 
-`bun run check song.kdl` reports `file:line:column` problems without writing a WAV. Add `--stereo` to check the Rust renderer. Errors exit 1 and also stop `render:project`. Warnings do not. Tempo must be positive and numbers finite. SoundFont files are checked for presence and hash when the song renders in stereo. Helix shows the same results, except that only the CLI loads SoundFonts into the engine. `beepbox-chip` is mono only, so it warns in mono and fails in stereo.
+`bun run check song.kdl` reports `file:line:column` problems without writing a WAV. Add `--stereo` to check the Rust renderer. Errors exit 1 and also stop `render:project`. Warnings do not. Tempo must be positive and numbers finite. SoundFont files are checked for presence and hash when the song renders in stereo. Helix shows the same results, except that only the CLI loads SoundFonts into the engine. A sound with only a TS `create` warns in mono and fails in stereo. All built-in sounds play in both.
 
 ## Render the kick and pop
 

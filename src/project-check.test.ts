@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getLocation, parse } from "@bgotink/kdl";
 import { renderProjectWasmStereo } from "./dsp-wasm.ts";
-import { leftOut } from "./modules/registry.ts";
+import { leftOut, voiceModules } from "./modules/registry.ts";
 import { checkProject } from "./project-check.ts";
 import { formatProjectKdl } from "./project-kdl.ts";
 import { readEngine } from "./song-file.ts";
@@ -19,6 +19,10 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const header = "gritforge-project version=1 tempo=120\n";
 const pattern = "pattern length=960 { note start=0 length=480 pitch=60; }";
+// Every built-in sound plays in both renderers now, but a user's own sound may not.
+voiceModules.push({ id: "mono-only", description: "", params: [], create: () => () => 0 });
+afterAll(() => void voiceModules.splice(voiceModules.findIndex((m) => m.id === "mono-only"), 1));
+const mono = `${header}track { voice "mono-only"; ${pattern}; }`;
 const chip = `${header}track { voice "beepbox-chip"; ${pattern}; }`;
 
 function check(text: string, stereo = false) {
@@ -34,12 +38,12 @@ function check(text: string, stereo = false) {
 }
 
 test("a mono-only voice warns in mono and fails in stereo, whether forced or implied", () => {
-	const issue = { token: '"beepbox-chip"', message: expect.stringContaining("stereo") };
-	expect(check(chip)).toMatchObject({ stereo: false, issues: [{ ...issue, severity: 2 }] });
-	expect(check(chip, true)).toMatchObject({ stereo: true, issues: [{ ...issue, severity: 1 }] });
-	const panned = chip.replace("track {", "track pan=0.5 {");
+	const issue = { token: '"mono-only"', message: expect.stringContaining("stereo") };
+	expect(check(mono)).toMatchObject({ stereo: false, issues: [{ ...issue, severity: 2 }] });
+	expect(check(mono, true)).toMatchObject({ stereo: true, issues: [{ ...issue, severity: 1 }] });
+	const panned = mono.replace("track {", "track pan=0.5 {");
 	expect(check(panned)).toMatchObject({ stereo: true, issues: [{ ...issue, severity: 1 }] });
-	expect(check(chip.replace("beepbox-chip", "sine"), true).issues).toEqual([]);
+	for (const forced of [false, true]) expect(check(chip, forced).issues).toEqual([]);
 });
 
 for (const [name, text, token] of [
@@ -61,8 +65,8 @@ test("a Rust-only voice renders in stereo and warns about ignored note fades", (
 	expect(check(faded).issues).toEqual([
 		{ token: '"kick"', message: "kick ignores note attackMs", severity: 2 },
 	]);
-	const mixed = check(`${kick}\n` + chip.slice(header.length));
-	expect(mixed.issues).toMatchObject([{ token: '"beepbox-chip"', severity: 1 }]);
+	const mixed = check(`${kick}\n` + mono.slice(header.length));
+	expect(mixed.issues).toMatchObject([{ token: '"mono-only"', severity: 1 }]);
 });
 
 test("SoundFont files are checked for presence and hash, only when the song loads them", () => {
@@ -101,8 +105,9 @@ function cli(text: string, ...flags: string[]) {
 }
 
 test("check reports file, line and column, and exits nonzero only on errors", async () => {
-	expect(cli(chip, "--check")).toMatchObject({ code: 0, err: expect.stringContaining("song.kdl:2:15: warning:") });
-	expect(cli(chip, "--check", "--stereo")).toMatchObject({
+	const missing = chip.replace("beepbox-chip", "lost-synth");
+	expect(cli(missing, "--check")).toMatchObject({ code: 0, err: expect.stringContaining("song.kdl:2:15: warning:") });
+	expect(cli(chip.replace("beepbox-chip", "sf2"), "--check")).toMatchObject({
 		code: 1,
 		err: expect.stringContaining("song.kdl:2:15: error:"),
 	});
