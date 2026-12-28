@@ -84,7 +84,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [ ] JukeBox reverb, chorus, echo and bitcrusher
 - [x] JukeBox FM envelopes on operator level, ratio and feedback, and the small Hz offsets. They were why imported FM sounded too bright: above 5 kHz one song went from 3 to 6 dB too loud to within 1 dB.
 - [ ] JukeBox operator waves other than sine
-- [x] Fit synth drums to recorded hits (`bun run fit`). Four amen hits end up 1.4 to 2.0 dB from the recording per band on average, and six hits from the drum part of the *Mental Deterioration* rev 4 cover 1.2 to 2.7 dB, with no settings chosen per drum. That second drum part is itself synthetic. Only its lowest tone may fall in pitch, as falling mid and high tones sounded like a laser.
+- [x] Fit synth drums to recorded hits (`bun run fit`). Four amen hits end up 1.5 to 2.0 dB from the recording per band on average, and six hits from the drum part of the *Mental Deterioration* rev 4 cover 1.2 to 2.8 dB, with no settings chosen per drum. That second drum part is itself synthetic. Only its lowest tone may fall in pitch, as falling mid and high tones sounded like a laser. Tones stop at 2 kHz and noise covers the rest, as steady high tones sounded bitcrushed.
 - [ ] Play fitted drums in songs, with a few big knobs: tune, length, ring, snap, grit
 - [x] `hat`, `snare` and `filter-bass` as patches (`demo-drums.kdl`).
 - [x] Attack, decay, sustain and release knobs on those three, from one shared `adsr()` in `src/patch.ts`. Defaults stay within 0.2 dB of the first version.

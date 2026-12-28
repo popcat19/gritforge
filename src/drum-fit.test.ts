@@ -31,6 +31,13 @@ test("ringing tones are found with their fade", () => {
 	expect(low!.ms).toBeLessThan(65);
 });
 
+test("steady high tones are left to the noise", () => {
+	const wave = Float32Array.from({ length: 0.2 * SR }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 300 * i) / SR) + 0.3 * Math.sin((2 * Math.PI * 4000 * i) / SR));
+	const found = findTones(wave, SR);
+	expect(found.some((t) => Math.abs(t.hz - 300) < 6)).toBe(true);
+	expect(found.every((t) => t.hz < 2000)).toBe(true);
+});
+
 test("the comparison is zero for the same sound and grows with the change", () => {
 	const wave = ringing(0.15), compare = comparer(wave, SR);
 	expect(total(compare(wave))).toBeLessThan(1e-9);

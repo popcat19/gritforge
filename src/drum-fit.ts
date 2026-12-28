@@ -4,8 +4,10 @@ import { comparer, db, type Difference, rms, spectrum, total } from "./drum-comp
 import { adsr, type Input, type Part, type Patch } from "./patch.ts";
 
 export const LEAD_SECONDS = 0.004;
-const NOISE_BANDS = 4;
+const NOISE_BANDS = 6;
 const MAX_TONES = 12;
+// Shimmer above this is left to the noise. Steady high tones in its place sound metallic, like a crushed sample.
+const HIGHEST_TONE = 2000;
 // The loudest tones share the drive with the noise, the rest ring on clean.
 const DRIVEN_TONES = 4;
 
@@ -38,7 +40,7 @@ export function findTones(wave: Float32Array, rate: number): Tone[] {
 		if (from + length > end) continue;
 		const levels = spectrum(wave, Math.round(from * rate), Math.round(length * rate), n).map((v) => db(v + 1e-6));
 		const near = Math.round(0.7 / length / step), wide = 2 * Math.round(2 / length / step);
-		for (let i = Math.max(near, Math.round(35 / step)); i < 6000 / step; i++) {
+		for (let i = Math.max(near, Math.round(35 / step)); i < HIGHEST_TONE / step; i++) {
 			if (levels.subarray(i - near, i + near + 1).some((v) => v > levels[i]!)) continue;
 			const low = Math.max(1, Math.min(Math.round(i / 1.25), i - wide)), high = Math.max(Math.round(i * 1.25), i + wide);
 			const around = levels.slice(low, high).sort()[(high - low) >> 1]!;
