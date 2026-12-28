@@ -79,6 +79,7 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 	const { g, width, height } = fitCanvas(canvas), area = songArea(width);
 	const content = (height - RULER) / down.length, scrollTop = down.from * content, row = content / Math.max(1, picture.tracks.length);
 	const edge = Math.min(2, row * 0.1), inset = Math.min(5, row * 0.15);
+	const label = row >= 40 ? 12 : 0;
 	const first = Math.floor(scrollTop / row), last = Math.min(picture.tracks.length, Math.ceil((scrollTop + height) / row));
 	for (let i = first; i < last; i++) {
 		const track = picture.tracks[i]!, top = RULER + i * row - scrollTop, color = trackColor(picture, i);
@@ -93,20 +94,24 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 		for (const block of track.blocks) {
 			const x = place(block.at, span, area), w = (block.length / span.length) * area.width;
 			if (x > width || x + w < area.left) continue;
-			g.globalAlpha = 0.24;
 			g.fillStyle = color;
 			g.beginPath();
 			g.roundRect(x + 1, top + edge, Math.max(1, w - 2), row - 2 * edge, Math.min(4, row / 4));
 			g.fill();
+			if (!label || w < 24) continue;
+			g.save();
+			g.clip();
+			g.fillStyle = base00!;
+			g.fillText(block.name, Math.max(x, area.left) + 6, top + edge + 9);
+			g.restore();
 		}
-		g.globalAlpha = 1;
-		g.fillStyle = color;
-		const { low, high } = pitchRange(track, 5), step = (row - 2 * inset) / (high - low + 1);
+		g.fillStyle = base00!;
+		const { low, high } = pitchRange(track, 5), step = (row - 2 * inset - label) / (high - low + 1);
 		for (const [start, length, pitch] of track.notes) {
 			const x = place(start, span, area);
 			if (x > width) break;
 			const w = Math.max(1.5, (length / span.length) * area.width - 0.5);
-			if (x + w >= area.left) g.fillRect(x, top + inset + (high - pitch) * step, w, Math.max(Math.min(2, row / 4), step - 0.5));
+			if (x + w >= area.left) g.fillRect(x, top + inset + label + (high - pitch) * step, w, Math.max(Math.min(2, row / 4), step - 0.5));
 		}
 		g.restore();
 		g.fillStyle = color;
@@ -126,7 +131,8 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 	drawBars(g, span, area, height);
 }
 
-export const noteArea = (width: number): Area => ({ left: 40, width: width - 40 });
+const KEYS = 44;
+export const noteArea = (width: number): Area => ({ left: KEYS, width: width - KEYS });
 
 export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
@@ -141,10 +147,21 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 			g.fillStyle = base01!;
 			g.fillRect(area.left, y, area.width, Math.max(1, step - 1));
 		}
+		const played = note >= 0 && track.notes[note]![2] === pitch;
+		g.fillStyle = sliced ? base02! : base06!;
+		g.fillRect(0, y, KEYS - 2, Math.max(1, step - 1));
+		if (black) {
+			g.fillStyle = base00!;
+			g.fillRect(0, y, KEYS * 0.6, Math.max(1, step - 1));
+		}
+		if (played) {
+			g.fillStyle = trackColor(picture, current);
+			g.fillRect(0, y, black ? KEYS * 0.6 : KEYS - 2, Math.max(1, step - 1));
+		}
 		const named = sliced ? pitch >= 0 && pitch % label === 0 : pitch % 12 === 0 || (label === 1 && !black);
 		if (named) {
-			g.fillStyle = base04!;
-			g.fillText(sliced ? String(pitch) : pitchName(track, pitch), 6, y + step / 2);
+			g.fillStyle = sliced && !played ? base05! : base00!;
+			g.fillText(sliced ? String(pitch) : pitchName(track, pitch), sliced ? 6 : 20, y + step / 2);
 		}
 	}
 	// Rows scroll below the bar numbers.

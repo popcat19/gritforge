@@ -28,6 +28,7 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Studio Inspector preview reads `studio/modules.json`. `bun run test:inspector` checks keyboard editing, 44 px targets, edge taps and rail dragging in Chromium.
 - [x] Read-only song viewer: scrolling panels, keys, touch and gamepad (`bun run view`, `bun run test:view`)
 - [x] Viewer on a phone: scroll and pinch both ways, more room when held sideways
+- [x] FL Studio Mobile ideas in the viewer: song above notes, named solid blocks, piano keys, one top bar, round Play
 - [ ] Try the viewer by hand, then keep or drop the scrolling layout
 - [ ] Penpot plugin reads `studio/modules.json` and builds component instances (draft recorded in tracker, reproducible plugin still open)
 

@@ -24,7 +24,7 @@ async function until(what: string, check: () => Promise<boolean>) {
 }
 const placeHas = (page: Page, text: string) => until(`place has "${text}"`, async () => (await place(page)).includes(text));
 const panelIs = (page: Page, id: string) => until(`panel is ${id}`, async () => (await panel(page)) === id);
-const soundReady = (page: Page) => until("sound is ready", () => page.evaluate(() => !document.querySelector("#play")!.textContent!.includes("Wait")));
+const soundReady = (page: Page) => until("sound is ready", () => page.evaluate(() => !document.querySelector("#play")!.ariaLabel!.includes("Wait")));
 
 /** The current panel is whole on screen, and nothing else changed size. */
 async function inView(page: Page) {
@@ -45,7 +45,7 @@ async function keyboard(page: Page) {
 	await placeHas(page, "bar 2.1");
 	await page.keyboard.press("ArrowDown");
 	await placeHas(page, "Bass fm-ratio");
-	const line = /line (\d+)/.exec(await place(page))![1]!;
+	const line = /line (\d+)/.exec(await page.locator("#title").innerText())![1]!;
 	assert.match(readFileSync(file, "utf8").split("\n")[Number(line) - 1]!, /place clip="bass"/);
 	await page.keyboard.press("Enter");
 	await panelIs(page, "notes");
@@ -66,7 +66,33 @@ async function keyboard(page: Page) {
 	await page.keyboard.press("Space");
 	await until("playing moves the place", async () => !(await place(page)).includes("bar 2.1"));
 	await page.keyboard.press("Space");
-	await until("it stopped", async () => (await page.locator("#play").innerText()) === "Play");
+	await until("it stopped", async () => (await page.locator("#play").getAttribute("aria-label")) === "Play");
+}
+
+async function ending(page: Page) {
+	const label = () => page.locator("#play").getAttribute("aria-label");
+	const nearEnd = async () => {
+		const box = (await page.locator("#song canvas").boundingBox())!;
+		await page.mouse.click(box.x + box.width - 12, box.y + 14);
+		await placeHas(page, "bar 4.4");
+	};
+	assert.equal(await page.locator("#loop").getAttribute("aria-pressed"), "true");
+	await nearEnd();
+	await page.keyboard.press("Space");
+	await placeHas(page, "bar 1.");
+	assert.equal(await label(), "Stop", "a looping song plays on from the start");
+	await page.keyboard.press("Space");
+	await page.keyboard.press("l");
+	assert.equal(await page.locator("#loop").getAttribute("aria-pressed"), "false");
+	await nearEnd();
+	await page.keyboard.press("Space");
+	await placeHas(page, "bar 1.1");
+	await until("it stopped at the end", async () => (await label()) === "Play");
+	await page.keyboard.press("Space");
+	await placeHas(page, "bar 1.3");
+	assert.equal(await label(), "Stop", "Play after the end starts over");
+	await page.keyboard.press("Space");
+	await page.keyboard.press("l");
 }
 
 async function saving(page: Page) {
@@ -79,6 +105,10 @@ async function saving(page: Page) {
 	await page.locator("#problem").waitFor({ state: "visible" });
 	assert.match(await page.locator("#problem").innerText(), /demo-fm4\.kdl:\d+/);
 	assert.match(await place(page), /Deep bass/);
+	await page.locator("#problem button").click();
+	await page.locator("#problem").waitFor({ state: "hidden" });
+	writeFileSync(file, text.replace("tempo=150", "tempo=0"));
+	await page.locator("#problem").waitFor({ state: "visible" });
 	writeFileSync(file, text);
 	await page.locator("#problem").waitFor({ state: "hidden" });
 	await placeHas(page, "Bass fm-ratio");
@@ -121,10 +151,10 @@ async function gamepad(page: Page) {
 	await soundReady(page);
 	assert.match(await page.locator("#hints").innerText(), /Start play/);
 	await press(START!);
-	await until("Start plays", async () => (await page.locator("#play").innerText()) === "Stop");
+	await until("Start plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop");
 	await placeHas(page, "bar 2");
 	await press(START!);
-	await until("Start stops", async () => (await page.locator("#play").innerText()) === "Play");
+	await until("Start stops", async () => (await page.locator("#play").getAttribute("aria-label")) === "Play");
 }
 
 /** Real browser touch events, so touch-action and pointer capture are tested too. */
@@ -146,7 +176,8 @@ async function fingers(page: Page, from: number[][], to: number[][]) {
 
 async function gestures(page: Page) {
 	for (const id of ["song", "notes", "spectrum"]) {
-		await page.locator(`#tabs [data-panel=${id}]`).tap();
+		if (id === "notes") await page.locator("#notes canvas").tap({ position: { x: 10, y: 60 } });
+		else await page.locator(`#tabs [data-panel=${id}]`).tap();
 		await panelIs(page, id);
 		await inView(page);
 		await page.waitForTimeout(400);
@@ -168,7 +199,7 @@ async function gestures(page: Page) {
 		await changes("pinch sideways", [[x - 30, y], [x + 30, y]], [[x - 90, y], [x + 90, y]]);
 		await changes("scroll along", [[x + 60, y]], [[x - 100, y]]);
 	}
-	await page.locator("#tabs [data-panel=notes]").tap();
+	await page.locator("#tabs [data-panel=song]").tap();
 	await inView(page);
 	await page.waitForTimeout(400);
 	const box = (await page.locator("#notes canvas").boundingBox())!, here = page.locator("#notes .here");
@@ -183,9 +214,28 @@ async function gestures(page: Page) {
 	assert.notEqual(await place(page), where, "dragging the bar numbers moves the place");
 }
 
+async function split(page: Page) {
+	await page.locator("#tabs [data-panel=song]").tap();
+	await inView(page);
+	await page.waitForTimeout(400);
+	const tall = (id: string) => page.locator(id).evaluate((node) => (node as HTMLElement).offsetHeight);
+	const [song, notes] = [await tall("#song"), await tall("#notes")];
+	assert(Math.abs(song - notes) <= 1, "Song and Notes start even");
+	const box = (await page.locator("#split").boundingBox())!, x = box.x + box.width / 2, y = box.y + 6;
+	await fingers(page, [[x, y]], [[x, y + 40]]);
+	assert(Math.abs((await tall("#song")) - song - 40) <= 2 && Math.abs(notes - (await tall("#notes")) - 40) <= 2, "the line follows the finger");
+	await fingers(page, [[x, y + 40]], [[x, y]]);
+	await page.touchscreen.tap(x, y);
+	assert((await tall("#song")) > 1.4 * (await tall("#notes")), "a tap gives Song more room");
+	await page.locator("#split").tap();
+	assert((await tall("#notes")) > 1.4 * (await tall("#song")), "the next tap gives it to Notes");
+	await page.locator("#split").tap();
+	assert(Math.abs((await tall("#song")) - (await tall("#notes"))) <= 1, "then even again");
+}
+
 async function touch(page: Page) {
 	assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-	for (const name of ["Notes", "Spectrum", "Songs", "Song"]) {
+	for (const name of ["Spectrum", "Songs", "Song"]) {
 		await page.locator("#tabs").getByRole("button", { name, exact: true }).tap();
 		await panelIs(page, name.toLowerCase());
 		await inView(page);
@@ -199,8 +249,9 @@ async function touch(page: Page) {
 	await page.touchscreen.tap(canvas.x + canvas.width * 0.8, canvas.y + 30);
 	await until("a tap moves the place", async () => !(await place(page)).includes("bar 1.1"));
 	await page.locator("#play").tap();
-	await until("Play plays", async () => (await page.locator("#play").innerText()) === "Stop");
+	await until("Play plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop");
 	await page.locator("#play").tap();
+	await split(page);
 	await gestures(page);
 }
 
@@ -208,7 +259,7 @@ const server = serve([dir], "127.0.0.1", 0);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? Bun.which("chromium") ?? undefined });
 try {
 	for (const [name, viewport, check] of [
-		["keyboard and saving", { width: 1280, height: 720 }, async (page: Page) => { await keyboard(page); await saving(page); }],
+		["keyboard and saving", { width: 1280, height: 720 }, async (page: Page) => { await keyboard(page); await ending(page); await saving(page); }],
 		["gamepad", { width: 1280, height: 720 }, gamepad],
 		["touch 360", { width: 360, height: 740 }, touch],
 		["touch 320", { width: 320, height: 640 }, touch],

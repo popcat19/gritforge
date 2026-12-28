@@ -1,4 +1,4 @@
-/* Purpose: Lay the viewer out as one strip of panels that keep their size, above one small bar. LLM-built. */
+/* Purpose: Lay the viewer out as one strip of panels that keep their size, below one small bar. LLM-built. */
 
 @import "pmd-base16/controls.css";
 
@@ -11,7 +11,7 @@
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body {
 	display: grid;
-	grid-template-rows: minmax(0, 1fr) auto;
+	grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
 	height: 100dvh;
 	background: var(--base00);
 	color: var(--base05);
@@ -21,19 +21,22 @@ body {
 h2, p, ul { margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 
+#bar { grid-row: 1; }
+#problem { grid-row: 2; }
+#hints { grid-row: 4; }
 #strip {
+	grid-row: 3;
 	display: flex;
 	gap: var(--gap);
 	padding: 8px;
 	overflow-x: auto;
 	scrollbar-width: none;
 }
+#strip > * { flex: none; width: calc(100vw - 2 * var(--peek)); min-width: 0; }
 section {
-	flex: none;
 	display: grid;
 	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
 	gap: 8px;
-	width: calc(100vw - 2 * var(--peek));
 	min-width: 0;
 	padding: 8px;
 	background: var(--base01);
@@ -61,50 +64,72 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #songs .note { padding: 12px 8px; color: var(--base04); }
 .button { min-width: var(--target); min-height: var(--target); }
 
-footer { display: grid; gap: 4px; padding: 0 8px max(8px, env(safe-area-inset-bottom)); }
-#place, #hints { min-height: 18px; padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#place { color: var(--base06); font-variant-numeric: tabular-nums; }
-#hints { color: var(--base04); font-size: 12px; }
-:root[data-input="touch"] #hints { display: none; }
-#problem { max-height: 4.5em; overflow: auto; padding: 8px; border-radius: 8px; background: var(--base01); color: var(--base07); outline: 2px solid var(--base07); outline-offset: -2px; overflow-wrap: anywhere; }
-nav { display: flex; gap: 8px; }
-#tabs { flex: 1; flex-wrap: nowrap; }
-#tabs .button { flex: 1 1 auto; padding-inline: 4px; }
-#play { min-width: 56px; }
-#zooms { display: none; }
-@media (max-width: 350px) {
-	nav { gap: 4px; }
-	nav .button, #tabs .button { padding-inline: 0; font-size: 12px; }
-	#play { min-width: var(--target); }
+/* One bar on top: on a narrow phone the tabs get a row of their own. */
+#bar {
+	display: grid;
+	grid-template: "play where where zooms zooms" auto "tabs tabs loop overview overview" auto / auto minmax(0, 1fr) auto auto auto;
+	align-items: center;
+	gap: 4px 8px;
+	padding: max(8px, env(safe-area-inset-top)) 8px 0;
 }
+#play { grid-area: play; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border-radius: 50%; background: var(--base06); }
+#play::before { content: ""; width: 20px; height: 20px; background: var(--base00); clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
+#play[aria-label="Stop"]::before { clip-path: none; border-radius: 2px; }
+#play[aria-label="Wait"] { opacity: 0.5; }
+#where { grid-area: where; }
+#where p, #hints { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#title { color: var(--base04); font-size: 12px; }
+#place { min-height: 18px; color: var(--base06); font-variant-numeric: tabular-nums; }
+#tabs { grid-area: tabs; flex-wrap: nowrap; }
+#tabs .button { flex: 1 1 auto; padding-inline: 12px; }
+#zooms { grid-area: zooms; flex-wrap: nowrap; }
+#loop { grid-area: loop; }
+#overview { grid-area: overview; }
+#loop, #overview { padding-inline: 12px; }
+#hints { min-height: 18px; padding: 0 16px 8px; color: var(--base04); font-size: 12px; }
+:root[data-input="touch"] #hints { display: none; }
+#problem { display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; padding-left: 8px; border-radius: 8px; background: var(--base01); color: var(--base07); outline: 2px solid var(--base07); outline-offset: -2px; }
+#problem p { flex: 1; max-height: 3.75em; overflow: auto; overflow-wrap: anywhere; }
 
-/* Zoomed out: every panel at once. This is the only time panels change size. */
+#pair { display: grid; }
+#pair section { width: auto; min-height: 0; padding: 4px; }
+/* The line is thin, and its handle reaches up into Song so a finger can hold it. */
+#split { position: relative; z-index: 1; height: 12px; cursor: row-resize; touch-action: none; }
+#split::before { content: ""; position: absolute; inset: 4px calc(50% - 32px); border-radius: 2px; background: var(--base04); }
+#split::after { content: ""; position: absolute; inset: -28px calc(50% - 48px) -4px; }
+
+/* Panel names are only needed when every panel shows at once. */
+#strip:not([data-overview]) header { display: none; }
+#strip:not([data-overview]) section { grid-template-rows: minmax(0, 1fr); }
+/* Zoomed out: every panel at once. */
 #strip[data-overview] { display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
 #strip[data-overview] section { width: auto; min-height: 0; }
-#strip[data-overview] header .joined { display: none; }
+#strip[data-overview] #pair { display: contents; }
+#strip[data-overview] #split { display: none; }
 
+@media (max-width: 350px) {
+	#bar { column-gap: 4px; }
+	#tabs .button, #loop, #overview { padding-inline: 4px; }
+}
+@media (min-width: 640px) {
+	#bar { grid-template: "play where tabs zooms loop overview" auto / auto minmax(0, 1fr) auto auto auto auto; }
+}
 /* Tall enough too: a phone on its side can be over 1300px wide. */
 @media (min-width: 900px) and (min-height: 561px) {
 	#songs { width: 296px; }
-	#song, #notes { width: 62vw; }
+	#pair { width: 62vw; }
 	#spectrum { width: 40vw; }
-	#tabs { flex: none; }
-	#tabs .button { padding-inline: 16px; }
 }
 @media (max-width: 899px), (max-height: 560px) {
 	#strip:not([data-overview]) { scroll-snap-type: x mandatory; }
-	section { scroll-snap-align: center; }
+	#strip > * { scroll-snap-align: center; }
 }
 /* A phone on its side has little height to spare. */
 @media (max-height: 560px) {
-	#strip:not([data-overview]) header { display: none; }
-	#strip:not([data-overview]) section { grid-template-rows: minmax(0, 1fr); }
-	#strip:not([data-overview]) ~ footer #zooms { display: flex; }
+	#bar { padding-top: 4px; }
+	#play { width: 44px; height: 44px; }
 	#strip { padding-block: 4px; }
-	section { gap: 4px; padding: 4px 8px; }
-	footer { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-	#problem { grid-column: 1 / -1; }
-	#hints { grid-area: auto / 1; }
-	nav { grid-column: 2; grid-row: 1 / span 2; }
-	#problem:not([hidden]) ~ nav { grid-row: 2 / span 2; }
+	section { padding: 4px; }
+	#problem { margin-top: 4px; }
+	#problem p { max-height: 2.5em; }
 }

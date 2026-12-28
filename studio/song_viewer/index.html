@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Purpose: Panels and bar of the song viewer. LLM-built. -->
+<!-- Purpose: Bar and panels of the song viewer. LLM-built. -->
 <html lang="en">
 <head>
 	<meta charset="utf-8">
@@ -12,34 +12,36 @@
 	<script type="module" src="./viewer.ts"></script>
 </head>
 <body>
+	<nav id="bar" aria-label="Playback and panels">
+		<button class="button" id="play" type="button" aria-label="Play"></button>
+		<div id="where"><p id="title"></p><p id="place" role="status"></p></div>
+		<div class="joined" id="tabs"></div>
+		<div class="joined" id="zooms"></div>
+		<button class="button" id="loop" type="button">Loop</button>
+		<button class="button" id="overview" type="button">All</button>
+	</nav>
+	<div id="problem" role="alert" hidden><p></p><button class="button" type="button">Hide</button></div>
 	<main id="strip">
 		<section id="songs" aria-label="Songs">
 			<header><h2>Songs</h2></header>
 			<div class="stage"><ul id="song-list"></ul></div>
 		</section>
-		<section id="song" aria-label="Song">
-			<header><h2>Song</h2><p></p></header>
-			<div class="stage"><canvas></canvas><div class="playhead"></div></div>
-		</section>
-		<section id="notes" aria-label="Notes">
-			<header><h2>Notes</h2><p></p></header>
-			<div class="stage"><canvas></canvas><div class="playhead"></div></div>
-		</section>
+		<div id="pair">
+			<section id="song" aria-label="Song">
+				<header><h2>Song</h2><p></p></header>
+				<div class="stage"><canvas></canvas><div class="playhead"></div></div>
+			</section>
+			<div id="split" role="separator" aria-orientation="horizontal" aria-label="Room for Song and Notes" tabindex="0"></div>
+			<section id="notes" aria-label="Notes">
+				<header><h2>Notes</h2><p></p></header>
+				<div class="stage"><canvas></canvas><div class="playhead"></div></div>
+			</section>
+		</div>
 		<section id="spectrum" aria-label="Spectrum">
 			<header><h2>Spectrum</h2><p></p></header>
 			<div class="stage"><canvas></canvas><div class="playhead"></div></div>
 		</section>
 	</main>
-	<footer>
-		<p id="problem" role="alert" hidden></p>
-		<p id="place" role="status"></p>
-		<p id="hints"></p>
-		<nav aria-label="Playback and panels">
-			<button class="button" id="play" type="button">Play</button>
-			<div class="joined" id="tabs"></div>
-			<div class="joined" id="zooms"></div>
-			<button class="button" id="overview" type="button">All</button>
-		</nav>
-	</footer>
+	<p id="hints"></p>
 </body>
 </html>

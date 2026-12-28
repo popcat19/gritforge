@@ -2,19 +2,19 @@
 
 import { installGamepad, type GamepadInput } from "pmd-base16/gamepad";
 
-export type Command = "left" | "right" | "up" | "down" | "open" | "back" | "previous" | "next" | "less" | "more" | "shorter" | "taller" | "play" | "overview";
+export type Command = "left" | "right" | "up" | "down" | "open" | "back" | "previous" | "next" | "less" | "more" | "shorter" | "taller" | "split" | "loop" | "play" | "overview";
 export type InputKind = "keyboard" | "gamepad" | "touch";
 
 const KEYS: Record<string, Command> = {
 	ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
-	Enter: "open", Escape: "back", q: "previous", e: "next", "-": "less", "=": "more", "+": "more", "[": "shorter", "]": "taller", " ": "play", o: "overview",
+	Enter: "open", Escape: "back", q: "previous", e: "next", "-": "less", "=": "more", "+": "more", "[": "shorter", "]": "taller", s: "split", l: "loop", " ": "play", o: "overview",
 };
 const PAD: Partial<Record<GamepadInput, Command>> = {
 	ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
 	activate: "open", back: "back", previous: "previous", next: "next", quick: "shorter", expand: "taller",
 };
-// PMD's reader leaves these two standard buttons to the page.
-const MENU_BUTTONS = [[8, "overview"], [9, "play"]] as const;
+// PMD's reader leaves these standard buttons to the page.
+const MENU_BUTTONS = [[8, "overview"], [9, "play"], [10, "loop"], [11, "split"]] as const;
 
 function installMenuButtons(run: (command: Command) => void) {
 	const held = new Set<string>();

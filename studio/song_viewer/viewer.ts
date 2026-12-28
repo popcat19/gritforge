@@ -13,12 +13,15 @@ const PANELS = ["songs", "song", "notes", "spectrum"] as const;
 type Panel = (typeof PANELS)[number];
 type Drawn = Exclude<Panel, "songs">;
 const DRAWN = ["song", "notes", "spectrum"] as const;
-const TITLES: Record<Panel, string> = { songs: "Songs", song: "Song", notes: "Notes", spectrum: "Spectrum" };
+/** Song and Notes share one frame of the strip, so they share a tab too. */
+const TABS = { songs: "Songs", song: "Song", spectrum: "Spectrum" } as const;
+const tabOf = (p: Panel) => (p === "notes" ? "song" : p);
 
 const get = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const section = Object.fromEntries(PANELS.map((p) => [p, get(`#${p}`)])) as Record<Panel, HTMLElement>;
 const canvasOf = (panel: Panel) => section[panel].querySelector("canvas")!;
-const strip = get("#strip");
+const strip = get("#strip"), pair = get("#pair"), divider = get("#split");
+const frameOf = (p: Panel) => (tabOf(p) === "song" ? pair : section[p]);
 const audio = new Audio();
 
 let songs: SongName[] = [];
@@ -135,7 +138,10 @@ function paint() {
 		const area = areaOf(p), view = spanOf(p), head = section[p].querySelector<HTMLElement>(".playhead")!;
 		head.style.transform = `translateX(${area.left + ((tick - view.from) / view.length) * area.width}px)`;
 		head.hidden = !inView(view, tick);
-		if (p === "spectrum") head.style.bottom = `${(1 - SPLIT) * 100}%`;
+		if (p === "spectrum") {
+			head.style.bottom = `${(1 - SPLIT) * 100}%`;
+			head.style.visibility = sound?.image ? "" : "hidden";
+		}
 		const here = section[p].querySelector<HTMLElement>(".here")!, before = tick < view.from;
 		here.hidden = !head.hidden || overview;
 		here.toggleAttribute("data-before", before);
@@ -151,13 +157,13 @@ function paint() {
 		current?.silent && "no sound",
 		block?.name !== current?.name && block?.name,
 		note >= 0 && pitchName(current!, current!.notes[note]![2]),
-		line && `line ${line}`,
 	];
 	set(get("#place"), parts.filter(Boolean).join(" · "));
+	set(get("#title"), soundProblem || [open, line && `line ${line}`].filter(Boolean).join(" · "));
 	set(section.song.querySelector("p")!, open);
 	set(section.notes.querySelector("p")!, current?.name ?? "");
-	set(section.spectrum.querySelector("p")!, soundProblem || "whole song, low to high");
-	set(get("#play"), playWhenReady ? "Wait" : audio.paused ? "Play" : "Stop");
+	set(section.spectrum.querySelector("p")!, "whole song, low to high");
+	get("#play").ariaLabel = playWhenReady ? "Wait" : audio.paused ? "Play" : "Stop";
 }
 
 function set(element: Element, text: string) {
@@ -192,15 +198,28 @@ function show(next: Panel, smooth = true) {
 	panel = next;
 	swiped = false;
 	for (const p of PANELS) section[p].toggleAttribute("data-current", p === panel);
-	for (const tab of document.querySelectorAll<HTMLElement>("#tabs button")) tab.setAttribute("aria-pressed", String(tab.dataset.panel === panel));
+	for (const tab of document.querySelectorAll<HTMLElement>("#tabs button")) tab.setAttribute("aria-pressed", String(tab.dataset.panel === tabOf(panel)));
 	if (!overview) {
-		const { offsetLeft, offsetWidth } = section[panel];
+		const { offsetLeft, offsetWidth } = frameOf(panel);
 		const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 		strip.scrollTo({ left: offsetLeft - (strip.clientWidth - offsetWidth) / 2, behavior: smooth && !calm ? "smooth" : "instant" });
 	}
 	showHints();
 	draw();
 }
+
+/** Song's share of the height it has together with Notes. */
+let share = 0.5;
+function setShare(next: number) {
+	// Each side keeps its bar numbers and a little more.
+	const least = Math.min(0.5, 52 / Math.max(1, pair.clientHeight));
+	share = Math.max(least, Math.min(1 - least, next));
+	pair.style.gridTemplateRows = `minmax(0, ${share}fr) auto minmax(0, ${1 - share}fr)`;
+	divider.ariaValueNow = String(Math.round(share * 100));
+	draw();
+}
+/** Even, then mostly Song, then mostly Notes. */
+const nextShare = () => setShare(share < 0.4 ? 0.5 : share > 0.6 ? 0 : 0.8);
 
 function setOverview(next: boolean) {
 	overview = next;
@@ -255,6 +274,11 @@ async function play() {
 	draw();
 }
 
+function setLoop(next: boolean) {
+	audio.loop = next;
+	get("#loop").setAttribute("aria-pressed", String(next));
+}
+
 const besides = (by: number) => PANELS[Math.max(0, Math.min(PANELS.length - 1, PANELS.indexOf(panel) + by))]!;
 
 const commands: Record<Command, () => void> = {
@@ -275,18 +299,20 @@ const commands: Record<Command, () => void> = {
 	more: () => zoom(2),
 	shorter: () => zoom(1, 1 / 1.5),
 	taller: () => zoom(1, 1.5),
+	split: nextShare,
+	loop: () => setLoop(!audio.loop),
 	play,
 	overview: () => setOverview(!overview),
 };
 
 const NAMES: Record<"keyboard" | "gamepad", string[]> = {
-	keyboard: ["Enter", "Esc", "Q E", "- +", "[ ]", "Space", "O"],
-	gamepad: ["A", "B", "LB RB", "LT RT", "X Y", "Start", "Select"],
+	keyboard: ["Enter", "Esc", "Q E", "- +", "[ ]", "S", "L", "Space", "O"],
+	gamepad: ["A", "B", "LB RB", "LT RT", "X Y", "R3", "L3", "Start", "Select"],
 };
 function showHints() {
 	const kind = document.documentElement.dataset.input === "gamepad" ? "gamepad" : "keyboard";
 	const main = overview || panel === "songs" ? "open" : panel === "song" ? "notes" : "play";
-	const does = [main, "back", "panels", "zoom", "height", "play", overview ? "close all" : "see all"];
+	const does = [main, "back", "panels", "zoom", "height", "split", "loop", "play", overview ? "close all" : "see all"];
 	set(get("#hints"), NAMES[kind].map((name, i) => `${name} ${does[i]}`).join(" · "));
 }
 
@@ -328,15 +354,20 @@ async function loadSound() {
 	draw();
 }
 
+let hiddenProblem = "";
+function showProblem(text: string) {
+	if (text !== hiddenProblem) hiddenProblem = "";
+	get("#problem").hidden = !text || text === hiddenProblem;
+	set(get("#problem p"), text);
+}
+
 async function loadSong() {
 	const id = open;
 	const response = await fetch(`/songs/${encodeURIComponent(id)}`);
 	if (!response.ok) throw new Error(await response.text());
 	const answer: SongAnswer = await response.json();
 	if (id !== open) return;
-	const problem = get("#problem");
-	problem.hidden = answer.problems.length === 0;
-	set(problem, answer.problems.slice(0, 3).join("\n"));
+	showProblem(answer.problems.slice(0, 3).join("\n"));
 	if (!answer.picture || answer.version === version) return;
 	const fresh = version === -1;
 	version = answer.version;
@@ -356,8 +387,7 @@ async function loadSong() {
 }
 
 const report = (error: unknown) => {
-	get("#problem").hidden = false;
-	set(get("#problem"), `Cannot reach the song server. ${(error as Error).message}`);
+	showProblem(`Cannot reach the song server. ${(error as Error).message}`);
 };
 
 function openSong(id: string) {
@@ -386,31 +416,21 @@ function button(text: string, press: () => void) {
 	return made;
 }
 
-for (const p of PANELS) {
-	const tab = button(TITLES[p], () => {
+for (const [p, title] of Object.entries(TABS) as [Panel, string][]) {
+	const tab = button(title, () => {
 		if (overview) setOverview(false);
 		show(p);
 	});
 	tab.dataset.panel = p;
 	get("#tabs").append(tab);
+}
+for (const p of PANELS) {
 	section[p].addEventListener("click", () => {
 		if (!overview) return p !== panel && show(p);
 		panel = p;
 		setOverview(false);
 	});
 	if (p === "songs") continue;
-	const zooms = document.createElement("div");
-	zooms.className = "joined";
-	for (const [text, name, factor] of [["−", "Zoom out", 0.5], ["+", "Zoom in", 2]] as const) {
-		const made = button(text, () => {
-			show(p);
-			zoom(factor);
-		});
-		made.ariaLabel = `${name} ${TITLES[p]}`;
-		zooms.append(made);
-	}
-	section[p].querySelector("header")!.append(zooms);
-
 	const here = button("", () => {
 		keepInView(spanOf(p));
 		draw();
@@ -436,6 +456,39 @@ for (const p of PANELS) {
 	});
 }
 get("#play").addEventListener("click", play);
+get("#problem button").addEventListener("click", () => {
+	hiddenProblem = get("#problem p").textContent!;
+	showProblem(hiddenProblem);
+});
+
+let grabbed: { y: number; share: number; moved: boolean } | undefined;
+divider.addEventListener("pointerdown", (event) => {
+	if (event.button !== 0) return;
+	divider.setPointerCapture(event.pointerId);
+	grabbed = { y: event.clientY, share, moved: false };
+});
+divider.addEventListener("pointermove", (event) => {
+	if (!grabbed) return;
+	const by = event.clientY - grabbed.y;
+	grabbed.moved ||= Math.abs(by) > 6;
+	if (grabbed.moved) setShare(grabbed.share + by / (pair.clientHeight - divider.offsetHeight));
+});
+divider.addEventListener("pointerup", () => {
+	if (grabbed && !grabbed.moved) nextShare();
+	grabbed = undefined;
+});
+divider.addEventListener("pointercancel", () => {
+	grabbed = undefined;
+});
+divider.addEventListener("keydown", (event) => {
+	if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+	event.preventDefault();
+	event.stopPropagation();
+	setShare(share + (event.key === "ArrowUp" ? -0.1 : 0.1));
+});
+
+get("#loop").addEventListener("click", commands.loop);
+setLoop(true);
 get("#overview").addEventListener("click", () => setOverview(!overview));
 for (const [text, name, command] of [["−", "Zoom out", "less"], ["+", "Zoom in", "more"]] as const) {
 	const made = button(text, () => commands[command]());
@@ -443,16 +496,20 @@ for (const [text, name, command] of [["−", "Zoom out", "less"], ["+", "Zoom in
 	get("#zooms").append(made);
 }
 strip.addEventListener("touchmove", (event) => {
-	swiped ||= !(event.target instanceof HTMLCanvasElement);
+	swiped ||= !(event.target instanceof HTMLCanvasElement) && event.target !== divider;
 }, { passive: true });
 strip.addEventListener("scrollend", () => {
 	if (!swiped || overview) return;
 	const middle = strip.scrollLeft + strip.clientWidth / 2;
-	const off = (p: Panel) => Math.abs(section[p].offsetLeft + section[p].offsetWidth / 2 - middle);
-	show(PANELS.reduce((best, p) => (off(p) < off(best) ? p : best)));
+	const off = (p: Panel) => Math.abs(frameOf(p).offsetLeft + frameOf(p).offsetWidth / 2 - middle);
+	// Starting from the current panel keeps Notes when its frame has not moved.
+	show(PANELS.reduce((best, p) => (off(p) < off(best) ? p : best), panel));
 });
-for (const event of ["play", "pause", "ended", "seeked"]) audio.addEventListener(event, draw);
+for (const event of ["play", "pause", "seeked"]) audio.addEventListener(event, draw);
+// The last frame lands just short of the end, so Play would otherwise resume there.
+audio.addEventListener("ended", () => moveTo(0));
 new ResizeObserver(() => {
+	setShare(share);
 	show(panel, false);
 	draw();
 }).observe(strip);
