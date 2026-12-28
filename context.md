@@ -126,6 +126,17 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/inspector.ts`: Purpose: Pair manifest-driven numeric fields and rails in the Studio preview. LLM-built.
 - `studio/inspector.css`: Purpose: Keep PMD rail geometry inside separate Studio touch regions. LLM-built.
 - `studio/inspector-browser.ts`: Purpose: Check manifest rows, keyboard editing and disjoint touch targets in Chromium. LLM-built.
+- `studio/song_viewer/server.ts`: Purpose: show songs in a browser, and again whenever their files are saved. Reads songs, never writes them.
+- `studio/song_viewer/sound-worker.ts`: Purpose: render a song and measure its spectrum on a second thread.
+- `studio/song_viewer/picture.ts`: Purpose: turn a song into the blocks, notes and line numbers the viewer draws.
+- `studio/song_viewer/loudness.ts`: Purpose: measure how loud each part of the spectrum is through a song.
+- `studio/song_viewer/picture.test.ts`: Purpose: check blocks, notes, line numbers and spectrum bands.
+- `studio/song_viewer/index.html`: Purpose: panels and bar of the song viewer.
+- `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as one strip of panels that keep their size.
+- `studio/song_viewer/viewer.ts`: Purpose: move through a song's panels and play it.
+- `studio/song_viewer/draw.ts`: Purpose: draw the song, note and spectrum panels on canvases.
+- `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.
+- `studio/song_viewer/viewer-browser.ts`: Purpose: use the viewer by keyboard, simulated gamepad and touch in Chromium.
 - `studio/modules-spec.md`: Purpose: Penpot-compatible component contract mapping ParamSpec to controls.
 - `studio/modules.json`: Purpose: generated voice module manifest consumed by the Penpot plugin.
 - `studio/workflow-intents.md`: Purpose: session-agnostic brainstorm of what Studio is for, before any module drafting. LLM-built.

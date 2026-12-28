@@ -33,6 +33,7 @@ If you save a mistake, the last good version keeps playing. Ctrl+C stops.
 | I want to | Run |
 |---|---|
 | Hear a song and my edits (Linux with PipeWire) | `bun run play song.kdl` |
+| See songs and play them in a browser | `bun run view song.kdl` (or a folder), then open the address it prints |
 | Find mistakes in a song | `bun run check song.kdl` |
 | Make a WAV | `bun run render:project song.kdl out.wav` |
 | Bring in a JukeBox, Slarmoo's Box or Furnace song | `bun run import song.json song.kdl` (or `song.fur`) |
@@ -86,7 +87,7 @@ If a song names a sound you do not have, that track stays silent and its setting
 
 ## Not there yet
 
-- No window with a piano roll. Songs are text for now.
+- The browser view only shows and plays songs. Editing is still text.
 - Furnace songs play only two-operator OPL, OPL2 and OPL3 sounds. Other sounds keep their notes on silent tracks.
 - JukeBox songs play their FM (4 operators), noise, chip, custom chip and pulse channels. Other channels, and chips that play a recording, keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
 - No reverb, delay or other effects besides EQ, and no automation. SoundFont tracks ignore bends.

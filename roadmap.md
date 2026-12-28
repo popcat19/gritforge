@@ -14,7 +14,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
-| Studio | M1 | Make the Inspector draft reproducible from `studio/modules.json` | Regenerate `sine` and `saw-lead` in Penpot from a clean checkout |
+| Studio | M1 | Try the read-only song viewer with a real gamepad | Get around a real song with only the 8BitDo, always knowing where you are |
 | Core | M3 | Flat DSP node graph | Listen to an imported JukeBox FM song beside its export |
 
 ## Milestones
@@ -26,6 +26,8 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Settle open questions in `studio/workflow-intents.md` (v1-relevant: bar cells chosen. Rest deferred to Icebox)
 - [x] Finish Studio UX wireframes and flowcharts: JukeBox-first fixed 3-pane v1 (`~/.agent/diagrams/gritforge-studio-v1-ux.html`), passes v1 gate subset in `studio/mobile-ux-gates.md`
 - [x] Studio Inspector preview reads `studio/modules.json`. `bun run test:inspector` checks keyboard editing, 44 px targets, edge taps and rail dragging in Chromium.
+- [x] Read-only song viewer: scrolling panels, keys, touch and gamepad (`bun run view`, `bun run test:view`)
+- [ ] Try the viewer by hand, then keep or drop the scrolling layout
 - [ ] Penpot plugin reads `studio/modules.json` and builds component instances (draft recorded in tracker, reproducible plugin still open)
 
 **Done when:** picked wireframe + flowchart exist and Penpot instantiates modules from `studio/modules.json`.
@@ -148,3 +150,4 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-26 | Skipped out-of-block notes before the DSP graph | Every block walked every note, so cost grew with song length. |
 | 2026-12-26 | Made JukeBox and Slarmoo's Box the first module to use project data and patches together | Real songs replace generated demo tunes. Modules are folders in this repo. Split one out when another project needs it. |
 | 2026-12-26 | Modules describe sounds as data, following Pi Roam's plugin design | A new sound needed edits in three shared files. Skipped its accounts, permissions, multiple processes and plugin installs. |
+| 2026-12-28 | Put a read-only song viewer ahead of the Penpot Inspector item, trying the scrolling panels and gamepad early. The v1 three-pane lock and the Icebox rows stay | Owner finds text hard without a picture of the song, and asked for a scrolling, gamepad-ready layout. A view-only page tests the feel cheaply |

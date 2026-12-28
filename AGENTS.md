@@ -20,7 +20,8 @@ Purpose: standalone LLM-built audio tool based on the Gridforge idea.
 
 ```bash
 bun install
-bun test ./src
+bun test ./src ./studio
+bun run test:view             # song viewer in chromium
 bunx --package typescript@5.9.3 tsc -p .
 bun run render
 bun run build:dsp   # cargo + nix shell nixpkgs#lld

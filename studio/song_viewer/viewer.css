@@ -1,0 +1,99 @@
+/* Purpose: Lay the viewer out as one strip of panels that keep their size, above one small bar. LLM-built. */
+
+@import "pmd-base16/controls.css";
+
+:root {
+	--target: 44px;
+	--peek: 24px;
+	--gap: var(--spacing-px-0lg);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+	display: grid;
+	grid-template-rows: minmax(0, 1fr) auto;
+	height: 100dvh;
+	background: var(--base00);
+	color: var(--base05);
+	font: 500 14px / 1.25 var(--font-ui);
+	overscroll-behavior: none;
+}
+h2, p, ul { margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+#strip {
+	display: flex;
+	gap: var(--gap);
+	padding: 8px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+section {
+	flex: none;
+	display: grid;
+	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+	gap: 8px;
+	width: calc(100vw - 2 * var(--peek));
+	min-width: 0;
+	padding: 8px;
+	background: var(--base01);
+	border-radius: 16px;
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+}
+section[data-current] { outline-color: var(--base06); }
+section:not([data-current]) header { color: var(--base04); }
+header { display: flex; align-items: center; gap: 8px; min-height: var(--target); padding-left: 8px; }
+h2 { font-size: 16px; font-weight: 600; }
+section[data-current] h2 { color: var(--base06); }
+header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
+.stage { position: relative; min-height: 0; overflow: hidden; background: var(--base00); border-radius: 8px; }
+canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+.scroller { height: 100%; overflow: hidden auto; scrollbar-width: none; }
+.scroller canvas { position: sticky; top: 0; }
+.playhead { position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--base07); pointer-events: none; }
+
+#songs .stage { overflow-y: auto; background: none; }
+#song-list { display: grid; gap: 4px; list-style: none; }
+#song-list .button { width: 100%; justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
+#songs .note { padding: 12px 8px; color: var(--base04); }
+.button { min-width: var(--target); min-height: var(--target); }
+
+footer { display: grid; gap: 4px; padding: 0 8px max(8px, env(safe-area-inset-bottom)); }
+#place, #hints { min-height: 18px; padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#place { color: var(--base06); font-variant-numeric: tabular-nums; }
+#hints { color: var(--base04); font-size: 12px; }
+:root[data-input="touch"] #hints { display: none; }
+#problem { max-height: 4.5em; overflow: auto; padding: 8px; border-radius: 8px; background: var(--base01); color: var(--base07); outline: 2px solid var(--base07); outline-offset: -2px; overflow-wrap: anywhere; }
+nav { display: flex; gap: 8px; }
+#tabs { flex: 1; flex-wrap: nowrap; }
+#tabs .button { flex: 1 1 auto; padding-inline: 4px; }
+#play { min-width: 56px; }
+@media (max-width: 350px) {
+	nav { gap: 4px; }
+	nav .button, #tabs .button { padding-inline: 0; font-size: 12px; }
+	#play { min-width: var(--target); }
+}
+
+/* Zoomed out: every panel at once. This is the only time panels change size. */
+#strip[data-overview] { display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+#strip[data-overview] section { width: auto; min-height: 0; }
+#strip[data-overview] header .joined { display: none; }
+
+@media (min-width: 900px) {
+	#songs { width: 296px; }
+	#song, #notes { width: 62vw; }
+	#spectrum { width: 40vw; }
+	#tabs { flex: none; }
+	#tabs .button { padding-inline: 16px; }
+}
+/* A phone on its side has little height to spare. */
+@media (max-height: 480px) {
+	#strip { padding-block: 4px; }
+	section { gap: 4px; padding: 4px 8px; }
+	footer { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+	#problem { grid-column: 1 / -1; }
+	#hints { grid-area: auto / 1; }
+	nav { grid-column: 2; grid-row: 1 / span 2; }
+	#problem:not([hidden]) ~ nav { grid-row: 2 / span 2; }
+}

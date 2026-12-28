@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- Purpose: Panels and bar of the song viewer. LLM-built. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="color-scheme" content="dark">
+	<link rel="icon" href="data:,">
+	<title>Gritforge songs</title>
+	<link rel="stylesheet" href="./viewer.css">
+	<script type="module" src="./viewer.ts"></script>
+</head>
+<body>
+	<main id="strip">
+		<section id="songs" aria-label="Songs">
+			<header><h2>Songs</h2></header>
+			<div class="stage"><ul id="song-list"></ul></div>
+		</section>
+		<section id="song" aria-label="Song">
+			<header><h2>Song</h2><p></p></header>
+			<div class="stage"><div class="scroller"><canvas></canvas><div class="spacer"></div></div><div class="playhead"></div></div>
+		</section>
+		<section id="notes" aria-label="Notes">
+			<header><h2>Notes</h2><p></p></header>
+			<div class="stage"><canvas></canvas><div class="playhead"></div></div>
+		</section>
+		<section id="spectrum" aria-label="Spectrum">
+			<header><h2>Spectrum</h2><p></p></header>
+			<div class="stage"><canvas></canvas><div class="playhead"></div></div>
+		</section>
+	</main>
+	<footer>
+		<p id="problem" role="alert" hidden></p>
+		<p id="place" role="status"></p>
+		<p id="hints"></p>
+		<nav aria-label="Playback and panels">
+			<button class="button" id="play" type="button">Play</button>
+			<div class="joined" id="tabs"></div>
+			<button class="button" id="overview" type="button">All</button>
+		</nav>
+	</footer>
+</body>
+</html>
