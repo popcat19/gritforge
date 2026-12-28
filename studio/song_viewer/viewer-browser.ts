@@ -218,19 +218,21 @@ async function split(page: Page) {
 	await page.locator("#tabs [data-panel=song]").tap();
 	await inView(page);
 	await page.waitForTimeout(400);
-	const tall = (id: string) => page.locator(id).evaluate((node) => (node as HTMLElement).offsetHeight);
-	const [song, notes] = [await tall("#song"), await tall("#notes")];
+	const beside = await page.evaluate(() => innerHeight <= 560);
+	const size = (id: string) => page.locator(id).evaluate((node, wide) => (wide ? (node as HTMLElement).offsetWidth : (node as HTMLElement).offsetHeight), beside);
+	const [song, notes] = [await size("#song"), await size("#notes")];
 	assert(Math.abs(song - notes) <= 1, "Song and Notes start even");
-	const box = (await page.locator("#split").boundingBox())!, x = box.x + box.width / 2, y = box.y + 6;
-	await fingers(page, [[x, y]], [[x, y + 40]]);
-	assert(Math.abs((await tall("#song")) - song - 40) <= 2 && Math.abs(notes - (await tall("#notes")) - 40) <= 2, "the line follows the finger");
-	await fingers(page, [[x, y + 40]], [[x, y]]);
+	const box = (await page.locator("#split").boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+	const moved = beside ? [x + 40, y] : [x, y + 40];
+	await fingers(page, [[x, y]], [moved]);
+	assert(Math.abs((await size("#song")) - song - 40) <= 2 && Math.abs(notes - (await size("#notes")) - 40) <= 2, "the line follows the finger");
+	await fingers(page, [moved], [[x, y]]);
 	await page.touchscreen.tap(x, y);
-	assert((await tall("#song")) > 1.4 * (await tall("#notes")), "a tap gives Song more room");
+	assert((await size("#song")) > 1.4 * (await size("#notes")), "a tap gives Song more room");
 	await page.locator("#split").tap();
-	assert((await tall("#notes")) > 1.4 * (await tall("#song")), "the next tap gives it to Notes");
+	assert((await size("#notes")) > 1.4 * (await size("#song")), "the next tap gives it to Notes");
 	await page.locator("#split").tap();
-	assert(Math.abs((await tall("#song")) - (await tall("#notes"))) <= 1, "then even again");
+	assert(Math.abs((await size("#song")) - (await size("#notes"))) <= 1, "then even again");
 }
 
 async function touch(page: Page) {
@@ -255,20 +257,21 @@ async function touch(page: Page) {
 	await gestures(page);
 }
 
+type Size = { width: number; height: number };
 const server = serve([dir], "127.0.0.1", 0);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? Bun.which("chromium") ?? undefined });
 try {
-	for (const [name, viewport, check] of [
+	for (const [name, viewport, check, screen] of [
 		["keyboard and saving", { width: 1280, height: 720 }, async (page: Page) => { await keyboard(page); await ending(page); await saving(page); }],
 		["gamepad", { width: 1280, height: 720 }, gamepad],
 		["touch 360", { width: 360, height: 740 }, touch],
 		["touch 320", { width: 320, height: 640 }, touch],
-		["touch S23U", { width: 673, height: 1200 }, touch],
-		["touch S23U sideways", { width: 1365, height: 520 }, touch],
+		["touch S23U", { width: 673, height: 1200 }, touch, { width: 673, height: 1443 }],
+		["touch S23U sideways", { width: 1385, height: 520 }, touch, { width: 1443, height: 673 }],
 		["touch sideways", { width: 740, height: 360 }, touch],
-	] as const) {
+	] as [string, Size, (page: Page) => Promise<void>, Size?][]) {
 		const hasTouch = name.startsWith("touch");
-		const page = await browser.newPage({ viewport, hasTouch, isMobile: hasTouch });
+		const page = await browser.newPage({ viewport, screen, hasTouch, isMobile: hasTouch });
 		page.setDefaultTimeout(5000);
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
@@ -283,6 +286,7 @@ try {
 		await page.goto(`${server.url}#demo-fm4`);
 		await placeHas(page, "Pluck fm-ratio");
 		await soundReady(page);
+		if (screen) assert(Math.abs((await page.evaluate(() => Math.min(innerWidth, (innerHeight * 673) / 520))) - 480) <= 2, "small text is made bigger");
 		await check(page);
 		assert.deepEqual(errors, []);
 		if (shots) await page.screenshot({ path: `${shots}/${name.replaceAll(" ", "-")}.png` });

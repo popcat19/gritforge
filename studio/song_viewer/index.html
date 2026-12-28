@@ -4,6 +4,16 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<script>
+		// Android can be set to show everything small. A long narrow touch screen is a phone, whose short side is never treated as wider than 480px.
+		{
+			const short = Math.min(screen.width, screen.height), long = Math.max(screen.width, screen.height);
+			if (matchMedia("(pointer: coarse)").matches && long / short > 1.8 && short > 480) {
+				const scale = (short / 480).toFixed(3);
+				document.querySelector("meta[name=viewport]").content = `initial-scale=${scale}, minimum-scale=${scale}, viewport-fit=cover`;
+			}
+		}
+	</script>
 	<meta name="color-scheme" content="dark">
 	<meta name="darkreader-lock">
 	<link rel="icon" href="data:,">
@@ -18,6 +28,7 @@
 		<div class="joined" id="tabs"></div>
 		<div class="joined" id="zooms"></div>
 		<button class="button" id="loop" type="button">Loop</button>
+		<button class="button" id="full" type="button" hidden>Full</button>
 		<button class="button" id="overview" type="button">All</button>
 	</nav>
 	<div id="problem" role="alert" hidden><p></p><button class="button" type="button">Hide</button></div>

@@ -210,11 +210,15 @@ function show(next: Panel, smooth = true) {
 
 /** Song's share of the height it has together with Notes. */
 let share = 0.5;
+/** A phone on its side has no height to share, so Notes sits beside Song. Matches viewer.css. */
+const beside = matchMedia("(max-height: 560px)");
+const pairSize = () => Math.max(1, beside.matches ? pair.clientWidth - divider.offsetWidth : pair.clientHeight - divider.offsetHeight);
 function setShare(next: number) {
-	// Each side keeps its bar numbers and a little more.
-	const least = Math.min(0.5, 52 / Math.max(1, pair.clientHeight));
+	// Each side keeps its names or bar numbers and a little more.
+	const least = Math.min(0.5, (beside.matches ? 140 : 52) / pairSize());
 	share = Math.max(least, Math.min(1 - least, next));
-	pair.style.gridTemplateRows = `minmax(0, ${share}fr) auto minmax(0, ${1 - share}fr)`;
+	pair.style.setProperty("--shares", `minmax(0, ${share}fr) auto minmax(0, ${1 - share}fr)`);
+	divider.ariaOrientation = beside.matches ? "vertical" : "horizontal";
 	divider.ariaValueNow = String(Math.round(share * 100));
 	draw();
 }
@@ -461,17 +465,18 @@ get("#problem button").addEventListener("click", () => {
 	showProblem(hiddenProblem);
 });
 
-let grabbed: { y: number; share: number; moved: boolean } | undefined;
+const along = (event: PointerEvent) => (beside.matches ? event.clientX : event.clientY);
+let grabbed: { at: number; share: number; moved: boolean } | undefined;
 divider.addEventListener("pointerdown", (event) => {
 	if (event.button !== 0) return;
 	divider.setPointerCapture(event.pointerId);
-	grabbed = { y: event.clientY, share, moved: false };
+	grabbed = { at: along(event), share, moved: false };
 });
 divider.addEventListener("pointermove", (event) => {
 	if (!grabbed) return;
-	const by = event.clientY - grabbed.y;
+	const by = along(event) - grabbed.at;
 	grabbed.moved ||= Math.abs(by) > 6;
-	if (grabbed.moved) setShare(grabbed.share + by / (pair.clientHeight - divider.offsetHeight));
+	if (grabbed.moved) setShare(grabbed.share + by / pairSize());
 });
 divider.addEventListener("pointerup", () => {
 	if (grabbed && !grabbed.moved) nextShare();
@@ -481,12 +486,19 @@ divider.addEventListener("pointercancel", () => {
 	grabbed = undefined;
 });
 divider.addEventListener("keydown", (event) => {
-	if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+	const [less, more] = beside.matches ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+	if (event.key !== less && event.key !== more) return;
 	event.preventDefault();
 	event.stopPropagation();
-	setShare(share + (event.key === "ArrowUp" ? -0.1 : 0.1));
+	setShare(share + (event.key === less ? -0.1 : 0.1));
 });
 
+get("#full").hidden = !document.fullscreenEnabled;
+get("#full").addEventListener("click", () => {
+	const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" });
+	change.catch(() => {});
+});
+document.addEventListener("fullscreenchange", () => get("#full").setAttribute("aria-pressed", String(!!document.fullscreenElement)));
 get("#loop").addEventListener("click", commands.loop);
 setLoop(true);
 get("#overview").addEventListener("click", () => setOverview(!overview));

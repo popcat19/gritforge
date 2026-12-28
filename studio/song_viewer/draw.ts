@@ -26,7 +26,7 @@ export function pitchName(track: PictureTrack, pitch: number): string {
 }
 
 export function fitCanvas(canvas: HTMLCanvasElement) {
-	const { clientWidth: width, clientHeight: height } = canvas, scale = devicePixelRatio;
+	const { clientWidth: width, clientHeight: height } = canvas, scale = devicePixelRatio * (visualViewport?.scale ?? 1);
 	const w = Math.round(width * scale), h = Math.round(height * scale);
 	if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
 	const g = canvas.getContext("2d")!;

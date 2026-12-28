@@ -5,6 +5,8 @@
 :root {
 	--target: 44px;
 	--peek: 24px;
+	--left: env(safe-area-inset-left, 0px);
+	--right: env(safe-area-inset-right, 0px);
 	--gap: var(--spacing-px-0lg);
 }
 * { box-sizing: border-box; }
@@ -13,6 +15,7 @@ body {
 	display: grid;
 	grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
 	height: 100dvh;
+	padding-inline: var(--left) var(--right);
 	background: var(--base00);
 	color: var(--base05);
 	font: 500 14px / 1.25 var(--font-ui);
@@ -32,7 +35,7 @@ h2, p, ul { margin: 0; padding: 0; }
 	overflow-x: auto;
 	scrollbar-width: none;
 }
-#strip > * { flex: none; width: calc(100vw - 2 * var(--peek)); min-width: 0; }
+#strip > * { flex: none; width: calc(100vw - var(--left) - var(--right) - 2 * var(--peek)); min-width: 0; }
 section {
 	display: grid;
 	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
@@ -59,7 +62,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .stage .here[data-before] { right: auto; left: 8px; }
 
 #songs .stage { overflow-y: auto; background: none; }
-#song-list { display: grid; gap: 4px; list-style: none; }
+#song-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 4px; list-style: none; }
 #song-list .button { width: 100%; justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
 #songs .note { padding: 12px 8px; color: var(--base04); }
 .button { min-width: var(--target); min-height: var(--target); }
@@ -85,13 +88,14 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #zooms { grid-area: zooms; flex-wrap: nowrap; }
 #loop { grid-area: loop; }
 #overview { grid-area: overview; }
+#full { display: none; }
 #loop, #overview { padding-inline: 12px; }
 #hints { min-height: 18px; padding: 0 16px 8px; color: var(--base04); font-size: 12px; }
 :root[data-input="touch"] #hints { display: none; }
 #problem { display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; padding-left: 8px; border-radius: 8px; background: var(--base01); color: var(--base07); outline: 2px solid var(--base07); outline-offset: -2px; }
 #problem p { flex: 1; max-height: 3.75em; overflow: auto; overflow-wrap: anywhere; }
 
-#pair { display: grid; }
+#pair { display: grid; grid-template-rows: var(--shares); }
 #pair section { width: auto; min-height: 0; padding: 4px; }
 /* The line is thin, and its handle reaches up into Song so a finger can hold it. */
 #split { position: relative; z-index: 1; height: 12px; cursor: row-resize; touch-action: none; }
@@ -112,7 +116,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 	#tabs .button, #loop, #overview { padding-inline: 4px; }
 }
 @media (min-width: 640px) {
-	#bar { grid-template: "play where tabs zooms loop overview" auto / auto minmax(0, 1fr) auto auto auto auto; }
+	#bar { grid-template: "play where tabs zooms loop full overview" auto / auto minmax(0, 1fr) auto auto auto auto auto; }
 }
 /* Tall enough too: a phone on its side can be over 1300px wide. */
 @media (min-width: 900px) and (min-height: 561px) {
@@ -128,6 +132,13 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 @media (max-height: 560px) {
 	#bar { padding-top: 4px; }
 	#play { width: 44px; height: 44px; }
+	#full { grid-area: full; display: grid; place-items: center; padding-inline: 12px; }
+	#tabs .button { padding-inline: 10px; }
+	#pair { grid-template: minmax(0, 1fr) / var(--shares); }
+	#split { width: 12px; height: auto; cursor: col-resize; }
+	#split::before { inset: calc(50% - 32px) 4px; }
+	/* Reaches over the piano keys, which do nothing when touched. */
+	#split::after { inset: calc(50% - 48px) -32px calc(50% - 48px) -4px; }
 	#strip { padding-block: 4px; }
 	section { padding: 4px; }
 	#problem { margin-top: 4px; }
