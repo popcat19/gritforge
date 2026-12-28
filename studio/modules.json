@@ -2691,6 +2691,38 @@
     "params": []
   },
   {
+    "id": "slices",
+    "kind": "voice",
+    "defaultValues": {
+      "tune": 0,
+      "ring": 1,
+      "body": 1
+    },
+    "params": [
+      {
+        "id": "tune",
+        "label": "Tune",
+        "min": -12,
+        "max": 12,
+        "default": 0
+      },
+      {
+        "id": "ring",
+        "label": "Ring",
+        "min": 0.2,
+        "max": 4,
+        "default": 1
+      },
+      {
+        "id": "body",
+        "label": "Body",
+        "min": 0,
+        "max": 3,
+        "default": 1
+      }
+    ]
+  },
+  {
     "id": "snare",
     "kind": "voice",
     "defaultValues": {

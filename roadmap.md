@@ -85,7 +85,9 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] JukeBox FM envelopes on operator level, ratio and feedback, and the small Hz offsets. They were why imported FM sounded too bright: above 5 kHz one song went from 3 to 6 dB too loud to within 1 dB.
 - [ ] JukeBox operator waves other than sine
 - [x] Fit synth drums to recorded hits (`bun run fit`). Four amen hits end up 1.4 to 1.7 dB from the recording per band on average, and six hits from the drum part of the *Mental Deterioration* rev 4 cover 1.3 to 2.9 dB, with no settings chosen per drum. That second drum part is itself synthetic. Only its lowest tone may fall in pitch, as falling mid and high tones sounded like a laser. Tones stop at 2 kHz and noise covers the rest, as steady high tones sounded bitcrushed. Noise bands stay wide and a low pass sets the very top, as narrow bands and extra hiss sounded like a radio. Fades are capped, as long ones pile up between hits into a steady whine, and the low end of the first 60 ms is scored by itself.
-- [ ] Play fitted drums in songs, with a few big knobs: tune, length, ring, snap, grit
+- [x] Play and chop a recording in songs (`bun run import loop.wav song.kdl`, `demo-chop.kdl`), with tune, ring and body knobs on the ringing tones of each hit. The listener found all-synth drums thin, whiny and unlike the source, so the rest of each hit stays real audio.
+- [ ] Listen to `demo-chop.kdl` and the tuned breaks in it
+- [ ] Drop or keep `bun run fit`: no song uses fitted drums
 - [x] `hat`, `snare` and `filter-bass` as patches (`demo-drums.kdl`).
 - [x] Attack, decay, sustain and release knobs on those three, from one shared `adsr()` in `src/patch.ts`. Defaults stay within 0.2 dB of the first version.
 - [ ] Listen to `hat`, `snare`, `filter-bass` and `jukebox-noise` on a real song

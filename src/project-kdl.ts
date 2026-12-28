@@ -9,6 +9,7 @@ import {
 	type ProjectClipPlacement,
 	type ProjectNote,
 	type ProjectPattern,
+	type ProjectSample,
 	type ProjectSoundFont,
 	type ProjectTrack,
 } from "./project.ts";
@@ -62,8 +63,9 @@ function indentLines(text: string, prefix: string): string[] {
 		.map((line) => (line.length > 0 ? `${prefix}${line}` : line));
 }
 
-function soundfontLine(id: string, sf: ProjectSoundFont): string[] {
-	const parts = ["soundfont", JSON.stringify(id), `path=${JSON.stringify(sf.path)}`];
+function assetLine(kind: "soundfont" | "sample", id: string, sf: ProjectSample): string[] {
+	const parts = [kind, JSON.stringify(id), `path=${JSON.stringify(sf.path)}`];
+	if (sf.slices !== undefined) parts.push(`slices=${num(sf.slices, "sample.slices")}`);
 	if (sf.sha256 !== undefined) parts.push(`sha256=${JSON.stringify(sf.sha256)}`);
 	return [parts.join(" ")];
 }
@@ -88,6 +90,7 @@ function trackBlock(t: ProjectTrack): string[] {
 	if (t.gain !== undefined) headParts.push(`gain=${num(t.gain, "track.gain")}`);
 	if (t.pan !== undefined) headParts.push(`pan=${num(t.pan, "track.pan")}`);
 	if (t.soundfont !== undefined) headParts.push(`soundfont=${JSON.stringify(t.soundfont)}`);
+	if (t.sample !== undefined) headParts.push(`sample=${JSON.stringify(t.sample)}`);
 	const head = `${headParts.join(" ")} {`;
 	const body: string[] = [`${INDENT}${["voice", JSON.stringify(t.voice.moduleId), ...params].join(" ")}`];
 	if (t.eq) {
@@ -121,9 +124,10 @@ export function formatProjectKdl(p: Project): string {
 	const sections: string[][] = [];
 	if (p.soundfonts) {
 		for (const id of Object.keys(p.soundfonts).sort()) {
-			sections.push(soundfontLine(id, p.soundfonts[id]));
+			sections.push(assetLine("soundfont", id, p.soundfonts[id]));
 		}
 	}
+	for (const id of Object.keys(p.samples ?? {}).sort()) sections.push(assetLine("sample", id, p.samples![id]!));
 	if (p.clips) {
 		for (const id of Object.keys(p.clips).sort()) {
 			sections.push(clipBlock(id, p.clips[id]));
@@ -247,12 +251,12 @@ function parseClip(node: Node): [string, ProjectPattern] {
 	return [id, { length: numProp(node, "length", true), notes }];
 }
 
-function parseSoundFont(node: Node): [string, ProjectSoundFont] {
+function parseAsset(node: Node, keys: string[]): [string, ProjectSoundFont] {
 	const id = node.getArgument(0);
 	if (typeof id !== "string" || id.length === 0)
-		throw invalid(node, "first argument must be the soundfont id string", 0);
+		throw invalid(node, `first argument must be the ${node.getName()} id string`, 0);
 	for (const key of node.getProperties().keys()) {
-		if (key !== "path" && key !== "sha256") throw unknownProperty(node, key);
+		if (!keys.includes(key)) throw unknownProperty(node, key);
 	}
 	const path = node.getProperty("path");
 	if (typeof path !== "string" || path.length === 0) throw invalid(node, "path must be a non-empty string", "path");
@@ -263,6 +267,14 @@ function parseSoundFont(node: Node): [string, ProjectSoundFont] {
 	const sf: ProjectSoundFont = { path };
 	if (sha256 !== undefined) sf.sha256 = sha256.toLowerCase();
 	return [id, sf];
+}
+
+function parseSample(node: Node): [string, ProjectSample] {
+	const [id, sample] = parseAsset(node, ["path", "slices", "sha256"]);
+	const slices = numProp(node, "slices", false);
+	if (slices === undefined) return [id, sample];
+	if (!Number.isInteger(slices) || slices < 1 || slices > 256) throw invalid(node, "slices must be a whole number 1..256", "slices");
+	return [id, { ...sample, slices }];
 }
 
 function parseEq(node: Node): EqBand[] {
@@ -280,11 +292,11 @@ function parseEq(node: Node): EqBand[] {
 	});
 }
 
-function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>): ProjectTrack {
+function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>, sampleIds: Set<string>): ProjectTrack {
 	const nameArg = node.getArgument(0);
 	if (nameArg !== undefined && typeof nameArg !== "string") throw invalid(node, "track name must be a string", 0);
 	for (const key of node.getProperties().keys()) {
-		if (key !== "gain" && key !== "pan" && key !== "soundfont") throw unknownProperty(node, key);
+		if (!["gain", "pan", "soundfont", "sample"].includes(key)) throw unknownProperty(node, key);
 	}
 	const gain = numProp(node, "gain", false);
 	if (gain !== undefined && gain < 0) throw invalid(node, "gain must be non-negative", "gain");
@@ -295,6 +307,10 @@ function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>)
 		if (typeof soundfont !== "string" || !soundfontIds.has(soundfont)) {
 			throw invalid(node, `unknown soundfont "${String(soundfont)}"`, "soundfont");
 		}
+	}
+	const sample = node.getProperty("sample");
+	if (sample !== undefined && (typeof sample !== "string" || !sampleIds.has(sample))) {
+		throw invalid(node, `unknown sample "${String(sample)}"`, "sample");
 	}
 	const kids = node.children?.nodes ?? [];
 	const voice = kids.filter((k) => k.getName() === "voice");
@@ -327,6 +343,7 @@ function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>)
 	if (gain !== undefined) track.gain = gain;
 	if (pan !== undefined) track.pan = pan;
 	if (soundfont !== undefined) track.soundfont = soundfont;
+	if (typeof sample === "string") track.sample = sample;
 	if (eq[0]) track.eq = parseEq(eq[0]);
 	if (pattern.length === 1) {
 		const pat = pattern[0];
@@ -350,6 +367,8 @@ export function parseProjectDocument(doc: Document): Project {
 		throw new ProjectKdlError(`unsupported project version ${version}`, head.getPropertyEntry("version")?.value);
 	const soundfonts: Record<string, ProjectSoundFont> = {};
 	const soundfontIds = new Set<string>();
+	const samples: Record<string, ProjectSample> = {};
+	const sampleIds = new Set<string>();
 	const clips: Record<string, ProjectPattern> = {};
 	const clipIds = new Set<string>();
 	const trackNodes: Node[] = [];
@@ -357,10 +376,15 @@ export function parseProjectDocument(doc: Document): Project {
 	for (const n of rest) {
 		const name = n.getName();
 		if (name === "soundfont") {
-			const [id, sf] = parseSoundFont(n);
+			const [id, sf] = parseAsset(n, ["path", "sha256"]);
 			if (soundfontIds.has(id)) throw new ProjectKdlError(`duplicate soundfont "${id}"`, n.getArgumentEntry(0)?.value);
 			soundfontIds.add(id);
 			soundfonts[id] = sf;
+		} else if (name === "sample") {
+			const [id, sample] = parseSample(n);
+			if (sampleIds.has(id)) throw new ProjectKdlError(`duplicate sample "${id}"`, n.getArgumentEntry(0)?.value);
+			sampleIds.add(id);
+			samples[id] = sample;
 		} else if (name === "clip") {
 			const [id, pat] = parseClip(n);
 			if (clipIds.has(id)) throw new ProjectKdlError(`duplicate clip "${id}"`, n.getArgumentEntry(0)?.value);
@@ -372,9 +396,10 @@ export function parseProjectDocument(doc: Document): Project {
 			unknownNodes.push(serializeOpaqueNode(n));
 		}
 	}
-	const tracks = trackNodes.map((n) => parseTrack(n, clipIds, soundfontIds));
+	const tracks = trackNodes.map((n) => parseTrack(n, clipIds, soundfontIds, sampleIds));
 	const project: Project = { format: HEADER, version: 1, tempo: numProp(head, "tempo", true), tracks };
 	if (soundfontIds.size > 0) project.soundfonts = soundfonts;
+	if (sampleIds.size > 0) project.samples = samples;
 	if (clipIds.size > 0) project.clips = clips;
 	if (unknownNodes.length > 0) project.unknownNodes = unknownNodes;
 	return project;

@@ -46,6 +46,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/modules/furnace/import.ts`: Purpose: convert a Furnace song into a Gritforge project, listing everything left out.
 - `src/modules/furnace/import.test.ts`: Purpose: check that Furnace songs are read and turned into notes at the time, pitch and level the chip plays them.
 - `src/import-cli.ts`: Purpose: convert a song from another music tool to project KDL and print what was left out.
+- `src/break-import.ts`: Purpose: turn a drum loop into a song that plays its slices in order, ready to rearrange.
 - `src/modules/voice-module.test.ts`: Purpose: manifest contract tests.
 - `src/wav-read.ts`: Purpose: decode 16-bit PCM WAV to mono float with its sample rate.
 - `src/wav-read.test.ts`: Purpose: WAV decoder tests.
@@ -67,7 +68,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/project-authoring.test.ts`: Purpose: check song completions and diagnostics against real KDL cursor positions. LLM-built.
 - `src/project-check.ts`: Purpose: find problems that would stop or distort a render, shared by the CLI and editor. LLM-built.
 - `src/project-check.test.ts`: Purpose: check that songs which cannot render are rejected with the source token at fault. LLM-built.
-- `src/soundfont-file.ts`: Purpose: find and hash-check the SoundFont files a song points to. LLM-built.
+- `src/soundfont-file.ts`: Purpose: find and hash-check the SoundFont and sample files a song points to. LLM-built.
 - `src/project-lsp.ts`: Purpose: serve Gritforge song editing over LSP stdio. LLM-built.
 - `patches/vscode-jsonrpc@8.2.0.patch`: Purpose: drop the inaccurate `implements Map` declaration for custom iterators under TS 5.9.3. No runtime changes. LLM-built.
 - `.helix/languages.toml`: Purpose: attach the song language server to KDL in this workspace. LLM-built.
@@ -86,12 +87,14 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/patch_data.rs`: Purpose: read a patch from the flat list of numbers written by `src/patch.ts`. Change both together.
 - `src/modules/drums.test.ts`: Purpose: check that the hat, snare and filtered bass are heard, end on time and follow their knobs.
 - `demo-drums.kdl`: sound check for `hat`, `snare` and `filter-bass`.
+- `demo-chop.kdl`: Purpose: play the amen break, then rearrange its slices, then turn its knobs.
 - `dsp/src/moves.rs`: Purpose: pitch and volume that move while a note plays.
 - `dsp/src/eq.rs`: Purpose: a track's EQ, a row of fixed filters over everything the track plays.
 - `dsp/src/noise.rs`: Purpose: seeded random numbers, so noise plays the same way every time.
 - `dsp/src/filter.rs`: Purpose: a filter whose cutoff can move every sample without clicks or blowing up.
 - `dsp/src/wave.rs`: Purpose: run an oscillator through its cycles and draw the wave shapes.
 - `dsp/src/player.rs`: Purpose: play a track's events through one patch, reusing a fixed pool of notes.
+- `dsp/src/sampler.rs`: Purpose: play slices of a stereo recording, joined by crossfades that add up to the recording again.
 - `dsp/src/fm4.rs`: Purpose: describe a 4-operator FM sound with feedback as a patch.
 - `dsp/src/kick.rs`: Purpose: describe the strong kick as a patch.
 - `dsp/tests/patch-alloc.rs`: Purpose: prove that starting, retriggering, releasing and playing patch notes never allocates.
@@ -110,6 +113,11 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/drum-fit.ts`: Purpose: turn a recorded drum hit into a patch with named settings, by finding its tones and searching for the closest sound.
 - `src/drum-fit.test.ts`: Purpose: check that the drum fitter finds starts and tones, and gets close to a drum it has never seen.
 - `src/drum-fit-cli.ts`: Purpose: fit synth drums to hits in a WAV file, save their settings and a file that plays each real hit then its synth.
+- `src/ring-split.ts`: Purpose: split each hit of a recording into ringing tones and the rest, so the tones can be tuned while the rest stays real.
+- `src/ring-worker.ts`: Purpose: apply the ring knobs of a recording on a second thread, so a playing song does not stop.
+- `src/ring-background.ts`: Purpose: get the recordings of a song ready on a second thread before the engine asks for them.
+- `src/slices.test.ts`: Purpose: check recordings in songs, from WAV file and song text to sound: slices, knobs, warnings and import.
+- `src/modules/slices/voice.json`: Purpose: name the knobs of the sliced recording sound. The engine plays it, `src/dsp-wasm.ts` hands it the recording.
 - `src/render-cli.ts`: Purpose: render a demo chord to out.wav.
 - `demo-beepbox-chip.kdl`: Purpose: render a chip lead and bass from a v1 project. LLM-built.
 - `demo-fm-pluck.kdl`: Purpose: render FM plucks and a bass from the `fm-ratio` voice. LLM-built.

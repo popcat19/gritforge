@@ -22,7 +22,7 @@ const labels = (marked: string) => complete(marked).map((item) => item.label);
 
 test("follow the project hierarchy, including unclosed tracks and opaque extensions", () => {
 	expect(labels("gri|")).toEqual(["gritforge-project"]);
-	expect(labels(`${header}|`)).toEqual(["soundfont", "clip", "track"]);
+	expect(labels(`${header}|`)).toEqual(["soundfont", "sample", "clip", "track"]);
 	expect(labels(`${header}track { |`)).toEqual(["voice", "eq", "pattern", "place"]);
 	expect(labels(`${header}track { eq { |`)).toEqual(["low-pass", "high-pass", "peak"]);
 	expect(labels(`${header}track { eq { peak |`)).toEqual(["hz", "db"]);

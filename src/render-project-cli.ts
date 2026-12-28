@@ -18,13 +18,13 @@ if (!inPath || (!outPath && !checkOnly)) {
 	process.exit(1);
 }
 
-async function run({ project, stereo, soundfonts }: Song) {
+async function run({ project, stereo, soundfonts, samples }: Song) {
 	if (stereo) {
 		const wasm = readEngine();
 		if (checkOnly) {
-			await createWasmRenderer(wasm, project, SR, 256, soundfonts);
+			await createWasmRenderer(wasm, project, SR, 256, soundfonts, samples);
 		} else {
-			const { left, right } = await renderProjectWasmStereo(wasm, project, SR, soundfonts);
+			const { left, right } = await renderProjectWasmStereo(wasm, project, SR, soundfonts, 256, samples);
 			writeFileSync(outPath, wav16Stereo(left, right, SR));
 			console.log(`wrote ${outPath} (${left.length} stereo frames)`);
 		}

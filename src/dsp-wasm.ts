@@ -1,5 +1,5 @@
-// Purpose: load the Rust DSP wasm and expose it as a mono/stereo BlockRenderer, including SoundFont (.sf2) voices.
-// Takes wasm and SoundFont bytes from the host. Uses only WebAssembly, so it runs in Bun, browsers and AudioWorklets.
+// Purpose: load the Rust DSP wasm and expose it as a mono/stereo BlockRenderer, including SoundFont (.sf2) voices and sliced recordings.
+// Takes wasm, SoundFont bytes and decoded recordings from the host. Uses only WebAssembly, so it runs in Bun, browsers and AudioWorklets.
 
 import { resolve } from "./modules/voice-module.ts";
 import { findVoiceModule } from "./modules/registry.ts";
@@ -7,6 +7,7 @@ import { encodePatch, type Patch } from "./patch.ts";
 import { type EqBand, resolveTrackPattern, type Project } from "./project.ts";
 import { projectLength, type BlockRenderer } from "./render-project.ts";
 import { prepareEvents } from "./render.ts";
+import { prepareRecording, type RingKnobs, type Stereo } from "./ring-split.ts";
 import { type Event, schedule } from "./schedule.ts";
 
 type Exports = {
@@ -18,6 +19,7 @@ type Exports = {
 	gf_add_track_params: (kind: number, nParams: number, gain: number, pan: number, nEvents: number) => number;
 	gf_moves_ptr: (nMoves: number) => number;
 	gf_eq_ptr: (nBands: number) => number;
+	gf_sample_ptr: (frames: number) => number;
 	gf_out_ptr: () => number;
 	gf_out_l_ptr: () => number;
 	gf_out_r_ptr: () => number;
@@ -38,6 +40,7 @@ const VOICE_FM_RATIO = 4;
 const VOICE_KICK = 5;
 const VOICE_FM4 = 6;
 const VOICE_PATCH = 7;
+const VOICE_SAMPLE = 8;
 
 const wasmVoices = new Map<string, { kind: number; params: string[] }>([
 	["sine", { kind: VOICE_SINE, params: [] }],
@@ -46,6 +49,7 @@ const wasmVoices = new Map<string, { kind: number; params: string[] }>([
 	["fm-ratio", { kind: VOICE_FM_RATIO, params: ["carrierRatio", "modRatio", "modIndex", "modDecayMs", "modSustain"] }],
 	["kick", { kind: VOICE_KICK, params: [] }],
 	["fm4", { kind: VOICE_FM4, params: [] }],
+	["slices", { kind: VOICE_SAMPLE, params: [] }],
 ]);
 
 export function hasWasmVoice(id: string): boolean {
@@ -60,6 +64,7 @@ export type TrackSpec = {
 	events: Float64Array;
 	moves?: Float64Array;
 	eq?: Float64Array;
+	sample?: Stereo;
 };
 
 function encodeMoves(events: Event[]): Float64Array {
@@ -84,11 +89,13 @@ export type StereoBlockRenderer = BlockRenderer & {
 };
 
 export type WasmSoundFontMap = Record<string, Uint8Array>;
+export type SampleMap = Record<string, Stereo>;
 
 export function trackSpecs(
 	p: Project,
 	sampleRate: number,
 	sfIdByName: Record<string, number> = {},
+	samples: SampleMap = {},
 ): TrackSpec[] {
 	return p.tracks.flatMap((t) => {
 		const gain = t.gain ?? 1;
@@ -117,6 +124,21 @@ export function trackSpecs(
 		const m = findVoiceModule(t.voice.moduleId);
 		if (!m) return [];
 		const v = resolve(m, t.voice.params);
+		const moves = encodeMoves(scheduled);
+		if (m.id === "slices") {
+			const sound = t.sample === undefined ? undefined : samples[t.sample];
+			if (!sound) throw new RangeError(t.sample === undefined ? "a slices track needs a sample id" : `sample "${t.sample}" was not supplied`);
+			const events = Float64Array.from(
+				scheduled.flatMap((e, i) => {
+					const { start, end, vel, atk, rel } = prepared[i]!;
+					const slice = Math.round(e.pitch);
+					// Without times of its own a note is crossfaded with its neighbours.
+					return [start, end, e.reverse ? -1 - slice : slice, vel, e.attackMs === undefined ? Infinity : atk, e.releaseMs === undefined ? Infinity : rel];
+				}),
+			);
+			const sample = prepareRecording(sound, v as RingKnobs, sampleRate);
+			return { kind: VOICE_SAMPLE, params: [p.samples?.[t.sample!]?.slices ?? 1], gain, pan, events, moves, eq, sample };
+		}
 		const voice = wasmVoices.get(m.id);
 		if (!voice && !m.patch) throw new RangeError(`no wasm voice for ${m.id}`);
 		const events = new Float64Array(prepared.length * STRIDE);
@@ -125,7 +147,6 @@ export function trackSpecs(
 			const release = m.ownsEnvelope && scheduled[i]!.releaseMs === undefined ? Number.POSITIVE_INFINITY : e.rel;
 			events.set([e.start, e.end, e.freq, e.vel, e.atk, release], i * STRIDE);
 		});
-		const moves = encodeMoves(scheduled);
 		if (m.patch) return { kind: VOICE_PATCH, params: encodePatch(m.patch(v)), gain, pan, events, moves, eq };
 		return { kind: voice!.kind, params: voice!.params.map((id) => v[id]!), gain, pan, events, moves, eq };
 	});
@@ -137,6 +158,7 @@ export async function createWasmRenderer(
 	sampleRate: number,
 	maxBlock: number,
 	soundfonts: WasmSoundFontMap = {},
+	samples: SampleMap = {},
 ): Promise<StereoBlockRenderer> {
 	const { instance } = await WebAssembly.instantiate(wasm);
 	const x = instance.exports as unknown as Exports;
@@ -153,7 +175,7 @@ export async function createWasmRenderer(
 		sfIdByName[id] = sfId;
 	}
 
-	for (const t of trackSpecs(p, sampleRate, sfIdByName)) {
+	for (const t of trackSpecs(p, sampleRate, sfIdByName, samples)) {
 		if (t.params.length > 0) {
 			const pPtr = x.gf_params_ptr(t.params.length);
 			new Float64Array(x.memory.buffer, pPtr, t.params.length).set(t.params);
@@ -161,6 +183,13 @@ export async function createWasmRenderer(
 		const ptr = x.gf_add_track_params(t.kind, t.params.length, t.gain, t.pan, t.events.length / STRIDE);
 		if (ptr === 0) throw new RangeError("the engine refused a track's patch, check its values and loops");
 		new Float64Array(x.memory.buffer, ptr, t.events.length).set(t.events);
+		if (t.sample) {
+			const { left, right } = t.sample;
+			const at = x.gf_sample_ptr(left.length);
+			const data = new Float32Array(x.memory.buffer, at, 2 * left.length);
+			data.set(left);
+			data.set(right, left.length);
+		}
 		if (t.moves?.length) {
 			const at = x.gf_moves_ptr(t.moves.length / MOVE_STRIDE);
 			new Float64Array(x.memory.buffer, at, t.moves.length).set(t.moves);
@@ -189,8 +218,9 @@ export async function renderProjectWasmStereo(
 	sampleRate: number,
 	soundfonts: WasmSoundFontMap = {},
 	blockSize = 256,
+	samples: SampleMap = {},
 ): Promise<{ left: Float32Array; right: Float32Array }> {
-	const r = await createWasmRenderer(wasm, p, sampleRate, blockSize, soundfonts);
+	const r = await createWasmRenderer(wasm, p, sampleRate, blockSize, soundfonts, samples);
 	const left = new Float32Array(r.totalSamples);
 	const right = new Float32Array(r.totalSamples);
 	for (let s = 0; s < r.totalSamples; s += blockSize) {

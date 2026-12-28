@@ -1,16 +1,36 @@
 // Purpose: open a song file with everything a render needs, or list its problems with line numbers. LLM-built.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { getLocation, InvalidKdlError, parse } from "@bgotink/kdl";
 import "./modules/load-voices.ts";
-import type { WasmSoundFontMap } from "./dsp-wasm.ts";
+import type { SampleMap, WasmSoundFontMap } from "./dsp-wasm.ts";
 import type { Project } from "./project.ts";
 import { checkProject } from "./project-check.ts";
+import type { Stereo } from "./ring-split.ts";
 import { soundFontProblem } from "./soundfont-file.ts";
+import { readWavChannels } from "./wav-read.ts";
 
 export type SongProblem = { severity: 1 | 2; message: string; line?: number; column?: number };
-export type Song = { project: Project; stereo: boolean; soundfonts: WasmSoundFontMap };
+export type Song = { project: Project; stereo: boolean; soundfonts: WasmSoundFontMap; samples: SampleMap };
+
+// Playing an edited song opens it again, and finding the tones of a recording takes a second or two.
+const recordings = new Map<string, { stamp: string; sound: Stereo }>();
+
+function readRecording(id: string, file: string): Stereo {
+	const { mtimeMs, size } = statSync(file), stamp = `${mtimeMs}:${size}`;
+	const known = recordings.get(file);
+	if (known?.stamp === stamp) return known.sound;
+	try {
+		const { rate, channels } = readWavChannels(new Uint8Array(readFileSync(file)));
+		if (channels[0]!.length === 0) throw new Error("the file is empty");
+		const sound = { rate, left: channels[0]!, right: channels[1] ?? channels[0]! };
+		recordings.set(file, { stamp, sound });
+		return sound;
+	} catch (error) {
+		throw new Error(`sample "${id}": ${(error as Error).message}`);
+	}
+}
 
 /** `song` is missing when a problem has severity 1. */
 export function openSong(path: string, stereo = false): { problems: SongProblem[]; song?: Song } {
@@ -19,7 +39,7 @@ export function openSong(path: string, stereo = false): { problems: SongProblem[
 	try {
 		const checked = checkProject(parse(text, { storeLocations: true }), {
 			stereo,
-			soundFontProblem: (spec) => soundFontProblem(spec, baseDir),
+			soundFontProblem: (spec, what) => soundFontProblem(spec, baseDir, what),
 		});
 		const problems = checked.issues.map(({ element, message, severity }): SongProblem => {
 			const at = element && getLocation(element)?.start;
@@ -32,7 +52,9 @@ export function openSong(path: string, stereo = false): { problems: SongProblem[
 		const soundfonts = Object.fromEntries(
 			files.map(([id, spec]) => [id, new Uint8Array(readFileSync(resolve(baseDir, spec.path)))]),
 		);
-		return { problems, song: { project, stereo: checked.stereo, soundfonts } };
+		const recorded = checked.stereo ? Object.entries(project.samples ?? {}) : [];
+		const samples = Object.fromEntries(recorded.map(([id, { path: file }]) => [id, readRecording(id, resolve(baseDir, file))]));
+		return { problems, song: { project, stereo: checked.stereo, soundfonts, samples } };
 	} catch (error) {
 		if (!(error instanceof InvalidKdlError)) throw error;
 		const problems = [...error.flat()].map(

@@ -12,12 +12,14 @@ mod patch_data;
 mod player;
 pub mod percussion;
 pub mod pitch;
+mod sampler;
 mod wave;
 
 use eq::{Eq, BAND_STRIDE};
 use moves::{Moves, MOVE_STRIDE};
 use patch::{Part, Patch, PatchError};
 use player::Player;
+use sampler::{Mix, Sampler};
 use rustysynth::{SoundFont, Synthesizer, SynthesizerSettings};
 use std::f64::consts::PI;
 use std::io::Cursor;
@@ -32,6 +34,8 @@ pub const VOICE_KICK: u32 = 5;
 pub const VOICE_FM4: u32 = 6;
 /// Params hold a patch, see `patch_data`. Load it with `Engine::add_patch_track`.
 pub const VOICE_PATCH: u32 = 7;
+/// Its one param is the number of slices. The recording follows through `gf_sample_ptr`.
+pub const VOICE_SAMPLE: u32 = 8;
 
 pub const EVENT_STRIDE: usize = 6; // start, end, freq (or midi for sf2), vel, atk, rel
 const MAX_LAYERS: usize = 8;
@@ -47,6 +51,7 @@ pub enum Voice {
     Kick,
     Fm4,
     Patch,
+    Sample { slices: usize },
 }
 
 impl Voice {
@@ -75,6 +80,7 @@ impl Voice {
             },
             VOICE_KICK => Voice::Kick,
             VOICE_FM4 => Voice::Fm4,
+            VOICE_SAMPLE => Voice::Sample { slices: p(0, 1.0).max(1.0) as usize },
             VOICE_SF2 => Voice::Sf2 {
                 sf_id: p(0, 0.0).max(0.0) as usize,
                 bank: (p(1, 0.0) as i32).clamp(0, 128),
@@ -111,7 +117,7 @@ impl Voice {
                 let depth = index * (sustain + (1.0 - sustain) * (-1000.0 * t / decay_ms).exp());
                 (carrier * phase + depth * (modr * phase).sin()).sin()
             }
-            Voice::Sf2 { .. } | Voice::Kick | Voice::Fm4 | Voice::Patch => 0.0,
+            Voice::Sf2 { .. } | Voice::Kick | Voice::Fm4 | Voice::Patch | Voice::Sample { .. } => 0.0,
         }
     }
 }
@@ -323,6 +329,7 @@ pub struct Track {
     spans: Vec<Span>,
     sf2: Option<Sf2State>,
     player: Option<Player>,
+    sampler: Option<Sampler>,
 }
 
 pub struct Engine {
@@ -400,6 +407,10 @@ impl Engine {
     }
 
     fn push_track(&mut self, voice: Voice, gain: f64, pan: f64, n_events: usize, sf2: Option<Sf2State>, patch: Option<Patch>) -> usize {
+        let sampler = match voice {
+            Voice::Sample { slices } => Some(Sampler::new(slices, self.sample_rate)),
+            _ => None,
+        };
         let player = patch.map(|patch| Player::new(patch, self.out.len()));
         self.tracks.push(Track {
             voice,
@@ -413,6 +424,7 @@ impl Engine {
             spans: Vec::with_capacity(n_events.div_ceil(GROUP_EVENTS)),
             sf2,
             player,
+            sampler,
         });
         self.tracks.len() - 1
     }
@@ -436,12 +448,20 @@ impl Engine {
                     mix[..frames].fill(0.0);
                 }
             }
+            // Center pan matches stereo unity (0.7071 * sqrt(2) = 1.0), so recordings keep their own balance and level.
+            let norm = core::f32::consts::SQRT_2;
+            if let Some(sampler) = tr.sampler.as_ref() {
+                if tr.spans.is_empty() {
+                    tr.prepared_moves = Moves::new(&tr.moves, tr.events.len() / EVENT_STRIDE, sr);
+                    tr.spans.push(Span::of(&tr.events, 0));
+                }
+                let mut mix = Mix { left: &mut self.out_l, right: &mut self.out_r, gains: (pan_l * norm, pan_r * norm) };
+                sampler.render(&tr.events, &mut tr.prepared_moves, (block_start, block_end), &mut self.volume, &mut self.pitch, &mut mix);
+            }
             if let Some(sf2) = tr.sf2.as_mut() {
                 sf2.ensure_schedule(&tr.events);
                 let active_frames = block_end.saturating_sub(block_start).min(frames);
                 if active_frames > 0 {
-                    // Center pan matches stereo unity (0.7071 * sqrt(2) = 1.0) so stereo SF2 preserves L/R balance.
-                    let norm = core::f32::consts::SQRT_2;
                     sf2.render_range(
                         block_start,
                         active_frames,
@@ -451,6 +471,8 @@ impl Engine {
                         pan_r * norm,
                     );
                 }
+            }
+            if tr.sf2.is_some() || tr.sampler.is_some() {
                 if let Some(eq) = tr.prepared_eq.as_mut() {
                     eq.run(0, &mut self.out_l[..frames], sr);
                     eq.run(1, &mut self.out_r[..frames], sr);
@@ -552,8 +574,8 @@ impl Engine {
                 }
             }
         }
-        // Add SF2 tracks into mono `out` as 0.5*(L+R) while keeping analytic mono tracks bit-exact with TS when no SF2 is present.
-        let has_sf2 = self.tracks.iter().any(|t| t.sf2.is_some());
+        // Add stereo tracks into mono `out` as 0.5*(L+R) while keeping analytic mono tracks bit-exact with TS when there are none.
+        let has_stereo = self.tracks.iter().any(|t| t.sf2.is_some() || t.sampler.is_some());
         for i in 0..frames {
             if !self.out_l[i].is_finite() {
                 self.out_l[i] = 0.0;
@@ -561,7 +583,7 @@ impl Engine {
             if !self.out_r[i].is_finite() {
                 self.out_r[i] = 0.0;
             }
-            if has_sf2 {
+            if has_stereo {
                 self.out[i] = 0.5 * (self.out_l[i] + self.out_r[i]);
             }
             if !self.out[i].is_finite() {
@@ -653,6 +675,19 @@ pub extern "C" fn gf_eq_ptr(n_bands: u32) -> *mut f64 {
         Some(track) => {
             track.eq.resize(n_bands as usize * BAND_STRIDE, 0.0);
             track.eq.as_mut_ptr()
+        }
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Makes room for a stereo recording on the sample track added last: all left samples, then all right ones.
+/// Can move memory, so fill the track's events first.
+#[no_mangle]
+pub extern "C" fn gf_sample_ptr(frames: u32) -> *mut f32 {
+    match engine().tracks.last_mut().and_then(|track| track.sampler.as_mut()) {
+        Some(sampler) => {
+            sampler.data.resize(2 * frames as usize, 0.0);
+            sampler.data.as_mut_ptr()
         }
         None => std::ptr::null_mut(),
     }

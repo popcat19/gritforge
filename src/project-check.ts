@@ -17,7 +17,7 @@ export type Issue = { element?: Identifier | Value | Entry; message: string; sev
 
 export type CheckOptions = {
 	stereo?: boolean;
-	soundFontProblem?: (spec: ProjectSoundFont) => SoundFontProblem | undefined;
+	soundFontProblem?: (spec: ProjectSoundFont, what: "soundfont" | "sample") => SoundFontProblem | undefined;
 };
 
 export type CheckResult = { issues: Issue[]; stereo: boolean; project?: Project };
@@ -99,6 +99,22 @@ function checkIgnoredFades(track: Node, p: Project, index: number): Issue[] {
 	return [{ element: voice, message: `${module.id} ignores note attackMs`, severity: 2 }];
 }
 
+function checkSlices(track: Node, p: Project, index: number): Issue[] {
+	const t = p.tracks[index];
+	if (t?.voice.moduleId !== "slices") return [];
+	const element = track.children?.findNodeByName("voice")?.getArgumentEntry(0)?.value;
+	if (t.sample === undefined) return [{ element, message: 'slices needs a recording: add sample="id" to the track', severity: 1 }];
+	const last = (p.samples?.[t.sample]?.slices ?? 1) - 1;
+	const { notes } = resolveTrackPattern(p, t);
+	const issues: Issue[] = [];
+	const lost = notes.find((n) => !Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > last);
+	if (lost) issues.push({ element, message: `no slice for pitch ${lost.pitch}: ${t.sample} has 0..${last}`, severity: 2 });
+	if (notes.some((n) => n.offset !== undefined || n.rate !== undefined)) {
+		issues.push({ element, message: "slices ignores note offset and rate, use a bend line to change speed", severity: 2 });
+	}
+	return issues;
+}
+
 export function checkProject(document: Document, options: CheckOptions = {}): CheckResult {
 	let project: Project;
 	try {
@@ -117,12 +133,14 @@ export function checkProject(document: Document, options: CheckOptions = {}): Ch
 	for (const node of document.nodes) {
 		const name = node.getName();
 		if (name === "track") {
-			issues.push(...checkVoice(node, stereo), ...checkIgnoredFades(node, project, trackIndex++));
+			issues.push(...checkVoice(node, stereo), ...checkIgnoredFades(node, project, trackIndex), ...checkSlices(node, project, trackIndex));
+			trackIndex++;
 		}
 		if (name === "track" || name === "clip") issues.push(...checkNumbers(node));
-		if (name === "soundfont" && stereo) {
-			const spec = project.soundfonts?.[String(node.getArgument(0))];
-			const problem = spec && options.soundFontProblem?.(spec);
+		if ((name === "soundfont" || name === "sample") && stereo) {
+			const files = name === "sample" ? project.samples : project.soundfonts;
+			const spec = files?.[String(node.getArgument(0))];
+			const problem = spec && options.soundFontProblem?.(spec, name);
 			if (problem) {
 				issues.push({ element: node.getPropertyEntry(problem.key)?.value, message: problem.message, severity: 1 });
 			}

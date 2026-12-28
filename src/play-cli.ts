@@ -9,6 +9,7 @@ import { createWasmRenderer, hasWasmVoice } from "./dsp-wasm.ts";
 import { findVoiceModule } from "./modules/registry.ts";
 import { createLivePlayer, type LiveSong } from "./live-player.ts";
 import { createBlockRenderer } from "./render-project.ts";
+import { prepareRecordings } from "./ring-background.ts";
 import { describeProblem, openSong, readEngine, type Song } from "./song-file.ts";
 
 const SR = 48000;
@@ -21,7 +22,7 @@ if (!path || !existsSync(path)) {
 	process.exit(1);
 }
 
-async function load({ project, stereo, soundfonts }: Song): Promise<LiveSong> {
+async function load({ project, stereo, soundfonts, samples }: Song): Promise<LiveSong> {
 	const { tempo } = project;
 	const ids = project.tracks.map((t) => t.voice.moduleId);
 	if (ids.some((id) => findVoiceModule(id) && !hasWasmVoice(id))) {
@@ -32,7 +33,8 @@ async function load({ project, stereo, soundfonts }: Song): Promise<LiveSong> {
 		};
 		return { totalSamples: mono.totalSamples, tempo, render };
 	}
-	const r = await createWasmRenderer(engine, project, SR, FRAMES, soundfonts);
+	await prepareRecordings(project, samples, SR);
+	const r = await createWasmRenderer(engine, project, SR, FRAMES, soundfonts, samples);
 	const render = (start: number, frames: number) => {
 		r.process(start, frames);
 		return stereo ? { left: r.outL, right: r.outR } : { left: r.out, right: r.out };

@@ -11,13 +11,13 @@ import { bounds, checkProject, soundFontKeys } from "./project-check.ts";
 import { EQ_KEYS, EQ_NODES, HEADER, MOVE_KEYS, MOVE_NODES, NOTE_KEYS } from "./project-kdl.ts";
 import type { SoundFontProblem } from "./soundfont-file.ts";
 
-type AssetCheck = (spec: ProjectSoundFont, baseDir: string) => SoundFontProblem | undefined;
+type AssetCheck = (spec: ProjectSoundFont, baseDir: string, what?: string) => SoundFontProblem | undefined;
 
 function diagnose({ document, text, uri }: Source, assets?: AssetCheck): Diagnostic[] {
 	if (document.nodes[0]?.getName() !== HEADER) return [];
 	const { issues } = checkProject(document, {
 		soundFontProblem:
-			assets && uri.startsWith("file:") ? (spec) => assets(spec, dirname(fileURLToPath(uri))) : undefined,
+			assets && uri.startsWith("file:") ? (spec, what) => assets(spec, dirname(fileURLToPath(uri)), what) : undefined,
 	});
 	return issues.map(({ element, message, severity }) => ({ ...diagnostic(text, element, message), severity }));
 }
@@ -55,7 +55,7 @@ function suggestions({ document, text }: Source, cursor: Cursor): Suggestion[] {
 	const inEq = path.length === 2 && path[0] === "track" && path[1] === "eq";
 	const inNote = path.at(-1) === "note" && (path[0] === "clip" ? path.length === 2 : path.length === 3 && path[1] === "pattern");
 	if (kind === "node") {
-		if (root) return names(["soundfont", "clip", "track"]);
+		if (root) return names(["soundfont", "sample", "clip", "track"]);
 		if (inTrack) return trackChildren(parents[0], node);
 		if (inNote) return names(MOVE_NODES);
 		if (inEq) return names(EQ_NODES);
@@ -79,17 +79,18 @@ function suggestions({ document, text }: Source, cursor: Cursor): Suggestion[] {
 		const start = positionAt(text, location.start.offset);
 		if (start.line === cursor.range.start.line && start.character === cursor.range.start.character) {
 			if (inTrack && name === "voice") return [...voiceModules.map((m) => ({ ...quoted(m.id), detail: m.description })), quoted("sf2")];
-			if (root && (name === "clip" || name === "soundfont")) return [];
+			if (root && (name === "clip" || name === "soundfont" || name === "sample")) return [];
 			if (root && name === "track" && /^#*"/.test(text.slice(location.start.offset))) return [];
 		}
 	}
 	if (root) {
 		if (node === head) return keys(["version", "tempo"]);
 		if (name === "soundfont") return keys(["path", "sha256"]);
+		if (name === "sample") return keys(["path", "slices", "sha256"]);
 		if (name === "clip") return keys(["length"]);
 		if (name === "track") {
-			if (kind === "value" && property === "soundfont") return references("soundfont");
-			return keys(["gain", "pan", "soundfont"]);
+			if (kind === "value" && (property === "soundfont" || property === "sample")) return references(property);
+			return keys(["gain", "pan", "soundfont", "sample"]);
 		}
 	}
 	if (inPattern && name === "note") {

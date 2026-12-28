@@ -14,6 +14,9 @@ export type ProjectSoundFont = {
 	sha256?: string;
 };
 
+/** A recording cut into equal `slices`, 1 when missing. */
+export type ProjectSample = ProjectSoundFont & { slices?: number };
+
 export type ProjectNote = Note;
 export type ProjectPattern = Pattern;
 
@@ -38,6 +41,7 @@ export type ProjectTrack = {
 	gain?: number;
 	pan?: number;
 	soundfont?: string;
+	sample?: string;
 	voice: ProjectVoice;
 	/** Runs over everything the track plays, in order. */
 	eq?: EqBand[];
@@ -51,6 +55,7 @@ export type Project = {
 	version: 1;
 	tempo: number;
 	soundfonts?: Record<string, ProjectSoundFont>;
+	samples?: Record<string, ProjectSample>;
 	clips?: Record<string, ProjectPattern>;
 	tracks: ProjectTrack[];
 	unknownNodes?: string[];

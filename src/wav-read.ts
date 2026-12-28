@@ -1,6 +1,13 @@
 export type Wav = { rate: number; data: Float32Array };
 
+/** Mixes all channels down to one. */
 export function readWav(bytes: Uint8Array): Wav {
+	const { rate, channels } = readWavChannels(bytes);
+	const [first, ...others] = channels;
+	return { rate, data: first!.map((v, i) => others.reduce((sum, c) => sum + c[i]!, v) / channels.length) };
+}
+
+export function readWavChannels(bytes: Uint8Array): { rate: number; channels: Float32Array[] } {
 	const b = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const tag = (o: number) => String.fromCharCode(...bytes.subarray(o, o + 4));
 	if (bytes.length < 12 || tag(0) !== "RIFF" || tag(8) !== "WAVE") throw new Error("not a RIFF WAVE file");
@@ -13,13 +20,8 @@ export function readWav(bytes: Uint8Array): Wav {
 		} else if (tag(o) === "data") {
 			if (format !== 1 || bits !== 16 || channels < 1) throw new Error("only 16-bit PCM is supported");
 			const frames = Math.floor(Math.min(size, bytes.length - body) / (channels * 2));
-			const data = new Float32Array(frames);
-			for (let i = 0; i < frames; i++) {
-				let sum = 0;
-				for (let c = 0; c < channels; c++) sum += b.getInt16(body + (i * channels + c) * 2, true);
-				data[i] = sum / channels / 32768;
-			}
-			return { rate, data };
+			const side = (c: number) => Float32Array.from({ length: frames }, (_, i) => b.getInt16(body + (i * channels + c) * 2, true) / 32768);
+			return { rate, channels: Array.from({ length: channels }, (_, c) => side(c)) };
 		}
 		o = body + size + (size % 2);
 	}
