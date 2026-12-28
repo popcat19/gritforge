@@ -1,7 +1,7 @@
 // Purpose: check that the drum fitter finds starts and tones, and gets close to a drum it has never seen.
 
 import { expect, test } from "bun:test";
-import { comparer, total } from "./drum-compare.ts";
+import { comparer, spectrum, total } from "./drum-compare.ts";
 import { cutHit, drumKnobs, drumPatch, findStart, findTones, fitDrum, LEAD_SECONDS } from "./drum-fit.ts";
 import { createPatchPlayer } from "./dsp-wasm.ts";
 import { readEngine } from "./song-file.ts";
@@ -36,6 +36,15 @@ test("steady high tones are left to the noise", () => {
 	const found = findTones(wave, SR);
 	expect(found.some((t) => Math.abs(t.hz - 300) < 6)).toBe(true);
 	expect(found.every((t) => t.hz < 2000)).toBe(true);
+});
+
+test("noise bands stay wide and the very top can be turned down", async () => {
+	const knobs = drumKnobs([]);
+	expect(knobs.filter((k) => k.id.startsWith("noiseQ")).every((k) => k.max <= 1)).toBe(true);
+	const play = await createPatchPlayer(readEngine(), SR);
+	const guess = Object.fromEntries(knobs.map((k) => [k.id, k.guess]));
+	const top = (topHz: number) => spectrum(play(drumPatch({ ...guess, topHz }, 0), 4096), 0, 4096, 4096).slice(1300).reduce((sum, v) => sum + v * v, 0);
+	expect(top(4000)).toBeLessThan(0.1 * top(18000));
 });
 
 test("the comparison is zero for the same sound and grows with the change", () => {

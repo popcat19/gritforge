@@ -83,7 +83,8 @@ export function drumKnobs(tones: Tone[]): Knob[] {
 		// One low note that falls, as in a kick. Others stay put: falling mid and high tones sound like a laser.
 		knob("subHz", 35, 140, 60), knob("subDrop", 1, 5, 2), knob("subDropMs", 3, 80, 20),
 		knob("subLevel", 0.002, 4, 0.1), knob("subMs", 8, 600, 60),
-		knob("attackMs", 0.2, 12, 1.5), knob("drive", 0.2, 8, 1), knob("out", 0.2, 5, 1),
+		knob("attackMs", 0.2, 12, 1.5), knob("toneAttackMs", 0.1, 8, 0.5),
+		knob("topHz", 4000, 18000, 11000), knob("drive", 0.2, 8, 1), knob("out", 0.2, 5, 1),
 		knob("hit", 0.01, 12, 0.5), knob("hitMs", 0.3, 8, 1.5), knob("hitHz", 300, 8000, 2000),
 		...tones.flatMap(({ hz, level, ms }, i) => [
 			knob(`hz${i}`, hz * 0.97, hz * 1.03, hz),
@@ -91,8 +92,9 @@ export function drumKnobs(tones: Tone[]): Knob[] {
 			knob(`ms${i}`, Math.max(4, ms / 4), Math.min(600, ms * 3), ms),
 		]),
 		...Array.from({ length: NOISE_BANDS }, (_, i) => [
+			// Narrow noise bands whistle like a radio, so they stay wide.
 			knob(`noiseHz${i}`, edge(i), edge(i + 1), Math.sqrt(edge(i) * edge(i + 1))),
-			knob(`noiseQ${i}`, 0.3, 6, 0.8), knob(`noiseLevel${i}`, 0.003, 8, 0.15), knob(`noiseMs${i}`, 5, 600, 50),
+			knob(`noiseQ${i}`, 0.3, 1, 0.6), knob(`noiseLevel${i}`, 0.003, 8, 0.15), knob(`noiseMs${i}`, 5, 600, 50),
 		]).flat(),
 	];
 }
@@ -104,13 +106,13 @@ export function drumPatch(v: Record<string, number>, tones: number, seed = 2): P
 		hiss: { type: "noise", seed },
 		subPitch: { type: "curve", points: [[0, v.subHz! * v.subDrop!], [v.subDropMs!, v.subHz!]], between: "semitones" },
 		sub: { type: "osc", hz: "subPitch" },
-		subVolume: volume(v.subMs!, v.subLevel!),
+		subVolume: volume(v.subMs!, v.subLevel!, v.toneAttackMs!),
 	};
 	driven.push(["sub", "subVolume"]);
 	for (let i = 0; i < tones; i++) {
 		// Different starting points keep the tones from adding up to one spike.
 		parts[`tone${i}`] = { type: "osc", hz: v[`hz${i}`]!, phase: 2.4 * i };
-		parts[`toneVolume${i}`] = volume(v[`ms${i}`]!, v[`level${i}`]!);
+		parts[`toneVolume${i}`] = volume(v[`ms${i}`]!, v[`level${i}`]!, v.toneAttackMs!);
 		(i < DRIVEN_TONES ? driven : clean).push([`tone${i}`, `toneVolume${i}`]);
 	}
 	for (let i = 0; i < NOISE_BANDS; i++) {
@@ -123,7 +125,8 @@ export function drumPatch(v: Record<string, number>, tones: number, seed = 2): P
 	parts.click = { type: "filter", pass: "band", input: "hiss", hz: v.hitHz!, resonance: 0.7 };
 	parts.clickVolume = volume(v.hitMs!, v.hit!, 0.2);
 	parts.all = { type: "mix", inputs: [["warm", 1], ["click", "clickVolume"], ...clean] };
-	return { parts, output: "all" };
+	parts.dark = { type: "filter", pass: "low", input: "all", hz: v.topHz!, resonance: 0.6 };
+	return { parts, output: "dark" };
 }
 
 function random(seed: number): () => number {
