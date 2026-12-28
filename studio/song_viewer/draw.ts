@@ -2,6 +2,7 @@
 
 import tokens from "pmd-base16/tokens.json";
 import { BANDS, FRAMES_PER_SECOND, bandAt } from "./loudness.ts";
+import { PPQ } from "../../src/kernel.ts";
 import { BAR, type Picture, type PictureTrack } from "./picture.ts";
 
 export const colors = Object.fromEntries(Object.entries(tokens["pmd/dark"]).map(([name, { $value }]) => [name, $value]));
@@ -9,9 +10,11 @@ const { base00, base01, base02, base03, base04, base05, base06, base07 } = color
 const TRACK_COLORS = ["base0C", "base0D", "base09", "base05", "base0E", "base04"].map((name) => colors[name]!);
 const FONT = "500 12px Fredoka, system-ui, sans-serif";
 
-export const RULER = 20;
+export const RULER = 28;
 /** The part of the song a panel shows, in ticks. */
 export type Span = { from: number; length: number };
+/** The part of a panel in view from top to bottom, where 1 is all of its rows. */
+export type Down = { from: number; length: number };
 export type Area = { left: number; width: number };
 
 const trackColor = (picture: Picture, track: number) => (picture.tracks[track]!.silent ? base03! : TRACK_COLORS[track % TRACK_COLORS.length]!);
@@ -37,6 +40,17 @@ export function fitCanvas(canvas: HTMLCanvasElement) {
 const place = (tick: number, span: Span, area: Area) => area.left + ((tick - span.from) / span.length) * area.width;
 
 function drawBars(g: CanvasRenderingContext2D, span: Span, area: Area, height: number) {
+	const beat = (PPQ / span.length) * area.width;
+	if (beat >= 48) {
+		for (let at = Math.ceil(span.from / PPQ); at * PPQ < span.from + span.length; at++) {
+			if (at % 4 === 0) continue;
+			const x = place(at * PPQ, span, area);
+			g.fillStyle = base02!;
+			g.fillRect(x, RULER * 0.7, 1, height - RULER * 0.7);
+			g.fillStyle = base03!;
+			g.fillText(`${Math.floor(at / 4) + 1}.${(at % 4) + 1}`, x + 3, RULER / 2);
+		}
+	}
 	const every = 2 ** Math.max(0, Math.ceil(Math.log2(36 / ((BAR / span.length) * area.width))));
 	const first = Math.ceil(span.from / BAR / every) * every;
 	for (let bar = first; bar * BAR < span.from + span.length; bar += every) {
@@ -48,7 +62,7 @@ function drawBars(g: CanvasRenderingContext2D, span: Span, area: Area, height: n
 	}
 }
 
-const pitchRange = (track: PictureTrack, least: number) => {
+export const pitchRange = (track: PictureTrack, least: number) => {
 	const pitches = track.notes.map((n) => n[2]);
 	const low = pitches.reduce((a, b) => Math.min(a, b), Infinity), high = pitches.reduce((a, b) => Math.max(a, b), -Infinity);
 	const spare = Math.max(0, least - 1 - (high - low)) / 2;
@@ -61,9 +75,10 @@ export const songArea = (width: number): Area => {
 };
 export const rowHeight = (tracks: number, height: number) => Math.max(28, Math.min(80, (height - RULER) / Math.max(1, tracks)));
 
-export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, scrollTop: number) {
+export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, down: Down) {
 	const { g, width, height } = fitCanvas(canvas), area = songArea(width);
-	const row = rowHeight(picture.tracks.length, height);
+	const content = (height - RULER) / down.length, scrollTop = down.from * content, row = content / Math.max(1, picture.tracks.length);
+	const edge = Math.min(2, row * 0.1), inset = Math.min(5, row * 0.15);
 	const first = Math.floor(scrollTop / row), last = Math.min(picture.tracks.length, Math.ceil((scrollTop + height) / row));
 	for (let i = first; i < last; i++) {
 		const track = picture.tracks[i]!, top = RULER + i * row - scrollTop, color = trackColor(picture, i);
@@ -81,21 +96,22 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 			g.globalAlpha = 0.24;
 			g.fillStyle = color;
 			g.beginPath();
-			g.roundRect(x + 1, top + 2, Math.max(1, w - 2), row - 4, 4);
+			g.roundRect(x + 1, top + edge, Math.max(1, w - 2), row - 2 * edge, Math.min(4, row / 4));
 			g.fill();
 		}
 		g.globalAlpha = 1;
 		g.fillStyle = color;
-		const { low, high } = pitchRange(track, 5), step = (row - 10) / (high - low + 1);
+		const { low, high } = pitchRange(track, 5), step = (row - 2 * inset) / (high - low + 1);
 		for (const [start, length, pitch] of track.notes) {
 			const x = place(start, span, area);
 			if (x > width) break;
 			const w = Math.max(1.5, (length / span.length) * area.width - 0.5);
-			if (x + w >= area.left) g.fillRect(x, top + 5 + (high - pitch) * step, w, Math.max(2, step - 0.5));
+			if (x + w >= area.left) g.fillRect(x, top + inset + (high - pitch) * step, w, Math.max(Math.min(2, row / 4), step - 0.5));
 		}
 		g.restore();
 		g.fillStyle = color;
-		g.fillRect(2, top + 4, 4, row - 8);
+		g.fillRect(2, top + inset, 4, row - 2 * inset);
+		if (row < 12 && i !== current) continue;
 		g.fillStyle = i === current ? base07! : track.silent ? base04! : base05!;
 		g.save();
 		g.beginPath();
@@ -112,14 +128,15 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 
 export const noteArea = (width: number): Area => ({ left: 40, width: width - 40 });
 
-export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number) {
+export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
 	const track = picture.tracks[current];
 	if (!track) return;
-	const { low, high } = pitchRange(track, 12), step = (height - RULER) / (high - low + 1);
+	const { low, high } = pitchRange(track, 12), content = (height - RULER) / down.length, step = content / (high - low + 1);
+	const top = RULER - down.from * content;
 	const label = Math.ceil(14 / step), sliced = track.sound === "slices";
 	for (let pitch = low; pitch <= high; pitch++) {
-		const y = RULER + (high - pitch) * step, black = !sliced && [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
+		const y = top + (high - pitch) * step, black = !sliced && [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
 		if (!black) {
 			g.fillStyle = base01!;
 			g.fillRect(area.left, y, area.width, Math.max(1, step - 1));
@@ -130,6 +147,9 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 			g.fillText(sliced ? String(pitch) : pitchName(track, pitch), 6, y + step / 2);
 		}
 	}
+	// Rows scroll below the bar numbers.
+	g.fillStyle = base00!;
+	g.fillRect(0, 0, width, RULER);
 	drawBars(g, span, area, height);
 	g.save();
 	g.beginPath();
@@ -140,7 +160,7 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 		if (x > width || x + w < area.left) return;
 		g.fillStyle = i === note ? base07! : trackColor(picture, current);
 		g.beginPath();
-		g.roundRect(x, RULER + (high - pitch) * step, w, Math.max(3, step - 1), Math.min(4, step / 3));
+		g.roundRect(x, top + (high - pitch) * step, w, Math.max(3, step - 1), Math.min(4, step / 3));
 		g.fill();
 	});
 	g.restore();
@@ -165,7 +185,10 @@ export function paintLoudness(bytes: Uint8Array): OffscreenCanvas | undefined {
 	return canvas;
 }
 
-const PITCH_MARKS = [[100, "100"], [1000, "1k"], [10000, "10k"]] as const;
+const PITCH_MARKS = [[100, "100"], [300, "300"], [1000, "1k"], [3000, "3k"], [10000, "10k"]] as const;
+
+/** Share of the spectrum panel above the loudness bars. */
+export const SPLIT = 0.6;
 
 export function drawSpectrum(
 	canvas: HTMLCanvasElement,
@@ -173,9 +196,10 @@ export function drawSpectrum(
 	sound: { bytes: Uint8Array; image?: OffscreenCanvas } | undefined,
 	seconds: (tick: number) => number,
 	tick: number,
+	down: Down,
 ) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
-	const split = Math.round(height * 0.6);
+	const split = Math.round(height * SPLIT);
 	if (!sound?.image) {
 		g.fillStyle = base04!;
 		g.fillText("Making the sound", 12, RULER * 1.5);
@@ -183,10 +207,13 @@ export function drawSpectrum(
 	}
 	const from = seconds(span.from) * FRAMES_PER_SECOND, frames = seconds(span.length) * FRAMES_PER_SECOND;
 	g.imageSmoothingEnabled = true;
-	g.drawImage(sound.image, from, 0, frames, BANDS, area.left, RULER, area.width, split - RULER);
+	g.drawImage(sound.image, from, down.from * BANDS, frames, down.length * BANDS, area.left, RULER, area.width, split - RULER);
 	drawBars(g, span, area, RULER);
 	g.fillStyle = base04!;
-	for (const [hz, name] of PITCH_MARKS) g.fillText(name, 6, RULER + (split - RULER) * (1 - (bandAt(hz) + 0.5) / BANDS));
+	for (const [hz, name] of PITCH_MARKS) {
+		const y = (1 - (bandAt(hz) + 0.5) / BANDS - down.from) / down.length;
+		if (y > 0.03 && y < 0.97) g.fillText(name, 6, RULER + (split - RULER) * y);
+	}
 
 	const frame = Math.min(sound.image.width - 1, Math.floor(seconds(tick) * FRAMES_PER_SECOND));
 	const bottom = height - RULER, room = bottom - split - 8, step = (width - 16) / BANDS;

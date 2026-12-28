@@ -1,7 +1,8 @@
 // Purpose: move through a song's panels and play it. Shows songs, never edits them. LLM-built.
 
 import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
-import { colors, drawNotes, drawSong, drawSpectrum, noteArea, paintLoudness, pitchName, rowHeight, songArea, type Area, type Span } from "./draw.ts";
+import { colors, drawNotes, drawSong, drawSpectrum, noteArea, paintLoudness, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Span } from "./draw.ts";
+import { installGestures } from "./gestures.ts";
 import { type Command, type InputKind, installInput } from "./input.ts";
 import { BAR, type Picture } from "./picture.ts";
 import type { SongAnswer, SongName } from "./server.ts";
@@ -10,12 +11,14 @@ for (const [name, value] of Object.entries(colors)) document.documentElement.sty
 
 const PANELS = ["songs", "song", "notes", "spectrum"] as const;
 type Panel = (typeof PANELS)[number];
+type Drawn = Exclude<Panel, "songs">;
+const DRAWN = ["song", "notes", "spectrum"] as const;
 const TITLES: Record<Panel, string> = { songs: "Songs", song: "Song", notes: "Notes", spectrum: "Spectrum" };
 
 const get = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const section = Object.fromEntries(PANELS.map((p) => [p, get(`#${p}`)])) as Record<Panel, HTMLElement>;
 const canvasOf = (panel: Panel) => section[panel].querySelector("canvas")!;
-const strip = get("#strip"), scroller = get("#song .scroller"), spacer = get("#song .spacer");
+const strip = get("#strip");
 const audio = new Audio();
 
 let songs: SongName[] = [];
@@ -33,14 +36,71 @@ let soundProblem = "";
 let playWhenReady = false;
 const span: Record<"song" | "near", Span> = { song: { from: 0, length: BAR }, near: { from: 0, length: 4 * BAR } };
 
+/** Height of the rows against their usual height, and the first row in view as a share of all rows. */
+const down: Record<Drawn, { zoom: number; from: number }> = {
+	song: { zoom: 1, from: 0 }, notes: { zoom: 1, from: 0 }, spectrum: { zoom: 1, from: 0 },
+};
+
 const seconds = (ticks: number) => ticksToSeconds(ticks, PPQ, picture.tempo);
 const spanOf = (p: Panel) => (p === "song" ? span.song : span.near);
 const areaOf = (p: Panel): Area => (p === "song" ? songArea : noteArea)(canvasOf(p).clientWidth);
 
-/** Pages only when the place leaves the view, so the picture stands still while you look at it. */
-function keepInView(view: Span) {
-	if (tick < view.from || tick >= view.from + view.length) view.from = Math.floor(tick / BAR) * BAR;
+const inView = (view: Span, at: number) => at >= view.from && at < view.from + view.length;
+const hold = (view: Span) => {
 	view.from = Math.max(0, Math.min(view.from, picture.length - view.length));
+};
+/** Pages only when the place is out of view, so the picture stands still while you look at it. */
+function keepInView(view: Span) {
+	const unit = view.length < BAR ? PPQ : BAR;
+	if (!inView(view, tick)) view.from = Math.floor(tick / unit) * unit;
+	hold(view);
+}
+
+/** Pixels for the rows on screen, and for all rows at their usual height. */
+function heights(p: Drawn) {
+	const height = canvasOf(p).clientHeight, room = Math.max(1, height * (p === "spectrum" ? SPLIT : 1) - RULER);
+	if (p === "spectrum") return { room, usual: room, most: 4 };
+	if (p === "song") {
+		const tracks = Math.max(1, picture.tracks.length), usual = tracks * rowHeight(tracks, height);
+		return { room, usual, most: Math.max(160 * tracks, 2 * room) / usual };
+	}
+	const { low, high } = pitches(), rows = high - low + 1, usual = Math.max(room, rows * 6);
+	return { room, usual, most: Math.max(1, (64 * rows) / usual) };
+}
+const pitches = () => (picture.tracks[track] ? pitchRange(picture.tracks[track], 12) : { low: 60, high: 71 });
+
+function downOf(p: Drawn): Down {
+	const { room, usual, most } = heights(p), view = down[p];
+	view.zoom = Math.max(Math.min(1, room / usual), Math.min(most, view.zoom));
+	const length = room / (usual * view.zoom);
+	view.from = Math.max(0, Math.min(view.from, 1 - length));
+	return { from: view.from, length };
+}
+
+/** Scrolls just far enough to show one row. */
+function revealRow(p: Drawn, row: number, rows: number) {
+	const { from, length } = downOf(p);
+	down[p].from = Math.max((row + 1) / rows - length, Math.min(from, row / rows));
+}
+
+function pan(p: Drawn, dx: number, dy: number) {
+	const view = spanOf(p), { room } = heights(p);
+	view.from -= (dx / areaOf(p).width) * view.length;
+	hold(view);
+	down[p].from -= (dy / room) * downOf(p).length;
+	draw();
+}
+
+/** Factors above 1 zoom in. `x` and `y` are shares of the view that stay where they are. */
+function zoomAt(p: Drawn, across: number, tall: number, x: number, y: number) {
+	const view = spanOf(p), old = view.length;
+	view.length = Math.max(Math.min(2 * PPQ, picture.length), Math.min(picture.length, old / across));
+	view.from += x * (old - view.length);
+	hold(view);
+	const before = downOf(p).length;
+	down[p].zoom *= tall;
+	down[p].from += y * (before - downOf(p).length);
+	draw();
 }
 
 function noteAt(): number {
@@ -51,6 +111,7 @@ function noteAt(): number {
 }
 
 let frame = 0;
+let paintedTick = 0;
 const draw = () => {
 	frame ||= requestAnimationFrame(paint);
 };
@@ -61,20 +122,25 @@ function paint() {
 		tick = Math.min(picture.length, (audio.currentTime * picture.tempo * PPQ) / 60);
 		draw();
 	}
-	keepInView(span.song);
-	keepInView(span.near);
+	// Follow the sound out of view, unless the view was already moved elsewhere.
+	for (const view of [span.song, span.near]) if (inView(view, paintedTick)) keepInView(view);
+	paintedTick = tick;
 	const note = noteAt(), current = picture.tracks[track];
 	const block = current?.blocks.find((b) => tick >= b.at && tick < b.at + b.length);
 
-	const height = scroller.clientHeight, all = 20 + rowHeight(picture.tracks.length, height) * picture.tracks.length;
-	spacer.style.height = `${Math.max(0, all - height)}px`;
-	drawSong(canvasOf("song"), picture, span.song, track, scroller.scrollTop);
-	drawNotes(canvasOf("notes"), picture, span.near, track, note);
-	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick);
-	for (const p of ["song", "notes", "spectrum"] as const) {
+	drawSong(canvasOf("song"), picture, span.song, track, downOf("song"));
+	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"));
+	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick, downOf("spectrum"));
+	for (const p of DRAWN) {
 		const area = areaOf(p), view = spanOf(p), head = section[p].querySelector<HTMLElement>(".playhead")!;
 		head.style.transform = `translateX(${area.left + ((tick - view.from) / view.length) * area.width}px)`;
-		if (p === "spectrum") head.style.bottom = "40%";
+		head.hidden = !inView(view, tick);
+		if (p === "spectrum") head.style.bottom = `${(1 - SPLIT) * 100}%`;
+		const here = section[p].querySelector<HTMLElement>(".here")!, before = tick < view.from;
+		here.hidden = !head.hidden || overview;
+		here.toggleAttribute("data-before", before);
+		const bar = `bar ${Math.floor(tick / BAR) + 1}`;
+		set(here, before ? `← ${bar}` : `${bar} →`);
 	}
 
 	const beat = Math.floor(tick / PPQ);
@@ -101,20 +167,30 @@ function set(element: Element, text: string) {
 function moveTo(next: number) {
 	tick = Math.max(0, Math.min(picture.length - 1, Math.round(next)));
 	if (audio.src) audio.currentTime = seconds(tick);
+	keepInView(span.song);
+	keepInView(span.near);
 	draw();
+}
+
+function revealNote() {
+	const { low, high } = pitches(), notes = picture.tracks[track]?.notes ?? [];
+	const note = notes[noteAt()] ?? notes.find((n) => n[0] >= tick) ?? notes.at(-1);
+	if (note) revealRow("notes", high - note[2], high - low + 1);
 }
 
 function pickTrack(next: number) {
 	track = Math.max(0, Math.min(picture.tracks.length - 1, next));
-	const row = rowHeight(picture.tracks.length, scroller.clientHeight), top = track * row;
-	if (top < scroller.scrollTop) scroller.scrollTop = top;
-	const spare = scroller.clientHeight - 20 - row;
-	if (top > scroller.scrollTop + spare) scroller.scrollTop = top - spare;
+	revealRow("song", track, Math.max(1, picture.tracks.length));
+	revealNote();
 	draw();
 }
 
+/** A finger moved the strip itself, so the panel it stops on becomes the current one. */
+let swiped = false;
+
 function show(next: Panel, smooth = true) {
 	panel = next;
+	swiped = false;
 	for (const p of PANELS) section[p].toggleAttribute("data-current", p === panel);
 	for (const tab of document.querySelectorAll<HTMLElement>("#tabs button")) tab.setAttribute("aria-pressed", String(tab.dataset.panel === panel));
 	if (!overview) {
@@ -145,14 +221,10 @@ function pickSong(next: number) {
 	});
 }
 
-function zoom(factor: number) {
+function zoom(factor: number, tall = 1) {
 	if (panel === "songs") return;
-	const view = spanOf(panel), old = view.length;
-	const least = Math.min(BAR, picture.length);
-	view.length = Math.max(least, Math.min(picture.length, old * factor));
-	// The place stays where it was on screen.
-	view.from = Math.max(0, Math.min(tick - (tick - view.from) * (view.length / old), picture.length - view.length));
-	draw();
+	const view = spanOf(panel);
+	zoomAt(panel, factor, tall, inView(view, tick) ? (tick - view.from) / view.length : 0.5, 0.5);
 }
 
 function step(direction: number) {
@@ -160,7 +232,9 @@ function step(direction: number) {
 	if (panel === "spectrum") return moveTo((direction > 0 ? Math.floor(tick / PPQ) + 1 : Math.ceil(tick / PPQ) - 1) * PPQ);
 	const starts = (picture.tracks[track]?.notes ?? []).map((n) => n[0]);
 	const next = direction > 0 ? starts.find((s) => s > tick) : starts.findLast((s) => s < tick);
-	if (next !== undefined) moveTo(next);
+	if (next === undefined) return;
+	moveTo(next);
+	revealNote();
 }
 
 async function play() {
@@ -170,7 +244,7 @@ async function play() {
 	} else if (!audio.src) {
 		playWhenReady = !soundProblem;
 	} else {
-		if (tick >= picture.length - 1) moveTo(0);
+		moveTo(tick >= picture.length - 1 ? 0 : tick);
 		try {
 			await audio.play();
 			soundProblem = "";
@@ -197,20 +271,22 @@ const commands: Record<Command, () => void> = {
 	back: () => (overview ? setOverview(false) : show(panel === "song" ? "songs" : "song")),
 	previous: () => show(besides(-1)),
 	next: () => show(besides(1)),
-	less: () => zoom(2),
-	more: () => zoom(0.5),
+	less: () => zoom(0.5),
+	more: () => zoom(2),
+	shorter: () => zoom(1, 1 / 1.5),
+	taller: () => zoom(1, 1.5),
 	play,
 	overview: () => setOverview(!overview),
 };
 
 const NAMES: Record<"keyboard" | "gamepad", string[]> = {
-	keyboard: ["Enter", "Esc", "Q E", "- +", "Space", "O"],
-	gamepad: ["A", "B", "LB RB", "LT RT", "Start", "Select"],
+	keyboard: ["Enter", "Esc", "Q E", "- +", "[ ]", "Space", "O"],
+	gamepad: ["A", "B", "LB RB", "LT RT", "X Y", "Start", "Select"],
 };
 function showHints() {
 	const kind = document.documentElement.dataset.input === "gamepad" ? "gamepad" : "keyboard";
 	const main = overview || panel === "songs" ? "open" : panel === "song" ? "notes" : "play";
-	const does = [main, "back", "panels", "zoom", "play", overview ? "close all" : "see all"];
+	const does = [main, "back", "panels", "zoom", "height", "play", overview ? "close all" : "see all"];
 	set(get("#hints"), NAMES[kind].map((name, i) => `${name} ${does[i]}`).join(" · "));
 }
 
@@ -242,7 +318,7 @@ async function loadSound() {
 		audio.src = URL.createObjectURL(music!);
 		sound = { bytes: data, image: paintLoudness(data) };
 		playWhenReady = false;
-		moveTo(tick);
+		audio.currentTime = seconds(tick);
 		if (playing) await play();
 	} catch (error) {
 		if (stale()) return;
@@ -272,6 +348,9 @@ async function loadSong() {
 	span.near.length = Math.min(fresh ? 4 * BAR : span.near.length, picture.length);
 	soundProblem = "";
 	tick = Math.min(tick, picture.length - 1);
+	if (fresh) for (const p of DRAWN) down[p] = { zoom: 1, from: 0 };
+	hold(span.song);
+	hold(span.near);
 	pickTrack(track);
 	await loadSound();
 }
@@ -322,7 +401,7 @@ for (const p of PANELS) {
 	if (p === "songs") continue;
 	const zooms = document.createElement("div");
 	zooms.className = "joined";
-	for (const [text, name, factor] of [["−", "Zoom out", 2], ["+", "Zoom in", 0.5]] as const) {
+	for (const [text, name, factor] of [["−", "Zoom out", 0.5], ["+", "Zoom in", 2]] as const) {
 		const made = button(text, () => {
 			show(p);
 			zoom(factor);
@@ -332,27 +411,46 @@ for (const p of PANELS) {
 	}
 	section[p].querySelector("header")!.append(zooms);
 
-	const canvas = canvasOf(p);
-	const point = (event: MouseEvent) => {
-		if (overview) return;
-		const area = areaOf(p), view = spanOf(p), across = (event.offsetX - area.left) / area.width;
-		if (across >= 0) moveTo(view.from + Math.min(0.999, across) * view.length);
-	};
-	canvas.addEventListener("pointermove", (event) => {
-		if (!event.buttons || overview) return;
-		canvas.setPointerCapture(event.pointerId);
-		point(event);
+	const here = button("", () => {
+		keepInView(spanOf(p));
+		draw();
 	});
-	canvas.addEventListener("click", (event) => {
-		point(event);
-		if (p !== "song" || overview || event.offsetY < 20) return;
-		const row = rowHeight(picture.tracks.length, scroller.clientHeight);
-		pickTrack(Math.floor((event.offsetY - 20 + scroller.scrollTop) / row));
+	here.classList.add("here");
+	section[p].querySelector(".stage")!.append(here);
+
+	const across = (x: number) => (x - areaOf(p).left) / areaOf(p).width;
+	const scrub = (x: number) => moveTo(spanOf(p).from + Math.max(0, Math.min(0.999, across(x))) * spanOf(p).length);
+	installGestures(canvasOf(p), {
+		enabled: () => !overview,
+		scrubs: (y) => y < RULER,
+		scrub,
+		tap: (x, y) => {
+			if (across(x) >= 0) scrub(x);
+			if (p !== "song") return;
+			const { from, length } = downOf(p), row = Math.floor((from + ((y - RULER) / heights(p).room) * length) * picture.tracks.length);
+			if (row < picture.tracks.length) pickTrack(row);
+		},
+		pan: (dx, dy) => pan(p, dx, dy),
+		zoom: (wide, tall, x, y) =>
+			zoomAt(p, wide, tall, Math.max(0, Math.min(1, across(x))), Math.max(0, Math.min(1, (y - RULER) / heights(p).room))),
 	});
 }
 get("#play").addEventListener("click", play);
 get("#overview").addEventListener("click", () => setOverview(!overview));
-scroller.addEventListener("scroll", draw);
+for (const [text, name, command] of [["−", "Zoom out", "less"], ["+", "Zoom in", "more"]] as const) {
+	const made = button(text, () => commands[command]());
+	made.ariaLabel = name;
+	get("#zooms").append(made);
+}
+strip.addEventListener("touchmove", (event) => {
+	swiped ||= !(event.target instanceof HTMLCanvasElement);
+}, { passive: true });
+strip.addEventListener("scrollend", () => {
+	if (!swiped || overview) return;
+	const middle = strip.scrollLeft + strip.clientWidth / 2;
+	const off = (p: Panel) => Math.abs(section[p].offsetLeft + section[p].offsetWidth / 2 - middle);
+	show(PANELS.reduce((best, p) => (off(p) < off(best) ? p : best)));
+});
 for (const event of ["play", "pause", "ended", "seeked"]) audio.addEventListener(event, draw);
 new ResizeObserver(() => {
 	show(panel, false);
@@ -360,8 +458,10 @@ new ResizeObserver(() => {
 }).observe(strip);
 document.fonts.addEventListener("loadingdone", draw);
 
-const hasGamepads = installInput(run, (pixels) => {
-	if (pixels && panel !== "songs" && !overview) moveTo(tick + (pixels / areaOf(panel).width) * spanOf(panel).length);
+const hasGamepads = installInput(run, (x, y) => {
+	if (panel === "songs" || overview) return;
+	if (x) moveTo(tick + (x / areaOf(panel).width) * spanOf(panel).length);
+	if (y) pan(panel, 0, -y);
 });
 document.documentElement.dataset.input = matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard";
 

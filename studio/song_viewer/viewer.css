@@ -48,10 +48,12 @@ h2 { font-size: 16px; font-weight: 600; }
 section[data-current] h2 { color: var(--base06); }
 header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
 .stage { position: relative; min-height: 0; overflow: hidden; background: var(--base00); border-radius: 8px; }
-canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
-.scroller { height: 100%; overflow: hidden auto; scrollbar-width: none; }
-.scroller canvas { position: sticky; top: 0; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .playhead { position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--base07); pointer-events: none; }
+
+/* The way back when the view has moved off the place. */
+.stage .here { position: absolute; right: 8px; bottom: 8px; }
+.stage .here[data-before] { right: auto; left: 8px; }
 
 #songs .stage { overflow-y: auto; background: none; }
 #song-list { display: grid; gap: 4px; list-style: none; }
@@ -69,6 +71,7 @@ nav { display: flex; gap: 8px; }
 #tabs { flex: 1; flex-wrap: nowrap; }
 #tabs .button { flex: 1 1 auto; padding-inline: 4px; }
 #play { min-width: 56px; }
+#zooms { display: none; }
 @media (max-width: 350px) {
 	nav { gap: 4px; }
 	nav .button, #tabs .button { padding-inline: 0; font-size: 12px; }
@@ -80,15 +83,23 @@ nav { display: flex; gap: 8px; }
 #strip[data-overview] section { width: auto; min-height: 0; }
 #strip[data-overview] header .joined { display: none; }
 
-@media (min-width: 900px) {
+/* Tall enough too: a phone on its side can be over 1300px wide. */
+@media (min-width: 900px) and (min-height: 561px) {
 	#songs { width: 296px; }
 	#song, #notes { width: 62vw; }
 	#spectrum { width: 40vw; }
 	#tabs { flex: none; }
 	#tabs .button { padding-inline: 16px; }
 }
+@media (max-width: 899px), (max-height: 560px) {
+	#strip:not([data-overview]) { scroll-snap-type: x mandatory; }
+	section { scroll-snap-align: center; }
+}
 /* A phone on its side has little height to spare. */
-@media (max-height: 480px) {
+@media (max-height: 560px) {
+	#strip:not([data-overview]) header { display: none; }
+	#strip:not([data-overview]) section { grid-template-rows: minmax(0, 1fr); }
+	#strip:not([data-overview]) ~ footer #zooms { display: flex; }
 	#strip { padding-block: 4px; }
 	section { gap: 4px; padding: 4px 8px; }
 	footer { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

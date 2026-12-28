@@ -101,6 +101,9 @@ async function gamepad(page: Page) {
 	await press(A!);
 	await panelIs(page, "notes");
 	await press(RT!);
+	const rows = await page.locator("#notes canvas").evaluate((n) => (n as HTMLCanvasElement).toDataURL());
+	await press(3);
+	assert((await page.locator("#notes canvas").evaluate((n) => (n as HTMLCanvasElement).toDataURL())) !== rows, "Y makes rows taller");
 	await press(RB!);
 	await panelIs(page, "spectrum");
 	await press(LB!);
@@ -124,6 +127,62 @@ async function gamepad(page: Page) {
 	await until("Start stops", async () => (await page.locator("#play").innerText()) === "Play");
 }
 
+/** Real browser touch events, so touch-action and pointer capture are tested too. */
+async function fingers(page: Page, from: number[][], to: number[][]) {
+	const cdp = await page.context().newCDPSession(page);
+	const send = (type: "touchStart" | "touchMove" | "touchEnd", points: number[][]) =>
+		cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x: x!, y: y!, id })) });
+	await send("touchStart", from);
+	for (let i = 1; i <= 8; i++) {
+		await send("touchMove", from.map(([x, y], f) => [x! + ((to[f]![0]! - x!) * i) / 8, y! + ((to[f]![1]! - y!) * i) / 8]));
+		await page.waitForTimeout(16);
+	}
+	// Holding still first means no glide.
+	await page.waitForTimeout(100);
+	await send("touchEnd", []);
+	await page.waitForTimeout(60);
+	await cdp.detach();
+}
+
+async function gestures(page: Page) {
+	for (const id of ["song", "notes", "spectrum"]) {
+		await page.locator(`#tabs [data-panel=${id}]`).tap();
+		await panelIs(page, id);
+		await inView(page);
+		await page.waitForTimeout(400);
+		const canvas = page.locator(`#${id} canvas`), box = (await canvas.boundingBox())!;
+		const picture = () => canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL());
+		const x = box.x + box.width * 0.6, y = box.y + box.height * 0.3;
+		const where = await place(page);
+		const changes = async (what: string, from: number[][], to: number[][]) => {
+			const before = await picture();
+			await fingers(page, from, to);
+			assert((await picture()) !== before, `${id}: ${what} changes the picture`);
+			assert.equal(await place(page), where, `${id}: ${what} keeps the place`);
+		};
+		await changes("pinch up and down", [[x, y - 30], [x, y + 30]], [[x, y - 70], [x, y + 90]]);
+		// Tall screens need more before the rows outgrow the panel.
+		for (let i = 0; i < 2; i++) await fingers(page, [[x, y - 30], [x, y + 30]], [[x, y - 70], [x, y + 90]]);
+		await changes("scroll down", [[x, y + 60]], [[x, y]]);
+		await changes("scroll up", [[x, y]], [[x, y + 40]]);
+		await changes("pinch sideways", [[x - 30, y], [x + 30, y]], [[x - 90, y], [x + 90, y]]);
+		await changes("scroll along", [[x + 60, y]], [[x - 100, y]]);
+	}
+	await page.locator("#tabs [data-panel=notes]").tap();
+	await inView(page);
+	await page.waitForTimeout(400);
+	const box = (await page.locator("#notes canvas").boundingBox())!, here = page.locator("#notes .here");
+	for (let i = 0; i < 4 && !(await here.isVisible()); i++) {
+		await fingers(page, [[box.x + box.width * 0.9, box.y + 100]], [[box.x + 50, box.y + 100]]);
+	}
+	assert(await here.isVisible());
+	await here.tap();
+	await here.waitFor({ state: "hidden" });
+	const where = await place(page);
+	await fingers(page, [[box.x + 60, box.y + 14]], [[box.x + box.width * 0.9, box.y + 14]]);
+	assert.notEqual(await place(page), where, "dragging the bar numbers moves the place");
+}
+
 async function touch(page: Page) {
 	assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 	for (const name of ["Notes", "Spectrum", "Songs", "Song"]) {
@@ -132,7 +191,7 @@ async function touch(page: Page) {
 		await inView(page);
 		if (shots) await page.screenshot({ path: `${shots}/touch-${page.viewportSize()!.width}-${name}.png` });
 		const small = await page.locator("nav button, section[data-current] button").evaluateAll((all) =>
-			all.filter((n) => n.getBoundingClientRect().width < 44 || n.getBoundingClientRect().height < 44).map((n) => n.outerHTML),
+			all.filter((n) => (n as HTMLElement).offsetParent).filter((n) => n.getBoundingClientRect().width < 44 || n.getBoundingClientRect().height < 44).map((n) => n.outerHTML),
 		);
 		assert.deepEqual(small, []);
 	}
@@ -142,6 +201,7 @@ async function touch(page: Page) {
 	await page.locator("#play").tap();
 	await until("Play plays", async () => (await page.locator("#play").innerText()) === "Stop");
 	await page.locator("#play").tap();
+	await gestures(page);
 }
 
 const server = serve([dir], "127.0.0.1", 0);
@@ -152,6 +212,8 @@ try {
 		["gamepad", { width: 1280, height: 720 }, gamepad],
 		["touch 360", { width: 360, height: 740 }, touch],
 		["touch 320", { width: 320, height: 640 }, touch],
+		["touch S23U", { width: 673, height: 1200 }, touch],
+		["touch S23U sideways", { width: 1365, height: 520 }, touch],
 		["touch sideways", { width: 740, height: 360 }, touch],
 	] as const) {
 		const hasTouch = name.startsWith("touch");
