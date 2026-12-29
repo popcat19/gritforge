@@ -13,7 +13,7 @@ export const KEY = 8;
 const PAD = 8, NAME = 32, HEAD = 16, GAP = 16;
 /** Piano keys stand before the song starts, and stay at the edge once that is out of view. */
 export const KEYS_WIDE = 32;
-const CLIP_OPACITY = 0.8;
+const CLIP_OPACITY = 0.64;
 
 /** `track` is -1 for the spectrum. `top` is where its island starts, `body` where its clips start. */
 export type Lane = { track: number; top: number; body: number; height: number; low: number; high: number };
