@@ -32,6 +32,7 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Ghost notes in the viewer: slim faded notes of the other tracks behind the current one, on by default like JukeBox's Show All Channels
 - [x] Viewer panels fill the width on every screen and snap, so no neighbour is cut off
 - [x] Sharper viewer spectrum: 3 steps per semitone, piano keys and hot colours on the PMD OKLCH ruler
+- [ ] Compare `/board`, the whole song on one surface, with the panels, then keep one
 - [ ] Try the viewer by hand, then keep or drop the scrolling layout
 - [ ] Penpot plugin reads `studio/modules.json` and builds component instances (draft recorded in tracker, reproducible plugin still open)
 

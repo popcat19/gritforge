@@ -1,6 +1,8 @@
 // Purpose: turn fingers, mouse and wheel on a panel into taps, scrolling, zooming and scrubbing. LLM-built.
 
 export type Gestures = {
+	/** Zooms the same both ways, and with a plain wheel. */
+	uniform?: true;
 	/** False leaves the touch to the page. */
 	enabled(): boolean;
 	/** True when a drag from here moves the place in the song instead of the view. */
@@ -76,9 +78,10 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
 		if (other) {
 			const factor = (a: number, b: number) => (Math.min(a, b) < LEAST_SPREAD ? 1 : b / a);
+			const apart = Math.hypot(now.x - other.x, now.y - other.y) / Math.max(1, Math.hypot(before.x - other.x, before.y - other.y));
 			on.zoom(
-				factor(Math.abs(before.x - other.x), Math.abs(now.x - other.x)),
-				factor(Math.abs(before.y - other.y), Math.abs(now.y - other.y)),
+				on.uniform ? apart : factor(Math.abs(before.x - other.x), Math.abs(now.x - other.x)),
+				on.uniform ? apart : factor(Math.abs(before.y - other.y), Math.abs(now.y - other.y)),
 				(now.x + other.x) / 2,
 				(now.y + other.y) / 2,
 			);
@@ -125,7 +128,8 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
 		const dx = event.deltaX * unit, dy = event.deltaY * unit, { x, y } = at(event);
 		const factor = Math.exp(-(dy || dx) / 300);
-		if (event.ctrlKey || event.metaKey) on.zoom(factor, 1, x, y);
+		if (on.uniform && !event.shiftKey && Math.abs(dy) >= Math.abs(dx)) on.zoom(factor, factor, x, y);
+		else if (event.ctrlKey || event.metaKey) on.zoom(factor, 1, x, y);
 		else if (event.altKey) on.zoom(1, factor, x, y);
 		else if (event.shiftKey) on.pan(-(dx || dy), 0);
 		else on.pan(-dx, -dy);

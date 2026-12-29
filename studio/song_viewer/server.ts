@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { editClips, readClipEdit } from "../../src/song-edit.ts";
 import { describeProblem, openSong } from "../../src/song-file.ts";
+import board from "./board.html";
 import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
 import type { Sound, SoundAnswer, WorkerMessage } from "./sound-worker.ts";
@@ -162,6 +163,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		idleTimeout: 120,
 		routes: {
 			"/": page,
+			"/board": board,
 			"/songs": { GET: () => Response.json(songs.map(({ id, name }): SongName => ({ id, name }))) },
 			"/songs/:id": {
 				GET: ({ params }) => {

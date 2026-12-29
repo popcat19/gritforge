@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Purpose: One surface with a small dock, to compare with the panels of the song viewer. LLM-built. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="color-scheme" content="dark">
+	<meta name="darkreader-lock">
+	<link rel="icon" href="data:,">
+	<title>Gritforge board</title>
+	<link rel="stylesheet" href="./board.css">
+	<script type="module" src="./board.ts"></script>
+</head>
+<body>
+	<canvas aria-label="The whole song. Drag to move, pinch or wheel to zoom."></canvas>
+	<p id="problem" role="alert" hidden></p>
+	<nav id="dock" aria-label="Song and playback">
+		<button class="button" id="play" type="button" aria-label="Play"></button>
+		<select class="button" id="songs" aria-label="Song"></select>
+		<div class="joined">
+			<button class="button" id="less" type="button" aria-label="Zoom out">−</button>
+			<button class="button" id="more" type="button" aria-label="Zoom in">+</button>
+		</div>
+		<button class="button" id="all" type="button">All</button>
+		<p id="place" role="status"></p>
+	</nav>
+</body>
+</html>
