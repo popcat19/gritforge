@@ -191,7 +191,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 				},
 			},
 			"/songs/:id/audio": { GET: ({ params }) => part(params.id, (s) => new Response(s.audio, { headers: { "content-type": s.type } })) },
-			"/songs/:id/loudness": { GET: ({ params }) => part(params.id, (s) => new Response(s.loudness)) },
+			"/songs/:id/loudness": { GET: ({ params }) => part(params.id, (s) => new Response(s.loudness, { headers: { "content-encoding": "gzip" } })) },
 			"/saves": {
 				GET: (request) => {
 					let own: ReadableStreamDefaultController<string>;

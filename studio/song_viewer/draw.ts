@@ -1,7 +1,8 @@
 // Purpose: draw the song, note and spectrum panels on canvases. LLM-built.
 
 import tokens from "pmd-base16/tokens.json";
-import { BANDS, FRAMES_PER_SECOND, bandAt } from "./loudness.ts";
+import { heatColors } from "./heat.ts";
+import { BANDS, FRAMES_PER_SECOND, KEY_COUNT, LOW_KEY, STEPS, bandAt } from "./loudness.ts";
 import { PPQ } from "../../src/kernel.ts";
 import { BAR, type Picture, type PictureTrack } from "./picture.ts";
 
@@ -224,22 +225,35 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 	g.restore();
 }
 
-/** Paints every moment of the song once, one pixel per band and frame. */
-export function paintLoudness(bytes: Uint8Array): OffscreenCanvas | undefined {
-	const frames = bytes.length / BANDS;
-	if (!frames) return undefined;
-	const image = new ImageData(frames, BANDS);
-	const stops = [base00, base03, base04, base05, base07].map((hex) => [1, 3, 5].map((at) => Number.parseInt(hex!.slice(at, at + 2), 16)));
-	for (let f = 0; f < frames; f++) {
+/** The song's loudness, its loudest byte, and the part of it last painted. */
+export type Loudness = { bytes: Uint8Array; most: number; painted?: { from: number; count: number; canvas: OffscreenCanvas } };
+const heat = heatColors(base00!);
+/** The loudest moment of a song is the hottest colour, so quiet songs show as much. */
+const heatAt = (level: number, most: number) => 3 * Math.round((255 * level) / Math.max(1, most));
+// Phones refuse much wider pictures, and no screen shows more.
+const WIDEST = 4096;
+
+/** One pixel per band, and per frame unless there are too many of those. Only repainted when the view moves. */
+function paintLoudness(sound: Loudness, from: number, count: number): OffscreenCanvas {
+	const { bytes, painted } = sound;
+	if (painted?.from === from && painted.count === count) return painted.canvas;
+	const each = Math.ceil(count / WIDEST), width = Math.ceil(count / each);
+	const image = new ImageData(width, BANDS), { data } = image;
+	for (let x = 0; x < width; x++) {
 		for (let b = 0; b < BANDS; b++) {
-			const level = (bytes[f * BANDS + b]! / 255) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(level));
-			const at = ((BANDS - 1 - b) * frames + f) * 4;
-			for (let c = 0; c < 3; c++) image.data[at + c] = stops[i]![c]! + (stops[i + 1]![c]! - stops[i]![c]!) * (level - i);
-			image.data[at + 3] = 255;
+			let level = 0;
+			for (let f = 0; f < each; f++) level = Math.max(level, bytes[(from + x * each + f) * BANDS + b] ?? 0);
+			const at = ((BANDS - 1 - b) * width + x) * 4;
+			const color = heatAt(level, sound.most);
+			data[at] = heat[color]!;
+			data[at + 1] = heat[color + 1]!;
+			data[at + 2] = heat[color + 2]!;
+			data[at + 3] = 255;
 		}
 	}
-	const canvas = new OffscreenCanvas(frames, BANDS);
+	const canvas = new OffscreenCanvas(width, BANDS);
 	canvas.getContext("2d")!.putImageData(image, 0, 0);
+	sound.painted = { from, count, canvas };
 	return canvas;
 }
 
@@ -251,35 +265,50 @@ export const SPLIT = 0.6;
 export function drawSpectrum(
 	canvas: HTMLCanvasElement,
 	span: Span,
-	sound: { bytes: Uint8Array; image?: OffscreenCanvas } | undefined,
+	sound: Loudness | undefined,
 	seconds: (tick: number) => number,
 	tick: number,
 	down: Down,
 ) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
 	const split = Math.round(height * SPLIT);
-	if (!sound?.image) {
+	if (!sound?.bytes.length) {
 		g.fillStyle = base04!;
 		g.fillText("Making the sound", 12, RULER * 1.5);
 		return;
 	}
 	const from = seconds(span.from) * FRAMES_PER_SECOND, frames = seconds(span.length) * FRAMES_PER_SECOND;
+	const first = Math.floor(from), count = Math.ceil(from + frames) - first + 1, image = paintLoudness(sound, first, count);
+	const shrunk = image.width / count;
 	g.imageSmoothingEnabled = true;
-	g.drawImage(sound.image, from, down.from * BANDS, frames, down.length * BANDS, area.left, RULER, area.width, split - RULER);
-	drawBars(g, span, area, RULER);
-	g.fillStyle = base04!;
-	for (const [hz, name] of PITCH_MARKS) {
-		const y = (1 - (bandAt(hz) + 0.5) / BANDS - down.from) / down.length;
-		if (y > 0.03 && y < 0.97) g.fillText(name, 6, RULER + (split - RULER) * y);
-	}
+	g.drawImage(image, (from - first) * shrunk, down.from * BANDS, frames * shrunk, down.length * BANDS, area.left, RULER, area.width, split - RULER);
 
-	const frame = Math.min(sound.image.width - 1, Math.floor(seconds(tick) * FRAMES_PER_SECOND));
-	const bottom = height - RULER, room = bottom - split - 8, step = (width - 16) / BANDS;
-	for (let b = 0; b < BANDS; b++) {
-		const size = (sound.bytes[frame * BANDS + b]! / 255) * room;
-		g.fillStyle = base06!;
-		g.fillRect(8 + b * step, bottom - Math.max(1, size), Math.max(1, step - 1), Math.max(1, size));
+	const step = (split - RULER) / down.length / KEY_COUNT, top = RULER - down.from * step * KEY_COUNT;
+	g.save();
+	g.beginPath();
+	g.rect(0, RULER, width, split - RULER);
+	g.clip();
+	g.fillStyle = base06!;
+	g.fillRect(0, RULER, KEYS - 2, split - RULER);
+	for (let key = 0; key < KEY_COUNT; key++) {
+		const y = top + (KEY_COUNT - 1 - key) * step, note = key % 12;
+		g.fillStyle = base00!;
+		if ([1, 3, 6, 8, 10].includes(note)) g.fillRect(0, y, KEYS * 0.6, Math.max(1, step - 1));
+		// Two white keys meet only here.
+		if (note === 0 || note === 5) g.fillRect(0, y + step - 0.5, KEYS - 2, 1);
+		if (note === 0) g.fillText(`C${(LOW_KEY + key) / 12 - 1}`, KEYS * 0.6 - 1, y + step / 2 - Math.max(0, 6 - step / 2));
+	}
+	g.restore();
+	drawBars(g, span, area, RULER);
+
+	const frame = Math.min(sound.bytes.length / BANDS - 1, Math.floor(seconds(tick) * FRAMES_PER_SECOND));
+	const bottom = height - RULER, room = bottom - split - 8, wide = (width - 16) / KEY_COUNT;
+	for (let key = 0; key < KEY_COUNT; key++) {
+		const level = sound.bytes.subarray((frame * KEY_COUNT + key) * STEPS).subarray(0, STEPS).reduce((a, b) => Math.max(a, b), 0);
+		const size = Math.max(1, (level / 255) * room), color = heatAt(level, sound.most);
+		g.fillStyle = `rgb(${heat.subarray(color, color + 3).join(" ")})`;
+		g.fillRect(8 + key * wide, bottom - size, Math.max(1, wide - 1), size);
 	}
 	g.fillStyle = base04!;
-	for (const [hz, name] of PITCH_MARKS) g.fillText(name, 8 + bandAt(hz) * step, height - RULER / 2);
+	for (const [hz, name] of PITCH_MARKS) g.fillText(name, 8 + (bandAt(hz) / STEPS) * wide, height - RULER / 2);
 }

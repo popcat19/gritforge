@@ -6,7 +6,7 @@ import { renderProject } from "../../src/render-project.ts";
 import { openSong, readEngine } from "../../src/song-file.ts";
 import { loudness } from "./loudness.ts";
 
-export type Sound = { audio: Uint8Array<ArrayBuffer>; type: string; loudness: Uint8Array<ArrayBuffer> };
+export type Sound = { audio: Uint8Array<ArrayBuffer>; type: string; /** Gzipped. */ loudness: Uint8Array<ArrayBuffer> };
 export type SoundAnswer = { sound?: Sound; error?: string };
 export type WorkerMessage = SoundAnswer | "ready";
 
@@ -30,7 +30,7 @@ async function make(path: string): Promise<Sound> {
 	const { project, stereo, soundfonts, samples } = song;
 	const mono = stereo ? undefined : renderProject(project, RATE);
 	const { left, right } = mono ? { left: mono, right: mono } : await renderProjectWasmStereo(readEngine(), project, RATE, soundfonts, 256, samples);
-	return { ...compress(wav16Stereo(left, right, RATE)), loudness: loudness(left, right, RATE) };
+	return { ...compress(wav16Stereo(left, right, RATE)), loudness: Bun.gzipSync(loudness(left, right, RATE)) };
 }
 
 self.onmessage = async ({ data }: MessageEvent<string>) => {

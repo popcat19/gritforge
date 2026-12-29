@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { parseProjectKdl } from "../../src/project-kdl.ts";
 import { makePicture } from "./picture.ts";
+import { getRelativeLuminance, isInGamut, suggestElectronTick } from "pmd-base16";
+import { HEAT, heatColors } from "./heat.ts";
 import { BANDS, FRAMES_PER_SECOND, bandAt, loudness } from "./loudness.ts";
 
 const song = `gritforge-project version=1 tempo=120
@@ -67,4 +69,39 @@ test("a tone is loudest in its own band, only while it plays", () => {
 	const playing = at(0.5);
 	expect(playing.indexOf(Math.max(...playing))).toBe(bandAt(1000));
 	expect(Math.max(...at(1.5))).toBe(0);
+});
+
+test("a third of a semitone is one band, low and high", () => {
+	const rate = 48000;
+	for (const key of [45, 57, 69, 81, 93, 105]) {
+		const loudest = [0, 1 / 3, 2 / 3, 1].map((part) => {
+			const hz = 440 * 2 ** ((key + part - 69) / 12), wave = Float32Array.from({ length: rate / 2 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / rate));
+			const frame = [...loudness(wave, wave, rate).subarray(10 * BANDS, 11 * BANDS)];
+			expect(Math.max(...frame)).toBeGreaterThan(225);
+			return frame.indexOf(Math.max(...frame)) - bandAt(440 * 2 ** ((key - 69) / 12));
+		});
+		expect(loudest).toEqual([0, 1, 2, 3]);
+	}
+});
+
+test("a very low tone is loudest where it belongs, though its peak is wide", () => {
+	const rate = 48000;
+	for (let key = 24; key < 45; key += 1 / 3) {
+		const hz = 440 * 2 ** ((key - 69) / 12), wave = Float32Array.from({ length: rate / 2 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / rate));
+		const frame = loudness(wave, wave, rate).subarray(10 * BANDS, 11 * BANDS);
+		expect(frame[bandAt(hz)]).toBe(Math.max(...frame));
+	}
+});
+
+test("hot colours sit on the PMD ruler and only get lighter", () => {
+	const adapter = { domain: "linear", quantum: 0.001, origin: 0 } as const;
+	for (const [l, c, h] of HEAT) {
+		if (l < 1) expect(suggestElectronTick(l, { min: 0, max: 1 }, adapter)!.delta).toBe(0);
+		expect(suggestElectronTick(c, { min: 0, max: 0.25 }, adapter)!.delta).toBe(0);
+		expect(suggestElectronTick(h % 360, { min: 0, max: 360 }, { domain: "circular", quantum: 1, origin: 0, period: 360 })!.delta).toBe(0);
+		expect(isInGamut(l, c, h) || c === 0).toBe(true);
+	}
+	const colors = heatColors("#110A0A");
+	const light = Array.from({ length: 256 }, (_, i) => getRelativeLuminance({ r: colors[i * 3]!, g: colors[i * 3 + 1]!, b: colors[i * 3 + 2]! }));
+	expect(light.every((v, i) => i === 0 || v >= light[i - 1]! - 0.002)).toBe(true);
 });

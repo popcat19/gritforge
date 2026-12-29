@@ -132,7 +132,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/server.test.ts`: Purpose: check who may edit songs through the viewer, undo, and saves made elsewhere.
 - `studio/song_viewer/sound-worker.ts`: Purpose: render a song and measure its spectrum on a second thread.
 - `studio/song_viewer/picture.ts`: Purpose: turn a song into the blocks, notes and line numbers the viewer draws.
-- `studio/song_viewer/loudness.ts`: Purpose: measure how loud each part of the spectrum is through a song.
+- `studio/song_viewer/loudness.ts`: Purpose: measure how loud each third of a semitone is through a song.
+- `studio/song_viewer/heat.ts`: Purpose: turn loudness into hot colours on the PMD OKLCH ruler.
 - `studio/song_viewer/picture.test.ts`: Purpose: check blocks, notes, line numbers and spectrum bands.
 - `studio/song_viewer/index.html`: Purpose: panels and bar of the song viewer.
 - `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as a strip that stops on one full panel at a time.

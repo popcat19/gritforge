@@ -1,7 +1,7 @@
 // Purpose: move through a song's panels and play it. Clips can be edited when the server allows it. LLM-built.
 
 import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
-import { colors, drawNotes, drawSong, drawSpectrum, noteArea, noteRange, paintLoudness, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Span } from "./draw.ts";
+import { colors, drawNotes, drawSong, drawSpectrum, noteArea, noteRange, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Loudness, type Span } from "./draw.ts";
 import { installGestures } from "./gestures.ts";
 import { type Command, type InputKind, installInput } from "./input.ts";
 import { BAR, type Picture } from "./picture.ts";
@@ -62,7 +62,7 @@ function nextInTurn() {
 let pulled = 0;
 /** The one place in the song. Playing moves it, and moving it moves the sound. */
 let tick = 0;
-let sound: { bytes: Uint8Array; image?: OffscreenCanvas } | undefined;
+let sound: Loudness | undefined;
 let soundProblem = "";
 let playWhenReady = false;
 const span: Record<"song" | "near", Span> = { song: { from: 0, length: BAR }, near: { from: 0, length: 4 * BAR } };
@@ -177,7 +177,7 @@ function paint() {
 		head.hidden = !inView(view, tick);
 		if (p === "spectrum") {
 			head.style.bottom = `${(1 - SPLIT) * 100}%`;
-			head.style.visibility = sound?.image ? "" : "hidden";
+			head.style.visibility = sound ? "" : "hidden";
 		}
 		const here = section[p].querySelector<HTMLElement>(".here")!, before = tick < view.from;
 		here.hidden = !head.hidden || overview;
@@ -419,7 +419,7 @@ async function loadSound() {
 		if (audio.src) URL.revokeObjectURL(audio.src);
 		// The whole file is here, so jumping around needs no network.
 		audio.src = URL.createObjectURL(music!);
-		sound = { bytes: data, image: paintLoudness(data) };
+		sound = { bytes: data, most: data.reduce((a, b) => Math.max(a, b), 0) };
 		playWhenReady = false;
 		audio.currentTime = seconds(tick);
 		if (playing) await play();
