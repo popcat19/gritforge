@@ -13,6 +13,7 @@ export const KEY = 8;
 const PAD = 8, NAME = 32, HEAD = 16, GAP = 16;
 /** Piano keys stand before the song starts, and stay at the edge once that is out of view. */
 export const KEYS_WIDE = 32;
+const CLIP_OPACITY = 0.8;
 
 /** `track` is -1 for the spectrum. `top` is where its island starts, `body` where its clips start. */
 export type Lane = { track: number; top: number; body: number; height: number; low: number; high: number };
@@ -40,6 +41,27 @@ export function pickAt(board: Board, picture: Picture, x: number, y: number): Pi
 	return { track: lane.track, block: picture.tracks[lane.track]!.blocks.findLastIndex((b) => tick >= b.at && tick < b.at + b.length) };
 }
 
+/** Every heard note of the song, large and faint. It keeps time with the rows but always fills the height. */
+function drawMix(g: CanvasRenderingContext2D, picture: Picture, across: (at: number) => number, width: number, height: number) {
+	const heard = picture.tracks.map((track, i) => ({ track, color: trackColor(picture, i) })).filter(({ track }) => !track.silent && track.notes.length);
+	let low = Infinity, high = -Infinity;
+	for (const { track } of heard) for (const [, , pitch] of track.notes) (low = Math.min(low, pitch)), (high = Math.max(high, pitch));
+	const key = (height - RULER) / (high - low + 3);
+	g.save();
+	g.globalAlpha = 0.24;
+	for (const { track, color } of heard) {
+		g.beginPath();
+		for (const [at, length, pitch] of track.notes) {
+			const x = across(at), end = across(at + length);
+			if (x > width) break;
+			if (end >= 0) g.rect(x, RULER + (high - pitch + 1) * key, Math.max(1, end - x - 1), Math.max(1, key - 1));
+		}
+		g.fillStyle = color;
+		g.fill();
+	}
+	g.restore();
+}
+
 export function drawBoard(canvas: HTMLCanvasElement, picture: Picture, board: Board, camera: Camera, sound: Loudness | undefined, seconds: (tick: number) => number, tick: number, picked: Pick | undefined) {
 	const { g, width, height } = fitCanvas(canvas), { scale } = camera;
 	const across = (at: number) => ((at / BAR) * BAR_WIDTH - camera.x) * scale;
@@ -52,8 +74,11 @@ export function drawBoard(canvas: HTMLCanvasElement, picture: Picture, board: Bo
 	const edge = start - pad - Math.max(0, Math.min(1, (key - 8) / 2)) * (KEYS_WIDE + 2);
 	const islands = new Path2D();
 	for (const lane of board.lanes) islands.roundRect(edge, down(lane.top), end + pad - edge, lane.height * scale, Math.min(16, 16 * scale));
+	drawMix(g, picture, across, width, height);
 	g.fillStyle = base01!;
+	g.globalAlpha = 0.72;
 	g.fill(islands);
+	g.globalAlpha = 1;
 	g.save();
 	g.clip(islands);
 	if (span.length > 0) drawBars(g, span, area, height);
@@ -85,18 +110,21 @@ export function drawBoard(canvas: HTMLCanvasElement, picture: Picture, board: Bo
 				g.fillStyle = color;
 				g.beginPath();
 				g.roundRect(x + 0.5, body, Math.max(1, w - 1), bottom - body, Math.min(8, 8 * scale, w / 4));
+				g.globalAlpha = CLIP_OPACITY;
 				g.fill();
+				g.globalAlpha = 1;
+				if (HEAD * scale >= 12 && w >= 32) {
+					g.save();
+					g.clip();
+					g.fillStyle = base00!;
+					g.fillText(block.name, Math.max(x, 0) + 8, body + (HEAD * scale) / 2 + 1);
+					g.restore();
+				}
 				if (picked?.track === lane.track && picked.block === i) {
 					g.strokeStyle = base07!;
 					g.lineWidth = 2;
 					g.stroke();
 				}
-				if (HEAD * scale < 12 || w < 32) return;
-				g.save();
-				g.clip();
-				g.fillStyle = base00!;
-				g.fillText(block.name, Math.max(x, 0) + 8, body + (HEAD * scale) / 2 + 1);
-				g.restore();
 			});
 			g.fillStyle = base00!;
 			for (const [at, length, pitch] of track.notes) {

@@ -139,7 +139,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/board.html`: Purpose: one surface with a small dock, on trial against the panels at `/board`.
 - `studio/song_viewer/board.css`: Purpose: give the board the whole screen, with one floating dock.
 - `studio/song_viewer/board.ts`: Purpose: move around the whole song on one surface and play it. View only.
-- `studio/song_viewer/board-draw.ts`: Purpose: lay tracks and spectrum out as islands on one surface and draw the part in view.
+- `studio/song_viewer/board-draw.ts`: Purpose: lay tracks and spectrum out as islands on one surface, over the faint notes of the whole mix, and draw the part in view.
 - `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as a strip that stops on one full panel at a time.
 - `studio/song_viewer/viewer.ts`: Purpose: move through a song's panels and play it. Clips can be edited when the server allows it.
 - `studio/song_viewer/draw.ts`: Purpose: draw the song, note and spectrum panels on canvases.
