@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Try the read-only song viewer with a real gamepad | Get around a real song with only the 8BitDo, always knowing where you are |
-| Core | M3 | Flat DSP node graph | Listen to an imported JukeBox FM song beside its export |
+| Core | M3 | Saved sounds | A sound saved from one song is heard in another |
 
 ## Milestones
 
@@ -54,7 +54,9 @@ Goal: replace BeepBox textures with a real multi-track beat rendered from a plai
 
 ### M3: Extensible kernel seams
 
-Goal: prove Gridforge's differentiator (pi-style seams without forking).
+Goal: add sounds, effects, importers and ways to write songs without forking (pi-style seams).
+
+Order: saved sounds, then effects as folders, then a second way to write songs.
 
 - [x] Evaluate elapsed-ms pitch breakpoints in Rust with explicit linear-Hz or linear-semitone interpolation (`cd dsp && cargo test pitch::`). No voice wiring in the evaluator.
 - [x] Render kick and pop bodies through one phase-integrating sine with separate fades (`cd dsp && cargo run --example kick-pop -- target/kick-pop.wav`). Native proof only, no percussion layers or project voice.
@@ -89,7 +91,7 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Track `eq`, and JukeBox EQ and note filters. Settings match Slarmoo's own functions for all 1,618 filters tried. Soloed channels with filters got closer to its synth in 15 of 16 cases, median 9.8 to 2.8 dB, and the last one is 0.1 dB further off. Key octaves beyond 2 follow JukeBox, which allows 8, not Slarmoo's Box.
 - [x] JukeBox chip, custom chip and pulse sounds, with unison. Of 1,073 tracks in 168 songs, 786 now play (460 before) and 64 songs play every track (50 before). Seven whole songs were compared with the same channels in Slarmoo's synth and without effects Gritforge lacks. They differ by 0.4 to 4.3 dB, and all got closer.
 - [ ] JukeBox Picked String, harmonics, drumset and spectrum sounds. 202 tracks.
-- [ ] JukeBox reverb, chorus, echo and bitcrusher
+- [ ] Effects as folders, added the same way as sounds: echo and reverb first, then chorus and bitcrusher. Also fills the gap in JukeBox songs
 - [x] JukeBox FM envelopes on operator level, ratio and feedback, and the small Hz offsets. They were why imported FM sounded too bright: above 5 kHz one song went from 3 to 6 dB too loud to within 1 dB.
 - [ ] JukeBox operator waves other than sine
 - [x] Fit synth drums to recorded hits (`bun run fit`). Four amen hits end up 1.4 to 1.7 dB from the recording per band on average, and six hits from the drum part of the *Mental Deterioration* rev 4 cover 1.3 to 2.9 dB, with no settings chosen per drum. That second drum part is itself synthetic. Only its lowest tone may fall in pitch, as falling mid and high tones sounded like a laser. Tones stop at 2 kHz and noise covers the rest, as steady high tones sounded bitcrushed. Noise bands stay wide and a low pass sets the very top, as narrow bands and extra hiss sounded like a radio. Fades are capped, as long ones pile up between hits into a steady whine, and the low end of the first 60 ms is scored by itself.
@@ -104,8 +106,9 @@ Goal: prove Gridforge's differentiator (pi-style seams without forking).
 - [x] Add chip wave shapes and an OPL3 sound (`opl`). Next to Furnace's own render of *RESTART*, every band from 200 Hz to 16 kHz is within about 2 dB, overall loudness follows the original (correlation 0.93), and its instruments played alone differ by 1.9 dB in tone (median).
 - [ ] Four-operator OPL3 sounds and longer step lists inside sounds, once a song needs them
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
-- [ ] Preset schema (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
-- [ ] Second ruleset (step grid or pattern text) + one modifier (groove or transpose)
+- [ ] Saved sounds: a track's voice, EQ and gain under a name, used in another song
+- [ ] Richer presets (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
+- [ ] Second way to write songs, a "ruleset" (small tracker, step grid or pattern text) + one modifier (groove or transpose)
 
 **Done when:** one song uses two rulesets, one modifier, and data presets/DSP graph over unchanged `schedule.ts`.
 
@@ -159,3 +162,5 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 | 2026-12-26 | Modules describe sounds as data, following Pi Roam's plugin design | A new sound needed edits in three shared files. Skipped its accounts, permissions, multiple processes and plugin installs. |
 | 2026-12-28 | Put a read-only song viewer ahead of the Penpot Inspector item, trying the scrolling panels and gamepad early. The v1 three-pane lock and the Icebox rows stay | Owner finds text hard without a picture of the song, and asked for a scrolling, gamepad-ready layout. A view-only page tests the feel cheaply |
 | 2026-12-28 | Pulled clip editing from M4 into the song viewer. The three-pane Studio and its PMD hold stay | Owner asked to arrange clips by touch after choosing them worked. Edits patch the song text because rewriting the file loses comments |
+| 2026-12-29 | Made Gritforge the main project, no longer a source for a hand-written Gridforge port | Owner wants an extensible base in place of the BeepBox monolith, and results that do not depend on writing it by hand |
+| 2026-12-29 | Put saved sounds ahead of the DSP graph as the active Core item. Effects as folders come next, then a second way to write songs | Sounds can already be added as folders. These are the next gaps, and each one can be heard |

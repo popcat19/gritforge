@@ -1,18 +1,18 @@
 # AGENTS
 
-Purpose: standalone LLM-built audio tool based on the Gridforge idea.
+Purpose: extensible, LLM-built music engine in place of the BeepBox monolith. This is the main project.
 
 ## Entry points
 
 | file | what it has |
 |------|-------------|
-| `status.md` | live state, next step, resume steps. Read first |
+| `status.md` | live state, next step, resume steps. Read first, `Start here` is the short version |
 | `roadmap.md` | living milestone tracker, WIP cap, Icebox triggers |
 | `context.md` | rules and one-line purpose per source file |
-| `findings.md` | decisions in port order for hand-writing gridforge |
-| `conventions.md` | key gridforge principles: headless first, core and Studio apart |
+| `findings.md` | decisions, evidence and open questions |
+| `conventions.md` | key principles: headless first, core and Studio apart |
 | `src/kernel.ts` | time conversions, PPQ 960 |
-| `~/gridforge/ideas/vision.md` | design reference (read only) |
+| `~/gridforge/ideas/vision.md` | the owner's original idea (read only) |
 | `~/syncthing-shared/gridforge-studio-slots.md` | Studio slot and mod contract |
 | `~/syncthing-shared/Designing Gridforge’s Modular Audio Framework ch1-trim.md` | Gridforge architectural seam mapping and anti-v0-bloat rules |
 
@@ -59,12 +59,12 @@ studio/                        # module spec, emitter, workflow intents, mobile 
 
 ## Conventions
 
-- `~/gridforge` is hand-written. Read only. Never edit, stage, or commit there.
+- `~/gridforge` is the owner's separate hand-written hobby. Read only. Never edit, stage, or commit there.
 - Time is integer ticks at 960 PPQ. Convert only in `schedule.ts` via kernel.
 - Ops are pure. Return new values. No mutation.
 - One kernel-backed slice per round. Tests first.
 - No layout until the user picks one. UI follows PMD at `~/project-minimalist-design`.
-- Findings go to the docs as decisions. Code never merges into gridforge.
+- Findings go to `findings.md` as decisions.
 - Check the slice gate in `status.md` and WIP cap in `roadmap.md` before each slice.
 - Update `status.md` and `roadmap.md` in lockstep in every slice commit.
 - Before a commit: `check:commit`, plus the one `test:view` setup the change touches. Before a push: `check:push` once.

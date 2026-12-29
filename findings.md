@@ -1,19 +1,6 @@
 # Findings
 
-Purpose: decisions from gritforge, in the order to rewrite them by hand in gridforge. Read the code, close it, write your own. Tests in gritforge are the check.
-
-## Port order
-
-| # | piece | gritforge source | size | proves you understand |
-|---|-------|------------------|------|-----------------------|
-| 1 | Pattern and Note, immutable ops | `src/pattern.ts` | 26 lines, core ~10 | why ops return new values |
-| 2 | Schedule: ticks to sample events | `src/schedule.ts` | 28 lines, core ~8 | ticks convert in one place only |
-| 3 | Voice: `(freq, index, rate) => sample` | `src/voice.ts` | 1 line type | what a voice can and cannot see |
-| 4 | Render: events + voice to buffer | `src/render.ts` | 20 lines, wav16 excluded | gain, envelope, mix are render's job |
-| 5 | Module manifest: id, description, params | `src/modules/voice-module.ts` | 27 lines | how a UI builds controls from params |
-| 6 | WAV encode and decode | `src/render.ts`, `src/wav-read.ts` | ~45 lines | host I/O stays out of core |
-
-Stop after any row. Each row works alone.
+Purpose: decisions, their evidence and open questions.
 
 ## Decisions
 
@@ -25,7 +12,7 @@ Stop after any row. Each row works alone.
 6. **Modules declare params.** `min`, `max`, `default`, optional `integer`. Values clamp. Unknown ids throw. An Inspector fallback is buildable from this alone.
 7. **Voice and note-producing modules differ.** Add a `kind` field so one registry can hold both.
 8. **Studio mods call commands.** Gritforge has no command layer yet. This is the rule, not a result.
-9. **Pipeline seams match Gridforge mapping.** `Raw clip → Ruleset → Modifiers → Schedule (960 PPQ) → Processors → Host`. Gritforge currently covers the right half (`Pattern → Schedule → Voice → Render → Mix → WAV`). Add no new abstraction until a second concrete use (`ch1-trim.md`).
+9. **Pipeline seams.** `Raw clip → Ruleset → Modifiers → Schedule (960 PPQ) → Processors → Host`. Gritforge currently covers the right half (`Pattern → Schedule → Voice → Render → Mix → WAV`). Add no new abstraction until a second concrete use (`ch1-trim.md`).
 10. **Three-tier acoustic texture ladder.** (1) Built-in DSP (harmonic bank with ratios/inharmonicity `B`, closed-form damped modal resonators, deterministic noise, stateful filtered noise) plus break slicing (`sample-voice`) cover synths, percussion, breaks, and mallets/plucks; (2) a hybrid ~20 ms transient WAV snippet plus modal/harmonic sustain handles sharp acoustic attacks without large libraries; (3) an optional hash-pinned MIT SoundFont processor (`MS Basic.sf2` via `rustysynth` or FluidSynth) gives GM/orchestral fallback without proprietary blobs. Real-time and AOT neural instrument synthesis are out of scope (latency/polyphony ceiling and loop-tweak stalls).
 11. **Format-agnostic core, KDL on disk.** Core operates on typed plain objects (`src/project.ts`) and never sees text. The canonical project file is KDL (`src/project-kdl.ts`): one note per line, no trailing commas, comments and `/-` slashdash allowed, fixed key order on write. Evidence: appending a note changes exactly one line (test), and the demo renders to the same WAV bytes as from the old JSON. Text-first composition (pattern-text clips, hand edits) is planned, so the file must read like source. TOML was rejected: nested track, pattern, note lists turn into verbose `[[tracks.pattern.notes]]` tables. Supports inline `pattern` or named reusable `clip` + `place clip="..." at=<tick>` (compiled via `resolveTrackPattern`). Unknown note fields are rejected by name, while unknown top-level and track extension nodes are preserved verbatim as opaque KDL strings (`unknownNodes`) across round-trips so missing-module data survives untouched (`ch1-trim.md`). JSON remains fine for generated tool output such as `studio/modules.json`.
 12. **TS reference DSP, Rust/WASM hot path, one block seam.** Render runs in blocks (`createBlockRenderer`, `process(blockStart, frames)`): all allocation happens at setup, `process` only writes preallocated buffers. The same seam has a TS and a Rust engine (`dsp/`, plain C ABI, no wasm-bindgen, 40 KB wasm). Measured with `bun run bench:dsp`, 48 kHz, 128-frame blocks (budget 2.667 ms), stress of 16 tracks x 4-note 16th chords, mostly 8-layer saw-lead, 3 runs on this machine under Bun:
@@ -56,9 +43,17 @@ Stop after any row. Each row works alone.
 - **Studio edits a project snapshot through core.** `addTrackNote`, `removeTrackNote`, and `setTrackVoiceParam` return another v1 project. Voice param edits store only the edited override and use the same clamping and rounding as render.
 - **One module can expose several chip waveforms.** `beepbox-chip` declares waveform and pulse width. The v1 project stores those numbers and Studio can edit them through the existing manifest.
 
+Learned from the node canvas in JukeBox-Exp (branch `node-canvas`):
+
+- **Arrange in one place.** Clips show the same bars as Tracks, so Clips is only a preview. It needs its own editing only once a clip can start mid-bar or have any length.
+- **Show the pattern number on every clip.** Without it a shared pattern looks like a copy, and an edit changes bars you did not expect.
+- **Zoom shows real size.** Counting from "fits the view" made 300 mean something else in every song. Each view remembers its own zoom.
+- **Automatic scrolling waits for the person.** Following the playhead pauses for 3 s after a scroll or click.
+- **Loading a song clears everything left from the last one.** Leftover sound tags made one JukeBox song go silent after another.
+
 ## Open
 
-- **Rulesets and modifiers.** Current `ProjectNote[]` is one static representation. Proving Gridforge's differentiator needs a second ruleset (step grid or pattern text) and one modifier (groove or transpose).
+- **Rulesets and modifiers.** Current `ProjectNote[]` is one static representation. Proving that songs can be written in different ways needs a second ruleset (step grid or pattern text) and one modifier (groove or transpose).
 - **Stateful DSP node graph.** Generic param-slice ABI, equal-power stereo mix, and `rustysynth` (`.sf2`) are landed in `dsp/src/lib.rs`; remaining work for M3 is the flat topological DSP node graph and voice pool covering filters, ADSR, delay/feedback, `noise`, `modal`, and WAV playback.
 - **Sidechain.** Kick envelope scales other voices. Needs a mix stage with cross-track input.
 - **Command layer.** Project edits return new v1 snapshots. Command history and undo remain open. Track and note indices refer to the supplied snapshot. Note insertion can reorder the indices.
@@ -68,9 +63,3 @@ Stop after any row. Each row works alone.
 - **Data safety.** Project state is immutable data, not process memory. Writes are atomic (temp + rename). Every save appends a revision, never overwrites. A fault loses at most the current edit.
 - **Presets.** Data-only param combinations on existing modules, using sparse envelopes (ADSR or piecewise-linear breakpoints, not frame-by-frame arrays) plus optional `(pitch, velocity) → params` curves to avoid the pitch-shifted toy effect. External offline DDSP fitters (`PyTorch` + MR-STFT/JTFS) can emit these presets without touching core.
 - **UI vs kernel cost.** A responsive piano roll costs more than the audio kernel; keep core headless so external trackers, text editors, or Studio mods act as replaceable input layers.
-
-## Not worth porting
-
-- `src/chop-cli.ts` and `src/render-cli.ts`: demo scripts.
-- `distort` tanh shaper and polyBLEP `saw`: fine for sound, not a design decision.
-- Random slice order: a pattern-writing problem, not a kernel one.

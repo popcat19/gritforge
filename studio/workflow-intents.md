@@ -1,6 +1,6 @@
 # Workflow intents (draft)
 
-Purpose: session-agnostic brainstorm of what Studio is for, before any module drafting. LLM-built. Proposals, not decisions. Rewrite in own words before anything moves to gridforge.
+Purpose: session-agnostic brainstorm of what Studio is for, before any module drafting. LLM-built. Proposals, not decisions.
 
 Related: Studio slots draft (`~/syncthing-shared/gridforge-studio-slots.md`), `findings.md` Open items.
 

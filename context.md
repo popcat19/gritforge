@@ -1,12 +1,12 @@
 # gritforge
 
-Standalone LLM-built audio tool based on the Gridforge idea. Findings document decisions for an optional hand-written Gridforge port.
+Extensible, LLM-built music engine in place of the BeepBox monolith.
 
 Rules: grow one kernel-backed slice per round. No layout until the user picks it. PMD applies to any UI.
 
 - `status.md`: Purpose: live state, intent, next step, and resume steps for any new session or device.
 - `roadmap.md`: Purpose: living milestone tracker with 1 Core + 1 Studio WIP cap, proof-of-done gates, and Icebox unlock triggers.
-- `findings.md`: Purpose: decisions from gritforge in the order to rewrite them by hand in gridforge.
+- `findings.md`: Purpose: decisions, their evidence and open questions.
 - `conventions.md`: Purpose: Gritforge design principles, including headless first.
 - `src/kernel.ts`: Purpose: define 960 PPQ and convert ticks and seconds for scheduling. LLM-built.
 - `src/pattern.ts`: Purpose: immutable Pattern and Note operations in ticks.

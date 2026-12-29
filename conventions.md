@@ -62,7 +62,7 @@ Why: debug by rendering and asserting. No click path to reproduce a bug. A host 
 
 ## Gritforge only
 
-- LLM-built. Optional Gridforge ports are hand-written.
+- LLM-built.
 - Findings go to docs as decisions. Open questions stay open.
-- `~/gridforge` is read only.
+- `~/gridforge` is a separate hand-written project. Read only.
 - No layout until the user picks one.

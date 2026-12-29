@@ -1,6 +1,7 @@
 # Gritforge
 
 Make music by editing text files. Change a number, hear the difference.
+Add your own sounds as folders, without changing the engine.
 
 ```
  JukeBox song ──┐
@@ -87,7 +88,7 @@ If a song names a sound you do not have, that track stays silent and its setting
 
 ## Not there yet
 
-- The browser view only shows and plays songs. Editing is still text.
+- The browser view shows and plays songs. With `--edit` it can also move, copy, add and delete clips. Notes and sounds are still edited as text.
 - Furnace songs play only two-operator OPL, OPL2 and OPL3 sounds. Other sounds keep their notes on silent tracks.
 - JukeBox songs play their FM (4 operators), noise, chip, custom chip and pulse channels. Other channels, and chips that play a recording, keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
 - No reverb, delay or other effects besides EQ, and no automation. SoundFont tracks ignore bends.

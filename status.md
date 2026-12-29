@@ -2,11 +2,20 @@
 
 Purpose: live state and intent of gritforge. Read first in any new session or device. Update in the same commit as every slice.
 
+## Start here
+
+- **Works:** write or import a song as text, hear edits on save, look at it in a browser, make a WAV.
+- **Next:** save a sound by name and use it in another song.
+- **Hear it:** `bun run play demo-fm4.kdl` (once per device: `bun install`, `bun run build:dsp`)
+
 ## Intent
 
+- Gritforge is the main project: an extensible base in place of the BeepBox monolith. LLM-built on purpose.
+- One thing at a time. Each step ends with something to hear.
 - Replace BeepBox workflows with better textures, without relearning a full DAW that hides controls in implicit menus.
 - Extensible without forking (pi-agent style): small headless kernel with deliberate seams (`Raw clip → Ruleset → Modifiers → Schedule (960 PPQ) → Processors → Host`), plus swappable Studio mods over kernel commands.
-- Gritforge runs from its own checkout. Gridforge is an optional hand-written port.
+- `~/gridforge` is the owner's separate hand-written hobby. Nothing here waits for it.
+- JukeBox-Exp is the song editor for now. Songs go one way, from JukeBox to Gritforge.
 - No new abstraction until a second concrete use (`ch1-trim.md`). Keep core small until real beats prove each seam.
 - Studio UX wireframes and flowcharts run alongside core slices: desktop and keyboard first, without fundamentally breaking future gamepad and handheld/mobile touch.
 
@@ -16,7 +25,8 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 - A BeepBox fork (monolithic URL/JSON state, Web Audio lock-in, rigid routing).
 - A premature package manager, registry, lockfile, or capability stack (v0 failure mode).
 - Real-time or AOT neural instrument synthesis (fails latency/polyphony or breaks live loop-tweak editing).
-- A gridforge replacement (code never merges into `~/gridforge`).
+- Being only a JukeBox player. JukeBox is one way to write songs, not the only one.
+- A second node canvas here. That trial lives in JukeBox-Exp.
 
 ## Done when
 
@@ -25,6 +35,16 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 ## Slice gate
 
 - A slice must be an Active item in `roadmap.md` (max 1 Core + 1 Studio active), serve Intent, or close an Open item in `findings.md`. Otherwise it goes to Icebox in `roadmap.md`.
+
+## What can be added without forking
+
+| add your own | today |
+|---|---|
+| Sounds | yes: a folder in `src/modules/`, no engine edits if the existing patch parts are enough |
+| Song importers | partly: JukeBox and Furnace work, wired by hand in `src/import-cli.ts` |
+| Effects | no: only `eq` on tracks |
+| Ways to write a song | no: only KDL text and imports |
+| Editor | no: a viewer that can edit clips with `--edit` |
 
 ## Now
 
@@ -40,14 +60,14 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Pitch curves | Rust `PitchCurve` evaluates elapsed ms without per-query allocation. At 55 ms the shaped-body test gives 100 Hz in linear semitones and 125 Hz in linear Hz. Native kick/pop hits share prepared pitch on retrigger. Overlapping voices keep independent phase and gain across block boundaries. |
 | Modules | One folder per sound in `src/modules/`, found by its `voice.json`. A broken folder is left out with a reason, and two with one name are both refused. sine, saw-lead, fm, fm-ratio, kick, fm4, jukebox-fm, jukebox-noise, jukebox-chip, jukebox-custom-chip, jukebox-pwm, hat, snare, filter-bass, opl, beepbox-chip built in. `kick`, `fm4` and `jukebox-fm` are Rust only, so their songs render in stereo. Sounds with their own envelope ignore note `attackMs`, and note `releaseMs` limits how long they ring on. `kick` also ignores pitch and needs a 400 ms note to ring in full. In `fm`, `modRatio` is a fixed Hz value kept for existing songs. In `fm-ratio` it follows the note, and `modIndex` fades to `modSustain` with time constant `modDecayMs` |
 | Project | schema v1, immutable inline note and voice param edits, KDL canonical file (`src/project-kdl.ts`), inline `pattern` or named `clip`/`place`, preserved opaque `unknownNodes`, golden render regression tests |
-| Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. `demo-fm-pluck.kdl` FM plucks and bass, judged plain but working. `demo-kick.kdl` kick and FM bass, `demo-fm4.kdl` the same phrase on `fm-ratio` then `fm4` at matched loudness, neither listened to yet. `first-beat.kdl` eight-bar stereo beat, verified by CLI. |
+| Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. `demo-fm-pluck.kdl` FM plucks and bass, judged plain but working. `demo-kick.kdl` kick and FM bass, `demo-fm4.kdl` the same phrase on `fm-ratio` then `fm4` at matched loudness. Both were listened to: the tunes sounded machine-written, no verdict on the sounds. `first-beat.kdl` eight-bar stereo beat, verified by CLI. |
 | Play | `bun run play song.kdl` loops a song through PipeWire. A save is heard after about 0.2 s, crossfaded over 20 ms at the same musical moment. A broken save keeps the last good version. SoundFont file changes are only picked up with the next song edit |
 | JukeBox import | `bun run import song.json song.kdl` converts JukeBox and Slarmoo's Box JSON and prints everything it leaves out. 4-operator FM, noise, chip, custom chip and pulse channels play, with unison. Other instruments keep their notes on a silent track named after the instrument, for example `jukebox-harmonics`. Chips that play a recording become a silent `jukebox-sample`, as the song file does not hold the sound. Bends, volume moves, held notes, seamless notes, vibrato, pitch shift and detune are converted. Fixed filters and the song EQ become the `eq` of each track, and filters moved by an envelope become knobs of the sound. So do envelopes on FM levels, ratios and feedback. Drum rows become pitches 36 to 102. Missing: sliding transitions, reverb and other effects, automation, other instruments, second instruments, non-sine operators |
 | Slices | `bun run import loop.wav song.kdl` cuts a 16-bit WAV loop into two slices per beat at a guessed tempo. `sample "id" path= slices= sha256=` plus `voice "slices"` plays them in stereo, note pitch picks the slice. Neutral knobs play the recording itself: the imported amen differs from its file by at most 2 of 32,768 steps. `tune`, `ring` and `body` change 12 ringing tones per hit found in TS (`src/ring-split.ts`), the rest is untouched audio. The first change of a knob is heard after about 3 s for a two-bar loop, on a second thread while the old version keeps playing. Slices are equal parts of the loop, not placed on hits |
 | Drum fitting | `bun run fit drums.wav drums.json name=<start seconds>+<length ms>` finds the tones of a recorded hit, searches for the closest patch and writes its settings plus a WAV that plays each real hit then its synth. Fitted drums cannot be used in songs. The `slices` sound took over for source fidelity. Hits must be listed by hand |
 | Furnace import | `bun run import song.fur song.kdl` reads file versions 157 to 239 and prints everything it leaves out. Notes keep their time, pitch, side and level, one track per instrument and side. Two-operator OPL, OPL2 and OPL3 instruments play through the `opl` sound with their own settings. Everything else stays silent, for example `furnace-snes`. Slides, glides, vibrato, arpeggios and volume moves become `bend`, `vibrato` and `volume` lines. Levels are only known for OPL chips |
 | Docs | `roadmap.md`, `conventions.md`, `findings.md`, `studio/modules-spec.md`, `studio/workflow-intents.md`, `studio/mobile-ux-gates.md`, render pipeline page in `~/.agent/diagrams/` |
-| Song viewer | Prototype. Read only unless started with `--edit`, which lets anyone who can open the page move, copy, add and delete clips by whole bars, with undo. Edits change only that clip's text in the KDL. Notes and gamepad editing are not built. `bun run view <songs or folders> [--host <address>] [--port 3960]` shows Songs, Song with Notes below it, and Spectrum as a strip. A one-surface trial was dropped; the node canvas is tried in JukeBox-Exp instead. It always stops on one panel at full width, with only a blank edge of the next one showing. Spectrum has 3 steps per semitone beside piano keys, in hot colours scaled to the song's loudest moment. A line between Song and Notes drags or taps to share the height. Notes shows the other tracks' notes slim and faded behind the current ones (`Ghost` or `G`, on by default), but never mixes drums, melodic tracks and slices of different recordings. Layout ideas come from FL Studio Mobile. On a phone held sideways Notes sits beside Song, and phones set to a small display size get everything scaled up. Songs loop until Loop is off, then the end returns to bar 1. A save redraws it, a broken save keeps the last good picture. Keys, touch and gamepad run the same commands. Drag scrolls both ways, pinch zooms width or height, a tap or a drag on the bar numbers moves the place. A tap on a block or note chooses it and leaves the place alone. Notes keep their size, so a bigger Notes panel shows more keys and bars. Checked in Chromium with a simulated gamepad (`bun run test:view`), a real one is not tried yet. Firefox hides gamepads on plain http. Sound is rendered on the server, so long songs take seconds after each save. Bars are always 4 beats. Uses PMD pinned to dev commit `238dfe6` |
+| Song viewer | Prototype. Read only unless started with `--edit`, which lets anyone who can open the page move, copy, add and delete clips by whole bars, with undo. Edits change only that clip's text in the KDL. Notes and gamepad editing are not built. `bun run view <songs or folders> [--host <address>] [--port 3960]` shows Songs, Song with Notes below it, and Spectrum as a strip. A one-surface trial was dropped; the node canvas is tried in JukeBox-Exp instead (branch `node-canvas`, not pushed yet). It always stops on one panel at full width, with only a blank edge of the next one showing. Spectrum has 3 steps per semitone beside piano keys, in hot colours scaled to the song's loudest moment. A line between Song and Notes drags or taps to share the height. Notes shows the other tracks' notes slim and faded behind the current ones (`Ghost` or `G`, on by default), but never mixes drums, melodic tracks and slices of different recordings. Layout ideas come from FL Studio Mobile. On a phone held sideways Notes sits beside Song, and phones set to a small display size get everything scaled up. Songs loop until Loop is off, then the end returns to bar 1. A save redraws it, a broken save keeps the last good picture. Keys, touch and gamepad run the same commands. Drag scrolls both ways, pinch zooms width or height, a tap or a drag on the bar numbers moves the place. A tap on a block or note chooses it and leaves the place alone. Notes keep their size, so a bigger Notes panel shows more keys and bars. Checked in Chromium with a simulated gamepad (`bun run test:view`), a real one is not tried yet. Firefox hides gamepads on plain http. Sound is rendered on the server, so long songs take seconds after each save. Bars are always 4 beats. Uses PMD pinned to dev commit `238dfe6` |
 | Studio v1 | locked: JukeBox-first fixed 3 panes (Pattern Grid, Bar-Cell Arranger, Inspector) + Transport. Model A hybrid (PMD DOM controls + swappable GPU canvas + Rust/WASM playback) verified via `JukeBox-Exp` Probe A/B and `PMD` hardening. Wireframe at `~/.agent/diagrams/gritforge-studio-v1-ux.html`. Niri workspaces deferred |
 
 Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP: `bun run build:dsp && bun run bench:dsp`. Check unpushed work with `git log origin/main..HEAD`.
@@ -57,7 +77,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** Helix, `bun run check` and `render:project` share one song check. The Rust engine skips groups of notes outside the block. A native patch runner plays the `fm-ratio` pluck from two sines and a fade. Its oscillator does sine, saw and pulse. Its envelope handles short notes and retriggers. The strong kick is rebuilt from parts and plays in `demo-kick.kdl`. `fm4` is a 4-operator FM sound from the same parts. JukeBox FM songs import, and modules can send patches as data. `bun run play` loops a song and plays edits on save. A track whose sound is missing stays silent with a warning. Patches have seeded noise, table waves and a filter. `hat`, `snare` and `filter-bass` have attack, decay, sustain and release knobs. `opl` plays the two-operator FM of OPL chips, so *RESTART* sounds with its own instruments. Notes bend, swell and vibrate. JukeBox songs bring theirs along. Tracks have an `eq`, and JukeBox filters use it. JukeBox chip, custom chip and pulse sounds play. Next: listen to `chips` and `filters2`, then pick the next JukeBox gap: reverb and echo, or Picked String and harmonics.
+- **Core (M3):** saved sounds. Save a track's voice, EQ and gain under a name, then use it in another song. Not started. After that: effects as folders (echo and reverb first), then a second way to write songs.
 
 ## Edit a song in Helix
 
@@ -117,7 +137,7 @@ Full Icebox with unlock triggers lives in `roadmap.md`. Open design questions li
 - `studio/modules-spec.md`: component contract mapping ParamSpec to controls
 - `studio/emit-modules.ts`: emits `studio/modules.json` from the registry
 - `studio/modules.json`: current manifest, Penpot plugin input
-- `bun run inspector`: local preview of all four voices. Edits stay in the page, with no playback.
+- `bun run inspector`: local preview of the voices in `studio/modules.json`. Edits stay in the page, with no playback.
 - `bun run test:inspector`: manifest drift and 24 disjoint label, field and rail regions (28 px minimum). Checks saw-lead keyboard input at 1280 px and emulated edge taps and drag at 360 and 320 px. Requires Chromium on PATH or `CHROMIUM_PATH`.
 - Next: regenerate `sine` and `saw-lead` component instances in Penpot.
 
@@ -140,13 +160,13 @@ bun run chop
 
 - `samples/` is gitignored. The amen loop is the owner's own upload.
 - Studio slots draft lives at `~/syncthing-shared/gridforge-studio-slots.md` on this device.
-- `~/gridforge` is read only.
+- `~/gridforge` is read only for agents.
 
 ## Working agreements
 
 - Explain with worked numbers. Tests are the check.
 - One slice per round. Tests first. Commit each slice.
 - Do not push without asking.
-- Findings go to `findings.md` as decisions. No code goes to gridforge.
+- Findings go to `findings.md` as decisions.
 - Mark every LLM-built file or module as LLM-built.
 - Sound-domain values (ms, buffer offset 0 to 1) are not ticks. Name them as such.
