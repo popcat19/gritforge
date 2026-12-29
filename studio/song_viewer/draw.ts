@@ -18,7 +18,7 @@ export type Span = { from: number; length: number };
 export type Down = { from: number; length: number };
 export type Area = { left: number; width: number };
 
-export const trackColor = (picture: Picture, track: number) => (picture.tracks[track]!.silent ? base03! : TRACK_COLORS[track % TRACK_COLORS.length]!);
+const trackColor = (picture: Picture, track: number) => (picture.tracks[track]!.silent ? base03! : TRACK_COLORS[track % TRACK_COLORS.length]!);
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 export function pitchName(track: PictureTrack, pitch: number): string {
 	if (track.sound === "slices") return `slice ${pitch}`;
@@ -40,7 +40,7 @@ export function fitCanvas(canvas: HTMLCanvasElement) {
 
 const place = (tick: number, span: Span, area: Area) => area.left + ((tick - span.from) / span.length) * area.width;
 
-export function drawBars(g: CanvasRenderingContext2D, span: Span, area: Area, height: number) {
+function drawBars(g: CanvasRenderingContext2D, span: Span, area: Area, height: number) {
 	const beat = (PPQ / span.length) * area.width;
 	if (beat >= 48) {
 		for (let at = Math.ceil(span.from / PPQ); at * PPQ < span.from + span.length; at++) {
@@ -234,7 +234,7 @@ const heatAt = (level: number, most: number) => 3 * Math.round((255 * level) / M
 const WIDEST = 4096;
 
 /** One pixel per band, and per frame unless there are too many of those. Only repainted when the view moves. */
-export function paintLoudness(sound: Loudness, from: number, count: number): OffscreenCanvas {
+function paintLoudness(sound: Loudness, from: number, count: number): OffscreenCanvas {
 	const { bytes, painted } = sound;
 	if (painted?.from === from && painted.count === count) return painted.canvas;
 	const each = Math.ceil(count / WIDEST), width = Math.ceil(count / each);

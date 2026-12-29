@@ -443,46 +443,6 @@ async function editKeys(page: Page) {
 	await saved("quick undo", text);
 }
 
-async function board(page: Page) {
-	const view = async () => (await page.locator("canvas").getAttribute("data-view"))!.split(" ").map(Number) as [number, number, number];
-	const near = (a: number, b: number, off: number) => Math.abs(a - b) <= off;
-	const width = page.viewportSize()!.width, x = width / 2, y = 300;
-	await until("the whole song is laid out", async () => (await view())[2] < 1);
-	const whole = await view();
-	await fingers(page, [[x, y]], [[x - 60, y - 40]]);
-	const dragged = await view();
-	assert(near((dragged[0] - whole[0]) * whole[2], 60, 1) && near((dragged[1] - whole[1]) * whole[2], 40, 1), `the surface follows the finger: ${whole} to ${dragged}`);
-	await fingers(page, [[x - 30, y], [x + 30, y]], [[x - 90, y], [x + 90, y]]);
-	const pinched = await view();
-	assert(near(pinched[2] / whole[2], 3, 0.1), `fingers three times as far apart zoom 3 times: ${pinched[2] / whole[2]}`);
-	assert(near((x / pinched[2] + pinched[0]) / (x / dragged[2] + dragged[0]), 1, 0.02), "the song under the fingers stays there");
-	await page.mouse.move(x, y);
-	await page.mouse.wheel(0, 200);
-	await until("a wheel zooms out", async () => (await view())[2] < pinched[2]);
-	await page.getByRole("button", { name: "All" }).tap();
-	await until("All shows the whole song", async () => near((await view())[2], whole[2], 0.01));
-	// The last track's clip is in the right half.
-	const dock = (await page.locator("#dock").boundingBox())!;
-	assert(dock.x >= 0 && dock.x + dock.width <= width, "the dock fits");
-	const target: [number, number] = await page.evaluate(() => {
-		const [left, top, scale] = document.querySelector("canvas")!.dataset.view!.split(" ").map(Number) as [number, number, number];
-		return [(2.5 * 192 - left) * scale, 28 + (900 - top) * scale];
-	});
-	await page.touchscreen.tap(...target);
-	await page.waitForTimeout(400);
-	assert.match(await place(page), /^bar 1\.1 · .+fm4/, "a tap names the track");
-	await page.touchscreen.tap(...target);
-	await page.waitForTimeout(80);
-	await page.touchscreen.tap(...target);
-	await until("two taps zoom to the clip", async () => (await view())[2] > whole[2] * 1.3);
-	await page.touchscreen.tap(x, 14);
-	await until("a tap on the bar numbers moves the place", async () => !(await place(page)).startsWith("bar 1.1"));
-	await page.locator("#play").tap();
-	await until("Play plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop");
-	const small = await page.locator("#dock button, #dock select").evaluateAll((all) => all.filter((n) => n.getBoundingClientRect().height < 28).length);
-	assert.equal(small, 0);
-}
-
 type Size = { width: number; height: number };
 type Setup = [string, Size, (page: Page) => Promise<void>, Size?];
 const SETUPS: Setup[] = [
@@ -493,7 +453,6 @@ const SETUPS: Setup[] = [
 	["touch S23U", { width: 673, height: 1200 }, touch, { width: 673, height: 1443 }],
 	["touch S23U sideways", { width: 1385, height: 520 }, touch, { width: 1443, height: 673 }],
 	["touch sideways", { width: 740, height: 360 }, touch],
-	["touch board 360", { width: 360, height: 740 }, board],
 	["edit by keyboard", { width: 1280, height: 720 }, editKeys],
 	["touch edit 360", { width: 360, height: 740 }, editing],
 	["touch edit S23U sideways", { width: 1385, height: 520 }, editing, { width: 1443, height: 673 }],
@@ -516,8 +475,8 @@ async function runOne([name, viewport, check, screen]: Setup) {
 				Object.assign(window, { hold: (b: number, on: boolean) => Object.assign(buttons[b]!, { pressed: on, value: Number(on) }) });
 			});
 		}
-		await page.goto(`${server.url}${check === board ? "board" : ""}#demo-fm4`);
-		await placeHas(page, check === board ? "bar 1.1" : "Pluck fm-ratio");
+		await page.goto(`${server.url}#demo-fm4`);
+		await placeHas(page, "Pluck fm-ratio");
 		await soundReady(page);
 		if (screen) assert(Math.abs((await page.evaluate(() => Math.min(innerWidth, (innerHeight * 673) / 520))) - 480) <= 2, "small text is made bigger");
 		await check(page);
