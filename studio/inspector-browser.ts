@@ -99,7 +99,7 @@ async function geometry(page: Page) {
 	);
 	assert.equal(boxes.length, modules.flatMap((m) => m.params).length * 3);
 	for (const [i, a] of boxes.entries()) {
-		assert(a.width >= 44 && a.height >= 44, `undersized target ${i}`);
+		assert(a.width >= 28 && a.height >= 28, `undersized target ${i}`);
 		for (const b of boxes.slice(0, i)) {
 			assert(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `overlap at ${i}`);
 		}

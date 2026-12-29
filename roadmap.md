@@ -25,7 +25,7 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 
 - [x] Settle open questions in `studio/workflow-intents.md` (v1-relevant: bar cells chosen. Rest deferred to Icebox)
 - [x] Finish Studio UX wireframes and flowcharts: JukeBox-first fixed 3-pane v1 (`~/.agent/diagrams/gritforge-studio-v1-ux.html`), passes v1 gate subset in `studio/mobile-ux-gates.md`
-- [x] Studio Inspector preview reads `studio/modules.json`. `bun run test:inspector` checks keyboard editing, 44 px targets, edge taps and rail dragging in Chromium.
+- [x] Studio Inspector preview reads `studio/modules.json`. `bun run test:inspector` checks keyboard editing, 28 px targets, edge taps and rail dragging in Chromium.
 - [x] Read-only song viewer: scrolling panels, keys, touch and gamepad (`bun run view`, `bun run test:view`)
 - [x] Viewer on a phone: scroll and pinch both ways, more room when held sideways
 - [x] FL Studio Mobile ideas in the viewer: song above notes, named solid blocks, piano keys, one top bar, round Play

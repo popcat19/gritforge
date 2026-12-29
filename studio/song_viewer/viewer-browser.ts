@@ -327,7 +327,7 @@ async function touch(page: Page) {
 		await fills(page);
 		if (shots) await page.screenshot({ path: `${shots}/touch-${page.viewportSize()!.width}-${name}.png` });
 		const small = await page.locator("nav button, section[data-current] button").evaluateAll((all) =>
-			all.filter((n) => (n as HTMLElement).offsetParent).filter((n) => n.getBoundingClientRect().width < 44 || n.getBoundingClientRect().height < 44).map((n) => n.outerHTML),
+			all.filter((n) => (n as HTMLElement).offsetParent).filter((n) => n.getBoundingClientRect().width < 28 || n.getBoundingClientRect().height < 28).map((n) => n.outerHTML),
 		);
 		assert.deepEqual(small, []);
 	}
@@ -363,7 +363,7 @@ async function editing(page: Page) {
 	assert.equal(readFileSync(file, "utf8"), text);
 	await page.touchscreen.tap(...at(0.5, 0));
 	await title("pluck at bar 1.1");
-	const small = await page.locator("#edit button:visible").evaluateAll((all) => all.filter((n) => n.getBoundingClientRect().width < 44 || n.getBoundingClientRect().height < 44).length);
+	const small = await page.locator("#edit button:visible").evaluateAll((all) => all.filter((n) => n.getBoundingClientRect().width < 28 || n.getBoundingClientRect().height < 28).length);
 	assert.equal(small, 0);
 	if (shots) await page.screenshot({ path: `${shots}/edit-${page.viewportSize()!.width}.png` });
 	await fingers(page, [at(0.5, 0)], [at(1.5, 0)]);

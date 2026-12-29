@@ -9,7 +9,7 @@
 	--base05: #f8a4a3;
 	--base06: #fbcac8;
 	--base07: #fff;
-	--target: 44px;
+	--target: 28px;
 	background: var(--base00);
 	color: var(--base05);
 	font:
@@ -116,7 +116,7 @@ input {
 .number::before {
 	content: "";
 	position: absolute;
-	inset: 8px 0;
+	inset: 0;
 	border-radius: 8px;
 	background: var(--base02);
 }

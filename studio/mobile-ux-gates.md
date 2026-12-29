@@ -17,20 +17,20 @@ Studio v1 (fixed 3 panes, see `workflow-intents.md`) must pass gates 1, 2, 3, 5 
 
 ## Design gates (fail = rework or reject)
 
-### Gate 1: Hit regions 44 px or larger
+### Gate 1: PMD control sizes
 
-Every tappable target has a hit region of 44 px or more on its smallest axis. The drawn control can stay smaller: a PMD 24 px button keeps its look and gets a 44 px invisible hit region. Controls too dense for that go into a long-press picker or the command palette.
+Every tappable target is at least 28 px on its smallest axis, the PMD default on desktop and touch. Keep 4 px inactive gaps between joined controls. A 24 px rail gets 2 px of hit area above and below. Controls too dense for that go into a long-press picker or the command palette.
 
 **Pass:**
-- PMD 24 px button inside a 44 px hit region
+- PMD 28 px button, drawn and tapped at the same size
 - Param row 48 tall (label + field + rail in one row)
-- Note cell 44×44 on zoomed grid
-- Voice slot chip 120×44
+- Note cell 28×28 on zoomed grid
+- Voice slot chip 120×28
 
 **Fail:**
 - 24 px button whose hit region is also 24 px
 - 16 px timeline clip boundary (invisible on phone)
-- 32×32 grid cell (forced small by zoom)
+- 16×16 grid cell (forced small by zoom)
 
 **Fix when space is scarce:**
 - Long-press picker for tool variants (quantize 1/4, 1/8, 1/16 → one Quantize button + 3-option picker on hold)
@@ -115,14 +115,14 @@ Parameters (cutoff, attack, tempo, swing) use the JukeBox row layout: label, fie
 **Pass:**
 ```
 ┌──────────────────────────┐
-│ Cutoff  │ 1200 │ ▂▂▂▃▅▆█ │  44 px tall
+│ Cutoff  │ 1200 │ ▂▂▂▃▅▆█ │  28 px tall
 │ Resonan │  0.4 │ ▂▂▃▅──── │
 └──────────────────────────┘
 ```
 - Label 20% width, field 15%, rail rest
 - Tapping field focuses for type-in
 - Dragging rail adjusts, bar shows current value
-- All three regions are 44 px tall
+- All three regions are 28 px tall
 
 **Fail:**
 - Rotary knob 32×32 (too small, needs precise pointer)
@@ -175,7 +175,7 @@ The niri-style horizontal-scroll layout gives the focused module nearly full wid
 ```
 - Swipe or arrow moves focus
 - Tapping a peek brings it forward
-- Pinned Transport stays visible (44 px hit regions, bottom or top)
+- Pinned Transport stays visible (28 px hit regions, bottom or top)
 
 **Fail:**
 - Three equal-width columns fighting for space (none fills)
@@ -224,7 +224,7 @@ Arrows move one cell. The 3×3 jump layer moves to the **nearest note** in each 
 - Numpad: 1-9 as-is
 - Keyboard: `q w e / a s d / z x c`
 - Gamepad: 8-way stick or d-pad, center with A
-- Touch: 8 tappable chips around the focused note, 44 px each
+- Touch: 8 tappable chips around the focused note, 28 px each
 - Hints show only while the jump layer is active (held key/button)
 
 **Fail:**
@@ -280,7 +280,7 @@ All five layers are active on the same grid. The jump layer uses letters that tr
 
 Before a module or Editor mod lands, verify it passes all ten gates. Mark each one:
 
-- [ ] **Gate 1:** All hit regions ≥ 44 px. Smaller controls use picker or palette.
+- [ ] **Gate 1:** All hit regions ≥ 28 px. Smaller controls use picker or palette.
 - [ ] **Gate 2:** No hover-only state. Info and controls visible or reachable by tap.
 - [ ] **Gate 3:** No nesting past two levels. Flatten or use palette.
 - [ ] **Gate 4:** Every action has a command name. All commands in the palette.

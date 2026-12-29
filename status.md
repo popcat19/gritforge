@@ -118,7 +118,7 @@ Full Icebox with unlock triggers lives in `roadmap.md`. Open design questions li
 - `studio/emit-modules.ts`: emits `studio/modules.json` from the registry
 - `studio/modules.json`: current manifest, Penpot plugin input
 - `bun run inspector`: local preview of all four voices. Edits stay in the page, with no playback.
-- `bun run test:inspector`: manifest drift and 24 disjoint label, field and rail regions (44 px minimum). Checks saw-lead keyboard input at 1280 px and emulated edge taps and drag at 360 and 320 px. Requires Chromium on PATH or `CHROMIUM_PATH`.
+- `bun run test:inspector`: manifest drift and 24 disjoint label, field and rail regions (28 px minimum). Checks saw-lead keyboard input at 1280 px and emulated edge taps and drag at 360 and 320 px. Requires Chromium on PATH or `CHROMIUM_PATH`.
 - Next: regenerate `sine` and `saw-lead` component instances in Penpot.
 
 ## Resume on a new device

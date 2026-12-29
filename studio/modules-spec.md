@@ -7,7 +7,7 @@ Purpose: Penpot-compatible component contract mapping ParamSpec to controls. LLM
 Run `bun studio/emit-modules.ts` from the repo root after changing a voice. The preview and Penpot use `studio/modules.json`. Core imports neither UI.
 
 - `module-card`: id, kind badge and rows in manifest order. Use 16 px insets and 12 px vertical gaps. Show “No parameters” for an empty list.
-- `param-row`: visible label and bounds, numeric field, then rail. Reserve separate 44 px minimum targets with 8 px gaps, including for integer params. See `mobile-ux-gates.md` gates 1 and 5.
+- `param-row`: visible label and bounds, numeric field, then rail. Reserve separate 28 px minimum targets with 8 px gaps, including for integer params. See `mobile-ux-gates.md` gates 1 and 5.
 - `control-slider`: 12 px bars, 4 × 24 px handle. The entire rail takes taps and horizontal drags. The field and rail share bounds and default.
 
 ## Browser proof

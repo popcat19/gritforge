@@ -270,7 +270,7 @@ const beside = matchMedia("(max-height: 560px)");
 const pairSize = () => Math.max(1, beside.matches ? pair.clientWidth - divider.offsetWidth : pair.clientHeight - divider.offsetHeight);
 function setShare(next: number) {
 	// Each side keeps its names or bar numbers and a little more.
-	const least = Math.min(0.5, (beside.matches ? 140 : edits ? 104 : 52) / pairSize());
+	const least = Math.min(0.5, (beside.matches ? 140 : edits ? 88 : 52) / pairSize());
 	share = Math.max(least, Math.min(1 - least, next));
 	pair.style.setProperty("--shares", `minmax(0, ${share}fr) auto minmax(0, ${1 - share}fr)`);
 	divider.ariaOrientation = beside.matches ? "vertical" : "horizontal";

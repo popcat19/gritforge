@@ -33,7 +33,7 @@ Related: Studio slots draft (`~/syncthing-shared/gridforge-studio-slots.md`), `f
 
 - **Desktop and keyboard first** (matching `gridforge-studio-slots.md`), with **gamepad and handheld/mobile touch** as a planned path that must not be fundamentally broken.
 - Every command reachable from each input. Keys printed on controls (slots rule 2). No implicit menus hiding core workflow actions.
-- Touch hit regions 44 px or more. No state shown only on hover.
+- Touch hit regions 28 px or more, the PMD default. No state shown only on hover.
 - See `mobile-ux-gates.md` for ten design gates that keep desktop-first modules compatible with future handheld and touch use.
 
 ### Layers

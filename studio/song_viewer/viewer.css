@@ -3,7 +3,6 @@
 @import "pmd-base16/controls.css";
 
 :root {
-	--target: 44px;
 	/* How much of the next panel shows. Panels keep this much blank at their sides, so no content is ever cut. */
 	--edge: 8px;
 	--left: env(safe-area-inset-left, 0px);
@@ -20,7 +19,7 @@ body {
 	padding-inline: var(--left) var(--right);
 	background: var(--base00);
 	color: var(--base05);
-	font: 500 14px / 1.25 var(--font-ui);
+	font: 500 var(--font-px-0lg) / 1.25 var(--font-ui);
 	overscroll-behavior: none;
 }
 h2, p, ul { margin: 0; padding: 0; }
@@ -52,7 +51,7 @@ section {
 }
 section[data-current] { outline-color: var(--base06); }
 section:not([data-current]) header { color: var(--base04); }
-header { display: flex; align-items: center; gap: 8px; min-height: var(--target); padding-left: 8px; }
+header { display: flex; align-items: center; gap: 8px; min-height: var(--sizing-px-1sm); padding-left: 8px; }
 h2 { font-size: 16px; font-weight: 600; }
 section[data-current] h2 { color: var(--base06); }
 header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
@@ -65,14 +64,13 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .stage .here[data-before] { right: auto; left: 8px; }
 
 /* Sits in the corner above the piano keys, where nothing else reacts to a tap. */
-#ghosts { position: absolute; inset: 0 auto auto 0; width: var(--target); padding: 0; font-size: 12px; }
+#ghosts { position: absolute; inset: 0 auto auto 0; width: 44px; padding: 0; }
 #strip[data-overview] #ghosts { display: none; }
 
 #songs .stage { overflow-y: auto; background: none; }
 #song-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 4px; list-style: none; }
 #song-list .button { width: 100%; justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
 #songs .note { padding: 12px 8px; color: var(--base04); }
-.button { min-width: var(--target); min-height: var(--target); }
 
 /* One bar on top: on a narrow phone the tabs get a row of their own. */
 #bar {
@@ -82,8 +80,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 	gap: 4px 8px;
 	padding: max(8px, env(safe-area-inset-top)) 8px 0;
 }
-#play { grid-area: play; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border-radius: 50%; background: var(--base06); }
-#play::before { content: ""; width: 20px; height: 20px; background: var(--base00); clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
+#play { grid-area: play; display: grid; place-items: center; width: var(--sizing-px-1sm); height: var(--sizing-px-1sm); padding: 0; border-radius: 50%; background: var(--base06); }
+#play::before { content: ""; width: 12px; height: 12px; background: var(--base00); clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
 #play[aria-label="Stop"]::before { clip-path: none; border-radius: 2px; }
 #play[aria-label="Wait"] { opacity: 0.5; }
 #where { grid-area: where; }
@@ -91,12 +89,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #title { color: var(--base04); font-size: 12px; }
 #place { min-height: 18px; color: var(--base06); font-variant-numeric: tabular-nums; }
 #tabs { grid-area: tabs; flex-wrap: nowrap; }
-#tabs .button { flex: 1 1 auto; padding-inline: 12px; }
+#tabs .button { flex: 1 1 auto; }
 #zooms { grid-area: zooms; flex-wrap: nowrap; }
 #loop { grid-area: loop; }
 #overview { grid-area: overview; }
 #full { display: none; }
-#loop, #overview { padding-inline: 12px; }
 #hints { min-height: 18px; padding: 0 16px 8px; color: var(--base04); font-size: 12px; }
 :root[data-input="touch"] #hints { display: none; }
 #problem { display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; padding-left: 8px; border-radius: 8px; background: var(--base01); color: var(--base07); outline: 2px solid var(--base07); outline-offset: -2px; }
@@ -107,11 +104,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 /* The line is thin, and its handle reaches up into Song so a finger can hold it. */
 #split { position: relative; z-index: 1; height: 12px; cursor: row-resize; touch-action: none; }
 #split::before { content: ""; position: absolute; inset: 4px calc(50% - 32px); border-radius: 2px; background: var(--base04); }
-#split::after { content: ""; position: absolute; inset: -28px calc(50% - 48px) -4px; }
+#split::after { content: ""; position: absolute; inset: -12px calc(50% - 48px) -4px; }
 
 /* Above the song, because the handle of the line below reaches up into it. */
 #edit { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-#edit .button { flex: none; padding-inline: 8px; }
+#edit .button { flex: none; }
 #edit .button:disabled { opacity: 0.4; }
 #edit p { flex: 1; align-self: center; min-width: 0; padding-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
 #edit select { flex: 1 1 0; min-width: 96px; color: inherit; font: inherit; }
@@ -127,10 +124,6 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #strip[data-overview] #pair { display: contents; }
 #strip[data-overview] #split { display: none; }
 
-@media (max-width: 350px) {
-	#bar { column-gap: 4px; }
-	#tabs .button, #loop, #overview { padding-inline: 4px; }
-}
 @media (min-width: 640px) {
 	#bar { grid-template: "play where tabs zooms loop full overview" auto / auto minmax(0, 1fr) auto auto auto auto auto; }
 }
@@ -141,14 +134,12 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 /* A phone on its side has little height to spare. */
 @media (max-height: 560px) {
 	#bar { padding-top: 4px; }
-	#play { width: 44px; height: 44px; }
-	#full { grid-area: full; display: grid; place-items: center; padding-inline: 12px; }
-	#tabs .button { padding-inline: 10px; }
+	#full { grid-area: full; display: grid; place-items: center; }
 	#pair { grid-template: minmax(0, 1fr) / var(--shares); }
 	#split { width: 12px; height: auto; cursor: col-resize; }
 	#split::before { inset: calc(50% - 32px) 4px; }
 	/* Reaches over the piano keys, which do nothing when touched. */
-	#split::after { inset: calc(50% - 48px) -32px calc(50% - 48px) -4px; }
+	#split::after { inset: calc(50% - 48px) -12px calc(50% - 48px) -4px; }
 	#strip { padding-block: 4px; }
 	section { padding-block: 4px; }
 	#problem { margin-top: 4px; }
