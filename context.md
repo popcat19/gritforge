@@ -135,7 +135,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/loudness.ts`: Purpose: measure how loud each part of the spectrum is through a song.
 - `studio/song_viewer/picture.test.ts`: Purpose: check blocks, notes, line numbers and spectrum bands.
 - `studio/song_viewer/index.html`: Purpose: panels and bar of the song viewer.
-- `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as one strip of panels that keep their size.
+- `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as a strip that stops on one full panel at a time.
 - `studio/song_viewer/viewer.ts`: Purpose: move through a song's panels and play it. Clips can be edited when the server allows it.
 - `studio/song_viewer/draw.ts`: Purpose: draw the song, note and spectrum panels on canvases.
 - `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.

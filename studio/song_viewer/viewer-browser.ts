@@ -37,6 +37,22 @@ async function inView(page: Page) {
 		}),
 	);
 }
+/** The current panel fills the width, and only blank edges of its neighbours show. */
+async function fills(page: Page) {
+	await inView(page);
+	const { gaps, cut } = await page.evaluate(() => {
+		const box = (n: Element) => n.getBoundingClientRect(), now = document.querySelector("section[data-current]")!;
+		const cut = [...document.querySelectorAll("section .stage, section #edit")].filter((n) => {
+			const { left, right, width } = box(n);
+			const whole = left >= -1 && right <= innerWidth + 1, away = left >= innerWidth - 1 || right <= 1;
+			return width > 0 && !whole && !away;
+		});
+		const frame = now.closest("#pair") ?? now;
+		return { gaps: [box(frame).left, innerWidth - box(frame).right], cut: cut.map((n) => n.closest("section")!.id) };
+	});
+	assert(gaps.every((gap) => gap > 0 && gap <= 32), `room beside the panel: ${gaps}`);
+	assert.deepEqual(cut, [], "no neighbour is cut");
+}
 const widths = (page: Page) => page.locator("section").evaluateAll((all) => all.map((node) => (node as HTMLElement).offsetWidth));
 
 async function keyboard(page: Page) {
@@ -67,9 +83,19 @@ async function keyboard(page: Page) {
 	await page.keyboard.press("Enter");
 	await panelIs(page, "notes");
 	await inView(page);
+	await fills(page);
 	await page.keyboard.press("e");
 	await panelIs(page, "spectrum");
-	await inView(page);
+	await fills(page);
+	// A sideways wheel beside the panels stops on a whole one too.
+	await page.mouse.move(6, 400);
+	await page.mouse.wheel(-900, 0);
+	await panelIs(page, "song");
+	await fills(page);
+	await page.keyboard.press("e");
+	await page.keyboard.press("e");
+	await panelIs(page, "spectrum");
+	await fills(page);
 	await page.keyboard.press("e");
 	await panelIs(page, "spectrum");
 	await page.keyboard.press("Escape");
@@ -298,7 +324,7 @@ async function touch(page: Page) {
 	for (const name of ["Spectrum", "Songs", "Song"]) {
 		await page.locator("#tabs").getByRole("button", { name, exact: true }).tap();
 		await panelIs(page, name.toLowerCase());
-		await inView(page);
+		await fills(page);
 		if (shots) await page.screenshot({ path: `${shots}/touch-${page.viewportSize()!.width}-${name}.png` });
 		const small = await page.locator("nav button, section[data-current] button").evaluateAll((all) =>
 			all.filter((n) => (n as HTMLElement).offsetParent).filter((n) => n.getBoundingClientRect().width < 44 || n.getBoundingClientRect().height < 44).map((n) => n.outerHTML),

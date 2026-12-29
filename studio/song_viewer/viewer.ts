@@ -246,7 +246,7 @@ function pickTrack(next: number, fresh = false) {
 	draw();
 }
 
-/** A finger moved the strip itself, so the panel it stops on becomes the current one. */
+/** A finger or wheel moved the strip itself, so the panel it stops on becomes the current one. */
 let swiped = false;
 
 function show(next: Panel, smooth = true) {
@@ -761,9 +761,12 @@ for (const [text, name, command] of [["−", "Zoom out", "less"], ["+", "Zoom in
 	made.ariaLabel = name;
 	get("#zooms").append(made);
 }
-strip.addEventListener("touchmove", (event) => {
-	swiped ||= !(event.target instanceof HTMLCanvasElement) && event.target !== divider;
-}, { passive: true });
+const swipe = ({ target }: Event) => {
+	swiped ||= !(target instanceof HTMLCanvasElement) && target !== divider;
+};
+strip.addEventListener("touchmove", swipe, { passive: true });
+// A passive wheel event arrives after the strip has moved, so it names whatever slid under the pointer.
+strip.addEventListener("wheel", swipe, { passive: false });
 strip.addEventListener("scrollend", () => {
 	if (!swiped || overview) return;
 	const middle = strip.scrollLeft + strip.clientWidth / 2;

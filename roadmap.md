@@ -30,6 +30,7 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Viewer on a phone: scroll and pinch both ways, more room when held sideways
 - [x] FL Studio Mobile ideas in the viewer: song above notes, named solid blocks, piano keys, one top bar, round Play
 - [x] Ghost notes in the viewer: slim faded notes of the other tracks behind the current one, on by default like JukeBox's Show All Channels
+- [x] Viewer panels fill the width on every screen and snap, so no neighbour is cut off
 - [ ] Try the viewer by hand, then keep or drop the scrolling layout
 - [ ] Penpot plugin reads `studio/modules.json` and builds component instances (draft recorded in tracker, reproducible plugin still open)
 
