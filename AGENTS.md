@@ -21,7 +21,10 @@ Purpose: standalone LLM-built audio tool based on the Gridforge idea.
 ```bash
 bun install
 bun test ./src ./studio
-bun run test:view             # song viewer in chromium
+bun run test:view             # song viewer in chromium, all setups
+bun run test:view touch 360   # only setups with this in their name
+bun run check:commit          # types and main tests
+bun run check:push            # everything, once
 bunx --package typescript@5.9.3 tsc -p .
 bun run render
 bun run build:dsp   # cargo + nix shell nixpkgs#lld
@@ -64,6 +67,8 @@ studio/                        # module spec, emitter, workflow intents, mobile 
 - Findings go to the docs as decisions. Code never merges into gridforge.
 - Check the slice gate in `status.md` and WIP cap in `roadmap.md` before each slice.
 - Update `status.md` and `roadmap.md` in lockstep in every slice commit.
+- Before a commit: `check:commit`, plus the one `test:view` setup the change touches. Before a push: `check:push` once.
+- Repeat only a setup that failed, not the whole run.
 - Dev rules: dev-mini. Commits: `type(scope): verb summary`, lowercase, no period.
 
 ## Sync

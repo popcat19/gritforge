@@ -444,21 +444,24 @@ async function editKeys(page: Page) {
 }
 
 type Size = { width: number; height: number };
-const server = serve([dir], "127.0.0.1", 0), editor = serve([dir], "127.0.0.1", 0, true);
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? Bun.which("chromium") ?? undefined });
-try {
-	for (const [name, viewport, check, screen] of [
-		["keyboard and saving", { width: 1280, height: 720 }, async (page: Page) => { await keyboard(page); await ending(page); await saving(page); }],
-		["gamepad", { width: 1280, height: 720 }, gamepad],
-		["touch 360", { width: 360, height: 740 }, touch],
-		["touch 320", { width: 320, height: 640 }, touch],
-		["touch S23U", { width: 673, height: 1200 }, touch, { width: 673, height: 1443 }],
-		["touch S23U sideways", { width: 1385, height: 520 }, touch, { width: 1443, height: 673 }],
-		["touch sideways", { width: 740, height: 360 }, touch],
-		["edit by keyboard", { width: 1280, height: 720 }, editKeys],
-		["touch edit 360", { width: 360, height: 740 }, editing],
-		["touch edit S23U sideways", { width: 1385, height: 520 }, editing, { width: 1443, height: 673 }],
-	] as [string, Size, (page: Page) => Promise<void>, Size?][]) {
+type Setup = [string, Size, (page: Page) => Promise<void>, Size?];
+const SETUPS: Setup[] = [
+	["keyboard and saving", { width: 1280, height: 720 }, async (page: Page) => { await keyboard(page); await ending(page); await saving(page); }],
+	["gamepad", { width: 1280, height: 720 }, gamepad],
+	["touch 360", { width: 360, height: 740 }, touch],
+	["touch 320", { width: 320, height: 640 }, touch],
+	["touch S23U", { width: 673, height: 1200 }, touch, { width: 673, height: 1443 }],
+	["touch S23U sideways", { width: 1385, height: 520 }, touch, { width: 1443, height: 673 }],
+	["touch sideways", { width: 740, height: 360 }, touch],
+	["edit by keyboard", { width: 1280, height: 720 }, editKeys],
+	["touch edit 360", { width: 360, height: 740 }, editing],
+	["touch edit S23U sideways", { width: 1385, height: 520 }, editing, { width: 1443, height: 673 }],
+];
+
+async function runOne([name, viewport, check, screen]: Setup) {
+	const server = serve([dir], "127.0.0.1", 0, name.includes("edit"));
+	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? Bun.which("chromium") ?? undefined });
+	try {
 		const hasTouch = name.startsWith("touch");
 		const page = await browser.newPage({ viewport, screen, hasTouch, isMobile: hasTouch });
 		page.setDefaultTimeout(5000);
@@ -472,7 +475,7 @@ try {
 				Object.assign(window, { hold: (b: number, on: boolean) => Object.assign(buttons[b]!, { pressed: on, value: Number(on) }) });
 			});
 		}
-		await page.goto(`${(name.includes("edit") ? editor : server).url}#demo-fm4`);
+		await page.goto(`${server.url}#demo-fm4`);
 		await placeHas(page, "Pluck fm-ratio");
 		await soundReady(page);
 		if (screen) assert(Math.abs((await page.evaluate(() => Math.min(innerWidth, (innerHeight * 673) / 520))) - 480) <= 2, "small text is made bigger");
@@ -480,12 +483,41 @@ try {
 		assert.deepEqual(errors, []);
 		if (shots) await page.screenshot({ path: `${shots}/${name.replaceAll(" ", "-")}.png` });
 		await page.close();
-		console.log(`${name}: passed`);
+	} finally {
+		await browser.close();
+		await server.stop();
+		rmSync(dir, { recursive: true });
 	}
-} finally {
-	await browser.close();
-	await server.stop();
-	await editor.stop();
-	rmSync(dir, { recursive: true });
 }
-process.exit(0);
+
+/** Each setup gets a process, so no two share a song file, server or browser. */
+async function runApart(setups: Setup[]) {
+	const waiting = [...setups], failed: string[] = [];
+	const worker = async () => {
+		for (let next = waiting.shift(); next; next = waiting.shift()) {
+			const [name] = next, start = performance.now();
+			const child = Bun.spawn([process.execPath, import.meta.path, name], { stdout: "pipe", stderr: "pipe" });
+			const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+			console.log(`${name}: ${code ? "FAILED" : "passed"} in ${((performance.now() - start) / 1000).toFixed(0)} s`);
+			if (code) {
+				failed.push(name);
+				console.error(out + err);
+			}
+		}
+	};
+	await Promise.all(Array.from({ length: Number(process.env.JOBS ?? 6) }, worker));
+	if (failed.length) console.error(`failed: ${failed.join(", ")}`);
+	return failed.length ? 1 : 0;
+}
+
+const wanted = process.argv.slice(2).join(" ");
+const exact = SETUPS.find(([name]) => name === wanted);
+if (exact) {
+	await runOne(exact);
+	console.log(`${wanted}: passed`);
+	process.exit(0);
+}
+rmSync(dir, { recursive: true });
+const some = SETUPS.filter(([name]) => name.includes(wanted));
+if (!some.length) console.error(`no setup named "${wanted}", there are: ${SETUPS.map(([name]) => name).join(", ")}`);
+process.exit(some.length ? await runApart(some) : 1);

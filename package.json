@@ -8,6 +8,8 @@
 		"test:view": "bun run studio/song_viewer/viewer-browser.ts",
 		"inspector": "bun studio/inspector.html",
 		"test:inspector": "bun run studio/inspector-browser.ts",
+		"check:commit": "bunx --package typescript@5.9.3 tsc -p . && bun run test",
+		"check:push": "bun run check:commit && (cd dsp && cargo test) && bun run test:view && bun run test:inspector",
 		"render": "bun run src/render-cli.ts",
 		"chop": "bun run src/chop-cli.ts",
 		"play": "bun run src/play-cli.ts",
