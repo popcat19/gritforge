@@ -38,6 +38,8 @@ If you save a mistake, the last good version keeps playing. Ctrl+C stops.
 | Find mistakes in a song | `bun run check song.kdl` |
 | Make a WAV | `bun run render:project song.kdl out.wav` |
 | Bring in a JukeBox, Slarmoo's Box or Furnace song | `bun run import song.json song.kdl` (or `song.fur`) |
+| Save the sound of a track under a name | `bun run sound save song.kdl 5 "fm lead"` |
+| Use a saved sound in another song | `bun run sound use "fm lead" other.kdl 1` |
 | Chop a drum loop (16-bit WAV) | `bun run import loop.wav song.kdl` |
 | Turn drum hits in a 16-bit WAV into synth settings (experiment, takes minutes) | `bun run fit drums.wav drums.json snare=0.37+180` (start in seconds + length in ms) |
 
@@ -82,6 +84,8 @@ track "bass" {
 }
 ```
 
+A saved sound holds a track's voice, EQ and gain, and lives in `sounds/` as a short song you can play. `bun run sound tracks song.kdl` numbers the tracks, `bun run sound list` shows what you saved. `use` changes only that track's sound and keeps the previous version of the song as `other.kdl.bak`. Sounds are copied into songs, so changing one later leaves old songs alone. Git ignores `sounds/`. Set `GRITFORGE_SOUNDS` to keep them in another folder, for example a synced one.
+
 To add a sound, copy a folder in `src/modules/`, for example `jukebox`, and give it a new `id` in `voice.json`. Restart `play` and Helix to pick it up.
 
 If a song names a sound you do not have, that track stays silent and its settings are kept.
@@ -91,6 +95,7 @@ If a song names a sound you do not have, that track stays silent and its setting
 - The browser view shows and plays songs. With `--edit` it can also move, copy, add and delete clips. Notes and sounds are still edited as text.
 - Furnace songs play only two-operator OPL, OPL2 and OPL3 sounds. Other sounds keep their notes on silent tracks.
 - JukeBox songs play their FM (4 operators), noise, chip, custom chip and pulse channels. Other channels, and chips that play a recording, keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
+- SoundFont and sliced recording sounds cannot be saved for reuse yet, as they need their own files.
 - No reverb, delay or other effects besides EQ, and no automation. SoundFont tracks ignore bends.
 
 What happens next: [roadmap.md](roadmap.md). How the code is laid out: [context.md](context.md).

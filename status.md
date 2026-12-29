@@ -4,8 +4,8 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 
 ## Start here
 
-- **Works:** write or import a song as text, hear edits on save, look at it in a browser, make a WAV.
-- **Next:** save a sound by name and use it in another song.
+- **Works:** write or import a song as text, reuse a sound from one song in another, hear edits on save, look at it in a browser, make a WAV.
+- **Next:** listen to a saved sound in another song. Then effects as folders, echo and reverb first.
 - **Hear it:** `bun run play demo-fm4.kdl` (once per device: `bun install`, `bun run build:dsp`)
 
 ## Intent
@@ -63,6 +63,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Demos | `bun run render` chord. `bun run chop` amen chops. `demo-project.kdl` smoke render. `demo-beepbox-chip.kdl` chip voice demo. `demo-fm-pluck.kdl` FM plucks and bass, judged plain but working. `demo-kick.kdl` kick and FM bass, `demo-fm4.kdl` the same phrase on `fm-ratio` then `fm4` at matched loudness. Both were listened to: the tunes sounded machine-written, no verdict on the sounds. `first-beat.kdl` eight-bar stereo beat, verified by CLI. |
 | Play | `bun run play song.kdl` loops a song through PipeWire. A save is heard after about 0.2 s, crossfaded over 20 ms at the same musical moment. A broken save keeps the last good version. SoundFont file changes are only picked up with the next song edit |
 | JukeBox import | `bun run import song.json song.kdl` converts JukeBox and Slarmoo's Box JSON and prints everything it leaves out. 4-operator FM, noise, chip, custom chip and pulse channels play, with unison. Other instruments keep their notes on a silent track named after the instrument, for example `jukebox-harmonics`. Chips that play a recording become a silent `jukebox-sample`, as the song file does not hold the sound. Bends, volume moves, held notes, seamless notes, vibrato, pitch shift and detune are converted. Fixed filters and the song EQ become the `eq` of each track, and filters moved by an envelope become knobs of the sound. So do envelopes on FM levels, ratios and feedback. Drum rows become pitches 36 to 102. Missing: sliding transitions, reverb and other effects, automation, other instruments, second instruments, non-sine operators |
+| Saved sounds | `bun run sound save song.kdl <track> <name>` writes a two-bar song with the voice, EQ and gain of a track to `sounds/` (ignored by git, `GRITFORGE_SOUNDS` picks another folder). `bun run sound use <name> song.kdl <track>` patches the song's text, so notes, pan, comments and spacing stay, and leaves the previous version in `.bak`. A song holds a copy of the sound, not a link. Tracks with `sf2`, `slices` or a missing sound are refused |
 | Slices | `bun run import loop.wav song.kdl` cuts a 16-bit WAV loop into two slices per beat at a guessed tempo. `sample "id" path= slices= sha256=` plus `voice "slices"` plays them in stereo, note pitch picks the slice. Neutral knobs play the recording itself: the imported amen differs from its file by at most 2 of 32,768 steps. `tune`, `ring` and `body` change 12 ringing tones per hit found in TS (`src/ring-split.ts`), the rest is untouched audio. The first change of a knob is heard after about 3 s for a two-bar loop, on a second thread while the old version keeps playing. Slices are equal parts of the loop, not placed on hits |
 | Drum fitting | `bun run fit drums.wav drums.json name=<start seconds>+<length ms>` finds the tones of a recorded hit, searches for the closest patch and writes its settings plus a WAV that plays each real hit then its synth. Fitted drums cannot be used in songs. The `slices` sound took over for source fidelity. Hits must be listed by hand |
 | Furnace import | `bun run import song.fur song.kdl` reads file versions 157 to 239 and prints everything it leaves out. Notes keep their time, pitch, side and level, one track per instrument and side. Two-operator OPL, OPL2 and OPL3 instruments play through the `opl` sound with their own settings. Everything else stays silent, for example `furnace-snes`. Slides, glides, vibrato, arpeggios and volume moves become `bend`, `vibrato` and `volume` lines. Levels are only known for OPL chips |
@@ -77,7 +78,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** saved sounds. Save a track's voice, EQ and gain under a name, then use it in another song. Not started. After that: effects as folders (echo and reverb first), then a second way to write songs.
+- **Core (M3):** saved sounds work (`bun run sound`), waiting for the owner to listen. After that: effects as folders (echo and reverb first), then a second way to write songs.
 
 ## Edit a song in Helix
 

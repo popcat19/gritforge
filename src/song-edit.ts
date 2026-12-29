@@ -32,7 +32,8 @@ export function readClipEdit(value: unknown): ClipEdit {
 	throw new RangeError("unknown edit");
 }
 
-const span = (item: object) => {
+/** Where something was read in the text. */
+export const span = (item: object) => {
 	const at = getLocation(item as Node);
 	if (!at) throw new Error("the song has no locations");
 	return { start: at.start.offset, end: at.end.offset };

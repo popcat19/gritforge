@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Try the read-only song viewer with a real gamepad | Get around a real song with only the 8BitDo, always knowing where you are |
-| Core | M3 | Saved sounds | A sound saved from one song is heard in another |
+| Core | M3 | Saved sounds | The owner hears a sound from one JukeBox song in another |
 
 ## Milestones
 
@@ -106,7 +106,9 @@ Order: saved sounds, then effects as folders, then a second way to write songs.
 - [x] Add chip wave shapes and an OPL3 sound (`opl`). Next to Furnace's own render of *RESTART*, every band from 200 Hz to 16 kHz is within about 2 dB, overall loudness follows the original (correlation 0.93), and its instruments played alone differ by 1.9 dB in tone (median).
 - [ ] Four-operator OPL3 sounds and longer step lists inside sounds, once a song needs them
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
-- [ ] Saved sounds: a track's voice, EQ and gain under a name, used in another song
+- [x] Saved sounds: a track's voice, EQ and gain under a name, used in another song (`bun run sound`). An FM sound from one JukeBox song plays in another, and `play` picks it up while looping
+- [ ] Listen to a saved sound in another song
+- [ ] Save sounds that need a file: SoundFonts and slices
 - [ ] Richer presets (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second way to write songs, a "ruleset" (small tracker, step grid or pattern text) + one modifier (groove or transpose)
 

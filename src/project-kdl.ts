@@ -12,6 +12,7 @@ import {
 	type ProjectSample,
 	type ProjectSoundFont,
 	type ProjectTrack,
+	type ProjectVoice,
 } from "./project.ts";
 
 export const HEADER = "gritforge-project";
@@ -78,13 +79,27 @@ function clipBlock(id: string, clip: ProjectPattern): string[] {
 	];
 }
 
+export function voiceLine({ moduleId, params }: ProjectVoice): string {
+	const knobs = Object.keys(params)
+		.sort()
+		.map((k) => `${ident(k)}=${num(params[k]!, `voice.${k}`)}`);
+	return ["voice", JSON.stringify(moduleId), ...knobs].join(" ");
+}
+
+export function bandLines(eq: EqBand[]): string[] {
+	return eq.map((band) => {
+		const values = EQ_KEYS[band.type].flatMap((k) => {
+			const v = (band as Record<string, unknown>)[k];
+			return v === undefined ? [] : [`${k}=${num(v as number, `${band.type}.${k}`)}`];
+		});
+		return [band.type, ...values].join(" ");
+	});
+}
+
 function trackBlock(t: ProjectTrack): string[] {
 	if (t.pattern && t.placements && t.placements.length > 0) {
 		throw new RangeError("track cannot specify both inline pattern and clip placements");
 	}
-	const params = Object.keys(t.voice.params)
-		.sort()
-		.map((k) => `${ident(k)}=${num(t.voice.params[k], `voice.${k}`)}`);
 	const headParts = ["track"];
 	if (t.name !== undefined) headParts.push(JSON.stringify(t.name));
 	if (t.gain !== undefined) headParts.push(`gain=${num(t.gain, "track.gain")}`);
@@ -92,16 +107,10 @@ function trackBlock(t: ProjectTrack): string[] {
 	if (t.soundfont !== undefined) headParts.push(`soundfont=${JSON.stringify(t.soundfont)}`);
 	if (t.sample !== undefined) headParts.push(`sample=${JSON.stringify(t.sample)}`);
 	const head = `${headParts.join(" ")} {`;
-	const body: string[] = [`${INDENT}${["voice", JSON.stringify(t.voice.moduleId), ...params].join(" ")}`];
+	const body: string[] = [`${INDENT}${voiceLine(t.voice)}`];
 	if (t.eq) {
 		body.push(`${INDENT}eq {`);
-		for (const band of t.eq) {
-			const values = EQ_KEYS[band.type].flatMap((k) => {
-				const v = (band as Record<string, unknown>)[k];
-				return v === undefined ? [] : [`${k}=${num(v as number, `${band.type}.${k}`)}`];
-			});
-			body.push(`${INDENT}${INDENT}${[band.type, ...values].join(" ")}`);
-		}
+		for (const line of bandLines(t.eq)) body.push(`${INDENT}${INDENT}${line}`);
 		body.push(`${INDENT}}`);
 	}
 	if (t.pattern) {

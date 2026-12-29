@@ -105,6 +105,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `dsp/src/bin/bench.rs`: Purpose: native timing of the dumped stress workload.
 - `src/render-project.test.ts`: Purpose: project renderer tests, including edited v1 JSON.
 - `src/invariants.test.ts`: Purpose: seeded fast-check invariants for KDL round-trip and TS block rendering across the full voice registry, plus WASM parity for voices implemented in both backends.
+- `src/sound.ts`: Purpose: take the sound of a track out of one song and put it in a track of another.
+- `src/sound-cli.ts`: Purpose: save the sound of a track under a name, and use it in a track of any song.
+- `src/sound.test.ts`: Purpose: check that a sound saved from one song plays the same in another, and that nothing else there changes.
 - `src/song-edit.ts`: Purpose: move, copy, add and delete clips in a song's text, leaving every other character alone.
 - `src/song-edit.test.ts`: Purpose: check that clip edits change one clip and keep comments, spacing and everything else.
 - `src/song-file.ts`: Purpose: open a song file with everything a render needs, or list its problems with line numbers.
