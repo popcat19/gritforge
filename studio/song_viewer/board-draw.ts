@@ -9,11 +9,12 @@ const { base00, base01, base02, base04, base05, base06, base07 } = colors as Rec
 /** Sizes on the surface, in pixels at zoom 1. */
 export const BAR_WIDTH = 192;
 export const KEY = 8;
-const NAME = 24, HEAD = 16, GAP = 16;
+/** Each row is a PMD card: 8 around, corners of 16, and 8 for what lies inside. */
+const PAD = 8, NAME = 32, HEAD = 16, GAP = 16;
 /** Piano keys stand before the song starts, and stay at the edge once that is out of view. */
 export const KEYS_WIDE = 32;
 
-/** `track` is -1 for the spectrum. `top` is where its name starts, `body` where its clips start. */
+/** `track` is -1 for the spectrum. `top` is where its island starts, `body` where its clips start. */
 export type Lane = { track: number; top: number; body: number; height: number; low: number; high: number };
 export type Board = { lanes: Lane[]; width: number; height: number };
 /** The surface point in the top left corner below the bar numbers, and the zoom. */
@@ -21,10 +22,10 @@ export type Camera = { x: number; y: number; scale: number };
 export type Pick = { track: number; block: number };
 
 export function layBoard(picture: Picture): Board {
-	const lanes: Lane[] = [{ track: -1, top: 0, body: NAME, height: NAME + BANDS, low: 0, high: 0 }];
-	let top = NAME + BANDS + GAP;
+	const lanes: Lane[] = [{ track: -1, top: 0, body: NAME, height: NAME + BANDS + PAD, low: 0, high: 0 }];
+	let top = NAME + BANDS + PAD + GAP;
 	picture.tracks.forEach((track, i) => {
-		const { low, high } = pitchRange(track, 5), height = NAME + HEAD + (high - low + 1) * KEY;
+		const { low, high } = pitchRange(track, 5), height = NAME + HEAD + (high - low + 1) * KEY + PAD;
 		lanes.push({ track: i, top, body: top + NAME, height, low, high });
 		top += height + GAP;
 	});
@@ -46,23 +47,38 @@ export function drawBoard(canvas: HTMLCanvasElement, picture: Picture, board: Bo
 	const tickAt = (x: number) => ((x / scale + camera.x) / BAR_WIDTH) * BAR;
 	const from = Math.max(0, tickAt(0)), span = { from, length: Math.min(picture.length, tickAt(width)) - from };
 	const area = { left: across(from), width: across(from + span.length) - across(from) };
+	const key = KEY * scale, start = across(0), end = across(picture.length), pad = Math.min(PAD, PAD * scale);
+	// Makes room for the piano keys little by little, so zooming does not jump.
+	const edge = start - pad - Math.max(0, Math.min(1, (key - 8) / 2)) * (KEYS_WIDE + 2);
+	const islands = new Path2D();
+	for (const lane of board.lanes) islands.roundRect(edge, down(lane.top), end + pad - edge, lane.height * scale, Math.min(16, 16 * scale));
+	g.fillStyle = base01!;
+	g.fill(islands);
+	g.save();
+	g.clip(islands);
 	if (span.length > 0) drawBars(g, span, area, height);
+	g.restore();
 
 	for (const lane of board.lanes) {
-		const top = down(lane.top), body = down(lane.body), bottom = down(lane.top + lane.height);
+		const top = down(lane.top), body = down(lane.body), bottom = down(lane.top + lane.height - PAD);
 		if (bottom < RULER || top > height) continue;
 		const track = picture.tracks[lane.track], color = track ? trackColor(picture, lane.track) : base06!;
 		if (!track) {
-			g.fillStyle = base01!;
-			g.fillRect(across(0), body, across(picture.length) - across(0), bottom - body);
+			g.save();
+			g.beginPath();
+			g.roundRect(start, body, end - start, bottom - body, Math.min(8, 8 * scale));
+			g.clip();
+			g.fillStyle = base00!;
+			g.fill();
 			if (sound?.bytes.length && span.length > 0) {
-				const start = seconds(span.from) * FRAMES_PER_SECOND, frames = seconds(span.length) * FRAMES_PER_SECOND;
-				const first = Math.floor(start), count = Math.ceil(start + frames) - first + 1, image = paintLoudness(sound, first, count);
+				const begin = seconds(span.from) * FRAMES_PER_SECOND, frames = seconds(span.length) * FRAMES_PER_SECOND;
+				const first = Math.floor(begin), count = Math.ceil(begin + frames) - first + 1, image = paintLoudness(sound, first, count);
 				const shrunk = image.width / count;
-				g.drawImage(image, (start - first) * shrunk, 0, frames * shrunk, BANDS, area.left, body, area.width, bottom - body);
+				g.drawImage(image, (begin - first) * shrunk, 0, frames * shrunk, BANDS, area.left, body, area.width, bottom - body);
 			}
+			g.restore();
 		} else {
-			const key = KEY * scale, notes = body + HEAD * scale;
+			const notes = body + HEAD * scale;
 			track.blocks.forEach((block, i) => {
 				const x = across(block.at), w = across(block.at + block.length) - x;
 				if (x > width || x + w < 0) return;
@@ -83,14 +99,14 @@ export function drawBoard(canvas: HTMLCanvasElement, picture: Picture, board: Bo
 				g.restore();
 			});
 			g.fillStyle = base00!;
-			for (const [start, length, pitch] of track.notes) {
-				const x = across(start);
+			for (const [at, length, pitch] of track.notes) {
+				const x = across(at);
 				if (x > width) break;
-				const w = Math.max(1, across(start + length) - x - 1);
+				const w = Math.max(1, across(at + length) - x - 1);
 				if (x + w >= 0) g.fillRect(x, notes + (lane.high - pitch) * key, w, Math.max(1, key - 1));
 			}
 			if (key >= 10 && track.sound !== "slices") {
-				const x = Math.max(0, across(0) - KEYS_WIDE - 2);
+				const x = Math.max(0, start - KEYS_WIDE - 2);
 				for (let pitch = lane.low; pitch <= lane.high; pitch++) {
 					const y = notes + (lane.high - pitch) * key, black = [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
 					g.fillStyle = black ? base02! : base06!;
@@ -103,9 +119,9 @@ export function drawBoard(canvas: HTMLCanvasElement, picture: Picture, board: Bo
 		// Names stay on screen while their row does.
 		if (bottom - top < 14) continue;
 		const name = track?.name ?? (sound ? "Spectrum" : "Spectrum · making the sound"), above = NAME * scale >= 14;
-		const x = Math.max(8, across(0) + 6), y = above ? (top + body) / 2 : Math.max(RULER + 8, top + 8);
+		const x = Math.max(8, start + 6), y = above ? (top + body) / 2 : Math.max(RULER + 8, top + 8);
 		if (!above) {
-			g.fillStyle = base00!;
+			g.fillStyle = base01!;
 			g.beginPath();
 			g.roundRect(x - 4, y - 8, g.measureText(name).width + 8, 16, 8);
 			g.fill();

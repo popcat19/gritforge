@@ -27,7 +27,7 @@ let playWhenReady = false;
 const seconds = (ticks: number) => ticksToSeconds(ticks, PPQ, picture.tempo);
 /** Room for the surface: below the bar numbers and above the dock. */
 const room = () => ({ width: canvas.clientWidth, height: Math.max(1, dock.offsetTop - RULER) });
-const MOST = 6, MARGIN = KEYS_WIDE + 8;
+const MOST = 6, MARGIN = KEYS_WIDE + 16;
 const fitting = (width: number, height: number) => Math.min((room().width - 2 * MARGIN) / width, (room().height - 2 * MARGIN) / height);
 
 const draw = () => {
