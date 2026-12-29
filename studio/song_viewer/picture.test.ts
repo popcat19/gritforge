@@ -28,6 +28,7 @@ test("blocks and notes sit where the song places them, with their line in the fi
 	expect(tracks[0]).toEqual({
 		name: "Lead",
 		sound: "sine",
+		kind: "keys",
 		silent: false,
 		line: 7,
 		blocks: [
@@ -37,6 +38,24 @@ test("blocks and notes sit where the song places them, with their line in the fi
 		notes: [[0, 480, 60], [960, 480, 60]],
 	});
 	expect(tracks[1]).toMatchObject({ name: "Lost", silent: true, line: 12, notes: [[10, 20, 40]] });
+});
+
+test("only tracks whose pitches mean the same share a kind", () => {
+	const kinds = (voices: string[]) => {
+		const text = `gritforge-project version=1 tempo=120
+sample "a" path="a.wav" slices=4
+sample "b" path="b.wav" slices=4
+${voices.map((v) => `track ${v}; pattern length=960 {}; }`).join("\n")}`;
+		return makePicture(parseProjectKdl(text), text).tracks.map((t) => t.kind);
+	};
+	const [sine, lost, kick, noise, kit, piano, a, again, b] = kinds([
+		'{ voice "sine"', '{ voice "not-installed"', '{ voice "kick"', '{ voice "jukebox-noise"', '{ voice "sf2" channel=9', '{ voice "sf2"',
+		'sample="a" { voice "slices"', 'sample="a" { voice "slices"', 'sample="b" { voice "slices"',
+	]);
+	expect([lost, piano]).toEqual([sine, sine]);
+	expect([noise, kit]).toEqual([kick, kick]);
+	expect(again).toBe(a!);
+	expect(new Set([sine, kick, a, b]).size).toBe(4);
 });
 
 test("a tone is loudest in its own band, only while it plays", () => {

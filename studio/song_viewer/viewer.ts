@@ -36,9 +36,28 @@ let track = 0;
 /** What was tapped, as places in the current track's lists. -1 is nothing. `spot` is an empty bar, in ticks. */
 const NOTHING = { block: -1, note: -1, spot: -1 };
 let chosen = NOTHING;
+/** Counts taps on Song, so a save that comes back late does not undo a newer choice. */
+let taps = 0;
 /** Missing when the server only shows songs. */
 let edits: SongAnswer["edits"];
 let saving = false;
+/** Edits pressed while another one is saving. A tap on Song in between drops those meant for the clip chosen before. */
+let waiting: { press: () => void; taps: number; track: number; history: boolean }[] = [];
+/** Says so at once, not at the next repaint. */
+function setSaving(next: boolean) {
+	saving = next;
+	get("#edit").ariaBusy = String(next);
+}
+function inTurn(press: () => void, history = false) {
+	if (saving) waiting.push({ press, taps, track, history });
+	else press();
+}
+function nextInTurn() {
+	while (!saving && waiting.length) {
+		const next = waiting.shift()!;
+		if (next.history || (next.taps === taps && next.track === track)) next.press();
+	}
+}
 /** How far a finger has pulled the chosen block, in ticks. */
 let pulled = 0;
 /** The one place in the song. Playing moves it, and moving it moves the sound. */
@@ -150,7 +169,7 @@ function paint() {
 
 	drawSong(canvasOf("song"), pulled ? withPull() : picture, span.song, track, downOf("song"), chosen.block, chosen.spot);
 	showEdits();
-	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"), chosen.note);
+	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"), chosen.note, ghosts);
 	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick, downOf("spectrum"));
 	for (const p of DRAWN) {
 		const area = areaOf(p), view = spanOf(p), head = section[p].querySelector<HTMLElement>(".playhead")!;
@@ -319,6 +338,15 @@ function setLoop(next: boolean) {
 	get("#loop").setAttribute("aria-pressed", String(next));
 }
 
+/** On unless turned off in this browser, as in JukeBox. */
+let ghosts = localStorage.getItem("ghosts") !== "off";
+function setGhosts(next: boolean) {
+	ghosts = next;
+	localStorage.setItem("ghosts", next ? "on" : "off");
+	get("#ghosts").setAttribute("aria-pressed", String(next));
+	draw();
+}
+
 const besides = (by: number) => PANELS[Math.max(0, Math.min(PANELS.length - 1, PANELS.indexOf(panel) + by))]!;
 
 const commands: Record<Command, () => void> = {
@@ -340,14 +368,15 @@ const commands: Record<Command, () => void> = {
 	shorter: () => zoom(1, 1 / 1.5),
 	taller: () => zoom(1, 1.5),
 	split: nextShare,
+	ghosts: () => setGhosts(!ghosts),
 	loop: () => setLoop(!audio.loop),
 	play,
-	earlier: () => nudge(-1),
-	later: () => nudge(1),
-	copy: copyBlock,
-	delete: deleteBlock,
-	undo: () => save("undo"),
-	redo: () => save("redo"),
+	earlier: () => inTurn(() => nudge(-1)),
+	later: () => inTurn(() => nudge(1)),
+	copy: () => inTurn(copyBlock),
+	delete: () => inTurn(deleteBlock),
+	undo: () => inTurn(() => save("undo"), true),
+	redo: () => inTurn(() => save("redo"), true),
 	overview: () => setOverview(!overview),
 };
 
@@ -360,7 +389,8 @@ function showHints() {
 	const main = overview || panel === "songs" ? "open" : panel === "song" ? "notes" : "play";
 	const does = [main, "back", "panels", "zoom", "height", "split", "loop", "play", overview ? "close all" : "see all"];
 	const editing = edits && kind === "keyboard" && panel === "song" && !overview ? [", . move", "D copy", "Del delete", "Ctrl Z undo"] : [];
-	set(get("#hints"), [...editing, ...NAMES[kind].map((name, i) => `${name} ${does[i]}`)].join(" · "));
+	const ghostly = kind === "keyboard" && panel === "notes" && !overview ? ["G ghosts"] : [];
+	set(get("#hints"), [...editing, ...ghostly, ...NAMES[kind].map((name, i) => `${name} ${does[i]}`)].join(" · "));
 }
 
 function run(command: Command, from: InputKind) {
@@ -427,6 +457,7 @@ function take(answer: SongAnswer): boolean {
 	const fresh = version === -1;
 	version = answer.version;
 	const whole = span.song.length >= picture.length;
+	const kept = fresh ? undefined : picture.tracks[track]?.blocks[chosen.block];
 	picture = answer.picture;
 	picture.length = Math.max(1, picture.length);
 	if (fresh || whole) span.song.length = picture.length;
@@ -437,8 +468,8 @@ function take(answer: SongAnswer): boolean {
 	if (fresh) for (const p of DRAWN) down[p] = { zoom: 1, from: 0 };
 	hold(span.song);
 	hold(span.near);
-	// A save can move notes, so the old choice may now be another one.
-	chosen = NOTHING;
+	// A save can move notes, so the old choice may now be another one. A clip is the same one if it kept its name and place.
+	chosen = { ...NOTHING, block: kept ? (picture.tracks[track]?.blocks.findIndex((b) => b.name === kept.name && b.at === kept.at) ?? -1) : -1 };
 	pulled = 0;
 	pickTrack(track, fresh);
 	if (fresh) {
@@ -457,8 +488,8 @@ function editable(): number {
 
 async function save(edit: ClipEdit | "undo" | "redo") {
 	if (!edits || saving) return;
-	const id = open;
-	saving = true;
+	const id = open, asked = taps, from = track;
+	setSaving(true);
 	draw();
 	try {
 		const response = await fetch(`/songs/${encodeURIComponent(id)}/edits`, {
@@ -469,6 +500,7 @@ async function save(edit: ClipEdit | "undo" | "redo") {
 		if (id !== open) return;
 		if (!response.ok) {
 			const message = await response.text();
+			waiting = [];
 			await loadSong();
 			return showProblem(`Not saved: ${message}`);
 		}
@@ -476,16 +508,19 @@ async function save(edit: ClipEdit | "undo" | "redo") {
 		if (id !== open) return;
 		const removed = edit !== "undo" && edit !== "redo" && edit.kind === "delete" ? picture.tracks[edit.track]?.blocks[edit.place] : undefined;
 		const changed = take(answer);
-		if (place >= 0) chosen = { ...NOTHING, block: place };
-		else if (removed) chosen = { ...NOTHING, spot: Math.floor(removed.at / BAR) * BAR };
+		const same = asked === taps && from === track;
+		if (same && place >= 0) chosen = { ...NOTHING, block: place };
+		else if (same && removed) chosen = { ...NOTHING, spot: Math.floor(removed.at / BAR) * BAR };
 		// Not waited for: the next edit need not wait for the sound of this one.
 		if (changed) loadSound();
 	} catch (error) {
+		waiting = [];
 		report(error);
 	} finally {
-		saving = false;
+		setSaving(false);
 		pulled = 0;
 		draw();
+		nextInTurn();
 	}
 }
 
@@ -547,7 +582,8 @@ function showEdits() {
 	for (const { made, command } of editButtons) {
 		const history = command === "undo" || command === "redo";
 		made.hidden = !history && !block;
-		made.disabled = saving || (history && edits[command] === 0);
+		// While saving, the count is about to change, so the press waits for it.
+		made.disabled = !saving && history && edits[command] === 0;
 	}
 	adder.hidden = !adding;
 	adder.disabled = saving;
@@ -569,6 +605,7 @@ function openSong(id: string) {
 		audio.removeAttribute("src");
 		sound = undefined;
 		edits = undefined;
+		waiting = [];
 		playWhenReady = false;
 		open = id;
 		version = -1;
@@ -637,6 +674,7 @@ for (const p of PANELS) {
 				return draw();
 			}
 			if (p !== "song") return;
+			taps++;
 			const { from, length } = downOf(p), row = Math.floor((from + ((y - RULER) / heights(p).room) * length) * picture.tracks.length);
 			if (row >= picture.tracks.length) return;
 			pickTrack(row);
@@ -715,6 +753,8 @@ get("#full").addEventListener("click", () => {
 document.addEventListener("fullscreenchange", () => get("#full").setAttribute("aria-pressed", String(!!document.fullscreenElement)));
 get("#loop").addEventListener("click", commands.loop);
 setLoop(true);
+get("#ghosts").addEventListener("click", commands.ghosts);
+setGhosts(ghosts);
 get("#overview").addEventListener("click", () => setOverview(!overview));
 for (const [text, name, command] of [["−", "Zoom out", "less"], ["+", "Zoom in", "more"]] as const) {
 	const made = button(text, () => commands[command]());

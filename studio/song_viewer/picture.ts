@@ -3,16 +3,24 @@
 import { getLocation, parse } from "@bgotink/kdl";
 import { PPQ } from "../../src/kernel.ts";
 import { findVoiceModule } from "../../src/modules/registry.ts";
-import { resolveTrackPattern, type Project } from "../../src/project.ts";
+import { resolveTrackPattern, type Project, type ProjectTrack } from "../../src/project.ts";
 
 /** Songs do not store a meter yet, so every bar is drawn as 4 beats. */
 export const BAR = 4 * PPQ;
 
 export type Block = { name: string; at: number; length: number; line?: number };
 export type PictureNote = [start: number, length: number, pitch: number];
-export type PictureTrack = { name: string; sound: string; silent: boolean; inline?: true; line?: number; blocks: Block[]; notes: PictureNote[] };
+/** Tracks of one `kind` mean the same thing by a pitch, so their notes can be compared. */
+export type PictureTrack = { name: string; sound: string; kind: string; silent: boolean; inline?: true; line?: number; blocks: Block[]; notes: PictureNote[] };
 /** `clips` are the names a track can place. An `inline` track holds its own notes and places none. */
 export type Picture = { tempo: number; length: number; clips: string[]; tracks: PictureTrack[] };
+
+const DRUMS = ["kick", "snare", "hat", "jukebox-noise", "jukebox-drumset"];
+function kindOf({ voice: { moduleId, params }, sample }: ProjectTrack): string {
+	if (moduleId === "slices") return `slices of ${sample}`;
+	const drums = moduleId === "sf2" ? params.channel === 9 || params.bank === 128 : DRUMS.includes(moduleId);
+	return drums ? "drums" : "keys";
+}
 
 /** `text` is the KDL that `project` was read from. */
 export function makePicture(project: Project, text: string): Picture {
@@ -33,6 +41,7 @@ export function makePicture(project: Project, text: string): Picture {
 		return {
 			name: track.name ?? `${moduleId} ${i + 1}`,
 			sound: moduleId,
+			kind: kindOf(track),
 			silent: moduleId !== "sf2" && !findVoiceModule(moduleId),
 			...(!blocks && { inline: true as const }),
 			line,

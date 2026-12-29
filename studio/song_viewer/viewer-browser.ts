@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Page, type Route } from "playwright-core";
 import { serve } from "./server.ts";
 
 const root = join(import.meta.dir, "../..");
@@ -49,6 +49,21 @@ async function keyboard(page: Page) {
 	await placeHas(page, "Bass fm-ratio");
 	const line = /line (\d+)/.exec(await page.locator("#title").innerText())![1]!;
 	assert.match(readFileSync(file, "utf8").split("\n")[Number(line) - 1]!, /place clip="bass"/);
+	await page.keyboard.press("Enter");
+	await panelIs(page, "notes");
+	await inView(page);
+	const ghost = () => page.locator("#ghosts").getAttribute("aria-pressed");
+	await page.keyboard.press("g");
+	assert.equal(await ghost(), "false");
+	await page.reload();
+	await placeHas(page, "Pluck fm-ratio");
+	assert.equal(await ghost(), "false", "the choice survives a reload");
+	await page.keyboard.press("g");
+	assert.equal(await ghost(), "true");
+	await soundReady(page);
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.press("ArrowDown");
+	await placeHas(page, "bar 2.1");
 	await page.keyboard.press("Enter");
 	await panelIs(page, "notes");
 	await inView(page);
@@ -238,6 +253,25 @@ async function choosing(page: Page) {
 	assert.equal((await place(page)).split(" · ")[0], where, "choosing a note keeps the place");
 }
 
+/** The third track of demo-fm4 plays the same bars as the fourth, and both are melodic. */
+async function ghosts(page: Page) {
+	const button = page.locator("#ghosts"), picture = () => page.locator("#notes canvas").evaluate((n) => (n as HTMLCanvasElement).toDataURL());
+	const settled = async () => {
+		await page.waitForTimeout(100);
+		return picture();
+	};
+	assert.equal(await button.getAttribute("aria-pressed"), "true", "ghost notes start on");
+	const where = await place(page), on = await settled();
+	if (shots) await page.screenshot({ path: `${shots}/ghosts-${page.viewportSize()!.width}.png` });
+	await button.tap();
+	assert.equal(await button.getAttribute("aria-pressed"), "false");
+	const off = await settled();
+	assert.notEqual(off, on, "ghost notes disappear");
+	await button.tap();
+	assert.equal(await settled(), on, "and come back");
+	assert.equal(await place(page), where);
+}
+
 async function split(page: Page) {
 	await page.locator("#tabs [data-panel=song]").tap();
 	await inView(page);
@@ -278,6 +312,7 @@ async function touch(page: Page) {
 	await until("Play plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop");
 	await page.locator("#play").tap();
 	await choosing(page);
+	await ghosts(page);
 	await split(page);
 	await gestures(page);
 }
@@ -286,7 +321,7 @@ const undoButton = (page: Page) => page.getByRole("button", { name: "Undo" });
 async function editing(page: Page) {
 	const text = readFileSync(file, "utf8");
 	const saved = (what: string, wanted: string) => until(what, async () => readFileSync(file, "utf8") === wanted);
-	const idle = () => until("the save is back", () => undoButton(page).isEnabled());
+	const idle = () => until("the save is back", async () => (await page.locator("#edit").getAttribute("aria-busy")) === "false");
 	const title = (start: string) => until(`title starts with ${start}`, async () => (await page.locator("#title").innerText()).startsWith(start));
 	const press = async (name: string) => {
 		await idle();
@@ -316,7 +351,24 @@ async function editing(page: Page) {
 	await press("Undo");
 	await saved("undo again", text);
 
+	// A tap on another clip counts even while a save is still on its way back.
+	const slow = async (route: Route) => {
+		const response = await route.fetch();
+		await Bun.sleep(400);
+		await route.fulfill({ response });
+	};
+	await idle();
+	await page.route(/\/songs\/demo-fm4(\/edits)?$/, slow);
+	await page.touchscreen.tap(...at(0.5, 0));
+	await page.getByRole("button", { name: "Move later" }).tap();
+	await saved("a slow save", moved);
 	await page.touchscreen.tap(...at(0.5, 1));
+	await page.waitForTimeout(1000);
+	await title("bass at bar 1.1");
+	await press("Undo");
+	await saved("undo a slow save", text);
+	await page.waitForTimeout(1000);
+	await page.unroute(/\/songs\/demo-fm4(\/edits)?$/, slow);
 	await title("bass at bar 1.1");
 	await page.getByRole("button", { name: "Copy clip" }).tap();
 	const line = '    place clip="bass" at=0\n';
@@ -348,10 +400,7 @@ async function editing(page: Page) {
 
 async function editKeys(page: Page) {
 	const text = readFileSync(file, "utf8");
-	const saved = async (what: string, wanted: string) => {
-		await until(what, async () => readFileSync(file, "utf8") === wanted);
-		await until("the save is back", () => page.locator("#edit button").evaluateAll((all) => all.some((n) => !(n as HTMLButtonElement).disabled)));
-	};
+	const saved = (what: string, wanted: string) => until(what, async () => readFileSync(file, "utf8") === wanted);
 	const moved = text.replace('clip="pluck" at=0', 'clip="pluck" at=3840');
 	await page.keyboard.press(".");
 	await saved(". moves the clip", moved);
@@ -361,6 +410,11 @@ async function editKeys(page: Page) {
 	await saved("undo", moved);
 	await page.keyboard.press("Control+Shift+z");
 	await saved("redo", text);
+	// Faster than any save: every press still counts, in order.
+	for (const key of [".", ".", ".", "Control+z"]) await page.keyboard.press(key);
+	await saved("quick presses", text.replace('clip="pluck" at=0', 'clip="pluck" at=7680'));
+	for (const key of ["Control+z", "Control+z"]) await page.keyboard.press(key);
+	await saved("quick undo", text);
 }
 
 type Size = { width: number; height: number };

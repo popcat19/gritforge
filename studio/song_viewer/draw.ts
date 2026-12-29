@@ -150,7 +150,7 @@ export const noteRange = (track: PictureTrack | undefined) => {
 const KEYS = 44;
 export const noteArea = (width: number): Area => ({ left: KEYS, width: width - KEYS });
 
-export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down, chosen: number) {
+export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down, chosen: number, ghosts: boolean) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
 	const track = picture.tracks[current];
 	if (!track) return;
@@ -190,6 +190,20 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 	g.beginPath();
 	g.rect(area.left, RULER, area.width, height);
 	g.clip();
+	if (ghosts) {
+		// Slim and faded like in JukeBox, so they never pass for notes of this track.
+		const size = Math.max(2, step * 0.38);
+		g.globalAlpha = 0.55;
+		picture.tracks.forEach((other, i) => {
+			if (i === current || other.kind !== track.kind) return;
+			g.fillStyle = trackColor(picture, i);
+			for (const [start, length, pitch] of other.notes) {
+				const x = place(start, span, area), w = Math.max(3, (length / span.length) * area.width - 1), y = top + (high - pitch + 0.5) * step;
+				if (x <= width && x + w >= area.left && y + size > RULER && y - size < height) g.fillRect(x, y - size / 2, w, size);
+			}
+		});
+		g.globalAlpha = 1;
+	}
 	track.notes.forEach(([start, length, pitch], i) => {
 		const x = place(start, span, area), w = Math.max(3, (length / span.length) * area.width - 1);
 		if (x > width || x + w < area.left) return;
