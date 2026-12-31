@@ -1,7 +1,7 @@
 // Purpose: draw the song, note and spectrum panels on canvases. LLM-built.
 
 import tokens from "pmd-base16/tokens.json";
-import { heatColors } from "./heat.ts";
+import { heatColors, rampColors } from "./heat.ts";
 import { BANDS, FRAMES_PER_SECOND, KEY_COUNT, LOW_KEY, STEPS, bandAt } from "./loudness.ts";
 import { PPQ } from "../../src/kernel.ts";
 import { BAR, type Picture, type PictureTrack } from "./picture.ts";
@@ -151,7 +151,7 @@ export const noteRange = (track: PictureTrack | undefined) => {
 const KEYS = 44;
 export const noteArea = (width: number): Area => ({ left: KEYS, width: width - KEYS });
 
-export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down, chosen: number, ghosts: boolean) {
+export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down, chosen: number, ghosts: boolean, sound?: Loudness, seconds: (tick: number) => number = () => 0) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
 	const track = picture.tracks[current];
 	if (!track) return;
@@ -182,6 +182,14 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 			g.fillStyle = sliced && !played ? base05! : base00!;
 			g.fillText(sliced ? String(pitch) : pitchName(track, pitch), sliced ? 6 : 20, y + step / 2);
 		}
+	}
+	// Only keys have a place on the pitch scale. Slices and drum kits number their sounds.
+	const glowing = !!sound?.bytes.length && track.kind === "keys";
+	if (glowing) {
+		// Keeps the lighter of the two, so quiet places still show the rows.
+		g.globalCompositeOperation = "lighten";
+		drawLoudness(g, sound, glow, span, seconds, 0, BANDS, area, top + (high - (LOW_KEY + KEY_COUNT - 1)) * step, KEY_COUNT * step);
+		g.globalCompositeOperation = "source-over";
 	}
 	// Rows scroll below the bar numbers.
 	g.fillStyle = base00!;
@@ -215,7 +223,14 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 		if (y + step <= RULER) g.rect(x, RULER, w, 3);
 		else if (y >= height) g.rect(x, height - 3, w, 3);
 		else g.roundRect(x, y, w, Math.max(3, step - 1), Math.min(4, step / 3));
-		g.fill();
+		if (glowing && i !== note) {
+			g.globalAlpha = 0.3;
+			g.fill();
+			g.globalAlpha = 1;
+			g.strokeStyle = g.fillStyle;
+			g.lineWidth = 1.5;
+			g.stroke();
+		} else g.fill();
 		if (i === chosen) {
 			g.strokeStyle = base07!;
 			g.lineWidth = 3;
@@ -225,17 +240,19 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 	g.restore();
 }
 
-/** The song's loudness, its loudest byte, and the part of it last painted. */
-export type Loudness = { bytes: Uint8Array; most: number; painted?: { from: number; count: number; canvas: OffscreenCanvas } };
+/** The song's loudness, its loudest byte, and the part of it last painted in each set of colours. */
+export type Loudness = { bytes: Uint8Array; most: number; painted: Map<Uint8Array, { from: number; count: number; canvas: OffscreenCanvas }> };
 const heat = heatColors(base00!);
+/** One hue, and never as light as a playing note. */
+const glow = rampColors([base00!, base00!, base02!, base03!, base04!, base05!]);
 /** The loudest moment of a song is the hottest colour, so quiet songs show as much. */
 const heatAt = (level: number, most: number) => 3 * Math.round((255 * level) / Math.max(1, most));
 // Phones refuse much wider pictures, and no screen shows more.
 const WIDEST = 4096;
 
 /** One pixel per band, and per frame unless there are too many of those. Only repainted when the view moves. */
-function paintLoudness(sound: Loudness, from: number, count: number): OffscreenCanvas {
-	const { bytes, painted } = sound;
+function paintLoudness(sound: Loudness, colors: Uint8Array, from: number, count: number): OffscreenCanvas {
+	const { bytes } = sound, painted = sound.painted.get(colors);
 	if (painted?.from === from && painted.count === count) return painted.canvas;
 	const each = Math.ceil(count / WIDEST), width = Math.ceil(count / each);
 	const image = new ImageData(width, BANDS), { data } = image;
@@ -245,16 +262,25 @@ function paintLoudness(sound: Loudness, from: number, count: number): OffscreenC
 			for (let f = 0; f < each; f++) level = Math.max(level, bytes[(from + x * each + f) * BANDS + b] ?? 0);
 			const at = ((BANDS - 1 - b) * width + x) * 4;
 			const color = heatAt(level, sound.most);
-			data[at] = heat[color]!;
-			data[at + 1] = heat[color + 1]!;
-			data[at + 2] = heat[color + 2]!;
+			data[at] = colors[color]!;
+			data[at + 1] = colors[color + 1]!;
+			data[at + 2] = colors[color + 2]!;
 			data[at + 3] = 255;
 		}
 	}
 	const canvas = new OffscreenCanvas(width, BANDS);
 	canvas.getContext("2d")!.putImageData(image, 0, 0);
-	sound.painted = { from, count, canvas };
+	sound.painted.set(colors, { from, count, canvas });
 	return canvas;
+}
+
+/** `firstBand` and `bands` count from the top of the picture. */
+function drawLoudness(g: CanvasRenderingContext2D, sound: Loudness, colors: Uint8Array, span: Span, seconds: (tick: number) => number, firstBand: number, bands: number, area: Area, top: number, height: number) {
+	const from = seconds(span.from) * FRAMES_PER_SECOND, frames = seconds(span.length) * FRAMES_PER_SECOND;
+	const first = Math.floor(from), count = Math.ceil(from + frames) - first + 1, image = paintLoudness(sound, colors, first, count);
+	const shrunk = image.width / count;
+	g.imageSmoothingEnabled = true;
+	g.drawImage(image, (from - first) * shrunk, firstBand, frames * shrunk, bands, area.left, top, area.width, height);
 }
 
 const PITCH_MARKS = [[100, "100"], [300, "300"], [1000, "1k"], [3000, "3k"], [10000, "10k"]] as const;
@@ -277,11 +303,7 @@ export function drawSpectrum(
 		g.fillText("Making the sound", 12, RULER * 1.5);
 		return;
 	}
-	const from = seconds(span.from) * FRAMES_PER_SECOND, frames = seconds(span.length) * FRAMES_PER_SECOND;
-	const first = Math.floor(from), count = Math.ceil(from + frames) - first + 1, image = paintLoudness(sound, first, count);
-	const shrunk = image.width / count;
-	g.imageSmoothingEnabled = true;
-	g.drawImage(image, (from - first) * shrunk, down.from * BANDS, frames * shrunk, down.length * BANDS, area.left, RULER, area.width, split - RULER);
+	drawLoudness(g, sound, heat, span, seconds, down.from * BANDS, down.length * BANDS, area, RULER, split - RULER);
 
 	const step = (split - RULER) / down.length / KEY_COUNT, top = RULER - down.from * step * KEY_COUNT;
 	g.save();

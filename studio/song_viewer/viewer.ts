@@ -169,7 +169,7 @@ function paint() {
 
 	drawSong(canvasOf("song"), pulled ? withPull() : picture, span.song, track, downOf("song"), chosen.block, chosen.spot);
 	showEdits();
-	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"), chosen.note, ghosts);
+	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"), chosen.note, ghosts, glowing ? sound : undefined, seconds);
 	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick, downOf("spectrum"));
 	for (const p of DRAWN) {
 		const area = areaOf(p), view = spanOf(p), head = section[p].querySelector<HTMLElement>(".playhead")!;
@@ -347,6 +347,15 @@ function setGhosts(next: boolean) {
 	draw();
 }
 
+/** The song's loudness behind the notes. */
+let glowing = localStorage.getItem("glow") !== "off";
+function setGlow(next: boolean) {
+	glowing = next;
+	localStorage.setItem("glow", next ? "on" : "off");
+	get("#glow").setAttribute("aria-pressed", String(next));
+	draw();
+}
+
 const besides = (by: number) => PANELS[Math.max(0, Math.min(PANELS.length - 1, PANELS.indexOf(panel) + by))]!;
 
 const commands: Record<Command, () => void> = {
@@ -369,6 +378,7 @@ const commands: Record<Command, () => void> = {
 	taller: () => zoom(1, 1.5),
 	split: nextShare,
 	ghosts: () => setGhosts(!ghosts),
+	glow: () => setGlow(!glowing),
 	loop: () => setLoop(!audio.loop),
 	play,
 	earlier: () => inTurn(() => nudge(-1)),
@@ -389,7 +399,7 @@ function showHints() {
 	const main = overview || panel === "songs" ? "open" : panel === "song" ? "notes" : "play";
 	const does = [main, "back", "panels", "zoom", "height", "split", "loop", "play", overview ? "close all" : "see all"];
 	const editing = edits && kind === "keyboard" && panel === "song" && !overview ? [", . move", "D copy", "Del delete", "Ctrl Z undo"] : [];
-	const ghostly = kind === "keyboard" && panel === "notes" && !overview ? ["G ghosts"] : [];
+	const ghostly = kind === "keyboard" && panel === "notes" && !overview ? ["G ghosts", "H sound"] : [];
 	set(get("#hints"), [...editing, ...ghostly, ...NAMES[kind].map((name, i) => `${name} ${does[i]}`)].join(" · "));
 }
 
@@ -419,7 +429,7 @@ async function loadSound() {
 		if (audio.src) URL.revokeObjectURL(audio.src);
 		// The whole file is here, so jumping around needs no network.
 		audio.src = URL.createObjectURL(music!);
-		sound = { bytes: data, most: data.reduce((a, b) => Math.max(a, b), 0) };
+		sound = { bytes: data, most: data.reduce((a, b) => Math.max(a, b), 0), painted: new Map() };
 		playWhenReady = false;
 		audio.currentTime = seconds(tick);
 		if (playing) await play();
@@ -755,6 +765,8 @@ get("#loop").addEventListener("click", commands.loop);
 setLoop(true);
 get("#ghosts").addEventListener("click", commands.ghosts);
 setGhosts(ghosts);
+get("#glow").addEventListener("click", commands.glow);
+setGlow(glowing);
 get("#overview").addEventListener("click", () => setOverview(!overview));
 for (const [text, name, command] of [["−", "Zoom out", "less"], ["+", "Zoom in", "more"]] as const) {
 	const made = button(text, () => commands[command]());

@@ -13,6 +13,17 @@ export const HEAT = [
 	[1, 0, 440],
 ] as const;
 
+/** 256 colours as bytes, evenly through `stops`. */
+export function rampColors(stops: readonly string[]): Uint8Array {
+	const out = new Uint8Array(256 * 3), rgb = stops.map(hexToRgb);
+	for (let level = 0; level < 256; level++) {
+		const at = (level / 255) * (rgb.length - 1), i = Math.min(rgb.length - 2, Math.floor(at)), from = rgb[i]!, to = rgb[i + 1]!;
+		const mix = (a: number, b: number) => a + (b - a) * (at - i);
+		out.set([mix(from.r, to.r), mix(from.g, to.g), mix(from.b, to.b)], level * 3);
+	}
+	return out;
+}
+
 /** 256 colours as bytes, red green blue in turn. Silence is `dark`, so it melts into the panel. */
 export function heatColors(dark: string): Uint8Array {
 	const out = new Uint8Array(256 * 3), { r, g, b } = hexToRgb(dark), first = safeOklchToRgb(...HEAT[0]);

@@ -298,6 +298,31 @@ async function ghosts(page: Page) {
 	assert.equal(await place(page), where);
 }
 
+/** The sound sits behind the notes, and hiding it shows the plain rows again. */
+async function glow(page: Page) {
+	const button = page.locator("#glow");
+	/** Share of the note area's pixels that are neither row colour nor grid. */
+	const lit = async () => {
+		await page.waitForTimeout(100);
+		return page.locator("#notes canvas").evaluate((n) => {
+			const canvas = n as HTMLCanvasElement, left = Math.ceil((44 / canvas.clientWidth) * canvas.width), top = Math.ceil((28 / canvas.clientHeight) * canvas.height);
+			const { data } = canvas.getContext("2d")!.getImageData(left, top, canvas.width - left, canvas.height - top);
+			let count = 0;
+			for (let i = 0; i < data.length; i += 4) if (data[i]! > 70) count++;
+			return count / (data.length / 4);
+		});
+	};
+	assert.equal(await button.getAttribute("aria-pressed"), "true", "the sound starts on");
+	const on = await lit();
+	if (shots) await page.screenshot({ path: `${shots}/glow-${page.viewportSize()!.width}.png` });
+	await button.tap();
+	assert.equal(await button.getAttribute("aria-pressed"), "false");
+	const off = await lit();
+	assert(on > off + 0.02, `the sound lights more of the panel: ${on} against ${off}`);
+	await button.tap();
+	assert.equal(await lit(), on, "and comes back");
+}
+
 async function split(page: Page) {
 	await page.locator("#tabs [data-panel=song]").tap();
 	await inView(page);
@@ -339,6 +364,7 @@ async function touch(page: Page) {
 	await page.locator("#play").tap();
 	await choosing(page);
 	await ghosts(page);
+	await glow(page);
 	await split(page);
 	await gestures(page);
 }

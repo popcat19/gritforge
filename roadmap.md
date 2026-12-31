@@ -30,6 +30,7 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Viewer on a phone: scroll and pinch both ways, more room when held sideways
 - [x] FL Studio Mobile ideas in the viewer: song above notes, named solid blocks, piano keys, one top bar, round Play
 - [x] Ghost notes in the viewer: slim faded notes of the other tracks behind the current one, on by default like JukeBox's Show All Channels
+- [x] Sound behind the notes: the spectrum of the whole song in one PMD hue, lined up with the piano keys. Waiting for the owner to look
 - [x] Viewer panels fill the width on every screen and snap, so no neighbour is cut off
 - [x] Sharper viewer spectrum: 3 steps per semitone, piano keys and hot colours on the PMD OKLCH ruler
 - [x] Tried and dropped `/board`, the whole song on one surface. The node canvas is now tried in JukeBox-Exp, branch `node-canvas`, with its own editor and sound
