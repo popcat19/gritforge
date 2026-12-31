@@ -9,10 +9,11 @@ import { withNote } from "./note-drag.ts";
 import { installNoteTool } from "./note-tool.ts";
 import { BAR, type Picture } from "./picture.ts";
 import { createPlayer } from "./player.ts";
+import { installScrollBars } from "./scroll-bars.ts";
 import type { NoteEdit } from "../../src/note-edit.ts";
 import type { ClipEdit } from "../../src/song-edit.ts";
 import { installDrops } from "./file-drop.ts";
-import type { DropAnswer, EditAnswer, SongAnswer, SongName } from "./server.ts";
+import type { BankEdit, DropAnswer, EditAnswer, SongAnswer, SongName } from "./server.ts";
 
 for (const [name, value] of Object.entries(colors)) document.documentElement.style.setProperty(`--${name}`, value);
 
@@ -30,7 +31,11 @@ const canvasOf = (panel: Panel) => section[panel].querySelector("canvas")!;
 const strip = get("#strip"), pair = get("#pair"), divider = get("#split");
 const frameOf = (p: Panel) => (tabOf(p) === "song" ? pair : section[p]);
 // The last frame lands just short of the end, so Play would otherwise resume there.
-const player = createPlayer(() => draw(), () => moveTo(0));
+const player = createPlayer(() => draw(), () => moveTo(0), async (at) => {
+	const answer = await fetch(`/songs/${encodeURIComponent(open)}/tail?at=${at}`);
+	if (!answer.ok) throw new Error(await answer.text());
+	return answer.arrayBuffer();
+});
 
 let songs: SongName[] = [];
 let picked = 0;
@@ -74,6 +79,8 @@ let pulled = 0;
 let tick = 0;
 let sound: Loudness | undefined;
 let soundProblem = "";
+/** The version of the song that is heard. The old sound plays on until the new one is made. */
+let heard = -1;
 let playWhenReady = false;
 const span: Record<"song" | "near", Span> = { song: { from: 0, length: BAR }, near: { from: 0, length: 4 * BAR } };
 
@@ -95,6 +102,20 @@ function keepInView(view: Span) {
 	const unit = view.length < BAR ? PPQ : BAR;
 	if (!inView(view, tick)) view.from = Math.floor(tick / unit) * unit;
 	hold(view);
+}
+
+/** As in JukeBox, following waits this long after the view was touched. */
+const FOLLOW_WAIT = 3000;
+let following = localStorage.getItem("follow") !== "off";
+let touchedAt = -FOLLOW_WAIT, followedAt = 0;
+/** Keeps the place in the middle, except near the ends of the song. Glides over a jump. */
+function centre(view: Span, width: number, seconds: number) {
+	// First along with the song, so only a jump is left to glide over.
+	const before = view.from + Math.max(0, Math.min(view.length, tick - paintedTick));
+	view.from = tick - view.length / 2;
+	hold(view);
+	const away = view.from - before;
+	if ((Math.abs(away) / view.length) * width >= 4) view.from = before + away * Math.min(1, seconds * 10);
 }
 
 const KEY_HEIGHT = 16;
@@ -172,7 +193,12 @@ function paint() {
 		notesWidth = wide;
 	}
 	// Follow the sound out of view, unless the view was already moved elsewhere.
-	for (const view of [span.song, span.near]) if (inView(view, paintedTick)) keepInView(view);
+	const now = performance.now(), follows = following && !player.paused && now - touchedAt >= FOLLOW_WAIT;
+	for (const [p, view] of [["song", span.song], ["notes", span.near]] as const) {
+		if (follows) centre(view, areaOf(p).width, Math.min(0.1, (now - followedAt) / 1000));
+		else if (inView(view, paintedTick)) keepInView(view);
+	}
+	followedAt = now;
 	paintedTick = tick;
 	const note = noteAt(), current = picture.tracks[track];
 	const block = current?.blocks.find((b) => tick >= b.at && tick < b.at + b.length);
@@ -187,9 +213,10 @@ function paint() {
 		head.style.transform = `translateX(${area.left + ((tick - view.from) / view.length) * area.width}px)`;
 		head.hidden = !inView(view, tick);
 		if (p === "spectrum") {
-			head.style.bottom = `${(1 - SPLIT) * 100}%`;
+			head.style.bottom = `calc(var(--bar, 0px) + (100% - var(--bar, 0px)) * ${1 - SPLIT})`;
 			head.style.visibility = sound ? "" : "hidden";
 		}
+		bars[p].update(area.left, p === "spectrum" ? SPLIT : 1);
 		const here = section[p].querySelector<HTMLElement>(".here")!, before = tick < view.from;
 		here.hidden = !head.hidden || overview;
 		here.toggleAttribute("data-before", before);
@@ -208,7 +235,7 @@ function paint() {
 		note >= 0 && pitchName(current!, current!.notes[note]![2]),
 	];
 	set(get("#place"), parts.filter(Boolean).join(" · "));
-	set(get("#title"), soundProblem || [pick ?? open, line && `line ${line}`].filter(Boolean).join(" · "));
+	set(get("#title"), soundProblem || [pick ?? open, line && `line ${line}`, heard >= 0 && heard !== version && "making the new sound"].filter(Boolean).join(" · "));
 	set(section.song.querySelector("p")!, open);
 	set(section.notes.querySelector("p")!, current?.name ?? "");
 	set(section.spectrum.querySelector("p")!, "whole song, low to high");
@@ -377,6 +404,14 @@ function setLoop(next: boolean) {
 	get("#loop").setAttribute("aria-pressed", String(next));
 }
 
+function setFollow(next: boolean) {
+	following = next;
+	touchedAt = -FOLLOW_WAIT;
+	localStorage.setItem("follow", next ? "on" : "off");
+	get("#follow").setAttribute("aria-pressed", String(next));
+	draw();
+}
+
 /** On unless turned off in this browser, as in JukeBox. */
 let ghosts = localStorage.getItem("ghosts") !== "off";
 function setGhosts(next: boolean) {
@@ -426,6 +461,7 @@ const commands: Record<Command, () => void> = {
 	ghosts: () => setGhosts(!ghosts),
 	glow: () => setGlow(!glowing),
 	draw: () => edits && noteTool.toggle(),
+	follow: () => setFollow(!following),
 	loop: () => setLoop(!player.loop),
 	play,
 	earlier: () => inTurn(() => nudge(-1)),
@@ -448,7 +484,7 @@ function showHints() {
 	const editing = edits && kind === "keyboard" && panel === "song" && !overview ? [", . move", "D copy", "Del delete", "Ctrl Z undo"] : [];
 	const ghostly = kind === "keyboard" && panel === "notes" && !overview ? [...(edits ? [noteTool.active ? "P stop drawing" : "P draw"] : []), ...(noteTool.active ? ["Ctrl fine", "Ctrl Z undo"] : []), "G ghosts", "H sound"] : [];
 	const layout = kind === "keyboard" && roomy.matches ? [nodes.on ? "T tidy" : "", `C ${nodes.on ? "panels" : "canvas"}`].filter(Boolean) : [];
-	set(get("#hints"), [...editing, ...ghostly, ...NAMES[kind].map((name, i) => `${name} ${does[i]}`), ...layout].join(" · "));
+	set(get("#hints"), [...editing, ...ghostly, ...(kind === "keyboard" && !overview ? ["F follow"] : []), ...NAMES[kind].map((name, i) => `${name} ${does[i]}`), ...layout].join(" · "));
 }
 
 function run(command: Command, from: InputKind) {
@@ -477,6 +513,7 @@ async function loadSound() {
 		// The whole file is here, so jumping around needs no network.
 		player.load(music!, seconds(tick));
 		sound = { bytes: data, most: data.reduce((a, b) => Math.max(a, b), 0), painted: new Map() };
+		heard = wanted;
 		playWhenReady = false;
 		if (playing) await play();
 	} catch (error) {
@@ -547,7 +584,7 @@ function editable(): number {
 	return chosen.block >= 0 ? chosen.block : chosen.spot >= 0 ? -1 : current.blocks.findLastIndex((b) => tick >= b.at && tick < b.at + b.length);
 }
 
-async function save(edit: ClipEdit | NoteEdit | "undo" | "redo") {
+async function save(edit: ClipEdit | NoteEdit | BankEdit | "undo" | "redo") {
 	if (!edits || saving) return;
 	const id = open, asked = taps, from = track;
 	setSaving(true);
@@ -684,6 +721,7 @@ function openSong(id: string) {
 	if (id !== open) {
 		player.unload();
 		sound = undefined;
+		heard = -1;
 		edits = undefined;
 		waiting = [];
 		noteTool.cancel();
@@ -734,6 +772,27 @@ const noteTool = installNoteTool({
 	draw,
 });
 
+const bars = Object.fromEntries(DRAWN.map((p) => [p, installScrollBars(section[p].querySelector<HTMLElement>(".stage")!, {
+	across: () => ({ from: spanOf(p).from / picture.length, length: Math.min(1, spanOf(p).length / picture.length) }),
+	down: () => downOf(p),
+	mark: () => tick / picture.length,
+	scroll: (axis, from) => {
+		if (axis === "down") down[p].from = from;
+		else {
+			spanOf(p).from = from * picture.length;
+			hold(spanOf(p));
+		}
+		draw();
+	},
+})])) as Record<Drawn, ReturnType<typeof installScrollBars>>;
+const touched = (event: PointerEvent | WheelEvent) => {
+	const inPanel = event.target instanceof Element && event.target.closest(".stage");
+	if (inPanel && (event.type !== "pointermove" || event.buttons)) touchedAt = performance.now();
+};
+strip.addEventListener("pointerdown", touched, { capture: true });
+strip.addEventListener("pointermove", touched, { capture: true });
+strip.addEventListener("wheel", touched, { capture: true, passive: true });
+
 function button(text: string, press: () => void) {
 	const made = document.createElement("button");
 	made.className = "button";
@@ -760,6 +819,7 @@ for (const p of PANELS) {
 	});
 	if (p === "songs") continue;
 	const here = button("", () => {
+		touchedAt = -FOLLOW_WAIT;
 		keepInView(spanOf(p));
 		draw();
 	});
@@ -815,6 +875,8 @@ for (const p of PANELS) {
 			draw();
 		},
 		pan: (dx, dy) => pan(p, dx, dy),
+		// With every row in view already, the wheel moves through the song.
+		scroll: (dx, dy) => (dx || downOf(p).length < 0.999 ? pan(p, dx, dy) : pan(p, dy, 0)),
 		zoom: (wide, tall, x, y) =>
 			zoomAt(p, wide, tall, Math.max(0, Math.min(1, across(x))), Math.max(0, Math.min(1, (y - RULER) / heights(p).room))),
 	});
@@ -861,6 +923,8 @@ get("#full").addEventListener("click", () => {
 document.addEventListener("fullscreenchange", () => get("#full").setAttribute("aria-pressed", String(!!document.fullscreenElement)));
 get("#loop").addEventListener("click", commands.loop);
 setLoop(true);
+get("#follow").addEventListener("click", commands.follow);
+setFollow(following);
 get("#ghosts").addEventListener("click", commands.ghosts);
 setGhosts(ghosts);
 get("#glow").addEventListener("click", commands.glow);
@@ -934,7 +998,14 @@ async function dropFiles(files: File[]) {
 	if (last) {
 		lost.set(last, [...wrong, ...lost.get(last)!]);
 		openSong(last);
-	} else showProblem([...wrong, ...(bank === undefined ? [] : [`Saved ${bank}. Drop it together with a MIDI file to hear it.`])].join("\n"));
+		return;
+	}
+	showProblem(wrong.join("\n"));
+	if (bank === undefined) return;
+	if (!edits) return showProblem(`Saved ${bank}, but ${open} is read only here. Drop the song too, or open a dropped one.`);
+	// Alone, a sound bank is meant for the open song.
+	const swap: BankEdit = { kind: "soundfont", track, bank };
+	inTurn(() => save(swap), true);
 }
 
 async function start() {

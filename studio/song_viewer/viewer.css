@@ -57,10 +57,25 @@ section[data-current] h2 { color: var(--base06); }
 header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
 .stage { position: relative; min-height: 0; overflow: hidden; background: var(--base00); border-radius: 8px; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.playhead { position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--base07); pointer-events: none; }
+.playhead { position: absolute; inset: 0 auto var(--bar, 0px) 0; width: 2px; background: var(--base07); pointer-events: none; }
+
+/* Fingers scroll the panel itself, so only a mouse gets bars. */
+.scroll-bar { display: none; }
+@media (pointer: fine) {
+	.stage:has(canvas) { --bar: 16px; padding: 0 var(--bar) var(--bar) 0; }
+	.scroll-bar { display: block; position: absolute; background: var(--base01); touch-action: none; }
+	.scroll-across { right: var(--bar); bottom: 0; left: 0; height: var(--bar); }
+	.scroll-down { top: 28px; right: 0; width: var(--bar); height: calc((100% - var(--bar)) * var(--tall, 1) - 28px); }
+	.scroll-bar i { position: absolute; border-radius: 4px; background: var(--base03); }
+	.scroll-bar:is(:hover, :active) i { background: var(--base04); }
+	.scroll-across i { top: 4px; bottom: 4px; min-width: 16px; }
+	.scroll-down i { right: 4px; left: 4px; min-height: 16px; }
+	.scroll-across b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--base07); }
+}
+#strip[data-overview] .scroll-bar { pointer-events: none; }
 
 /* The way back when the view has moved off the place. */
-.stage .here { position: absolute; right: 8px; bottom: 8px; }
+.stage .here { position: absolute; right: calc(8px + var(--bar, 0px)); bottom: calc(8px + var(--bar, 0px)); }
 .stage .here[data-before] { right: auto; left: 8px; }
 
 /* Sits in the corner above the piano keys, where nothing else reacts to a tap. */
@@ -100,6 +115,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #loop { grid-area: loop; }
 #overview { grid-area: overview; }
 #layout { grid-area: layout; }
+#follow { grid-area: follow; }
 #full { display: none; }
 #hints { min-height: 18px; padding: 0 16px 8px; color: var(--base04); font-size: 12px; }
 :root[data-input="touch"] #hints { display: none; }
@@ -132,7 +148,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #strip[data-overview] #split { display: none; }
 
 @media (min-width: 640px) {
-	#bar { grid-template: "play where tabs zooms loop full layout overview" auto / auto minmax(0, 1fr) auto auto auto auto auto auto; }
+	#bar { grid-template: "play where tabs zooms loop follow full layout overview" auto / auto minmax(0, 1fr) auto auto auto auto auto auto auto; }
 }
 /* Tall enough too: a phone on its side can be over 1300px wide. */
 @media (min-width: 900px) and (min-height: 561px) {

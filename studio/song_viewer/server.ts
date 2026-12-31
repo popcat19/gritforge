@@ -2,19 +2,23 @@
 // Purpose: show songs in a browser, and again whenever their files are saved. Changes clips and notes only when started with --edit. LLM-built.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { editNote, readNoteEdit } from "../../src/note-edit.ts";
 import { editClips, readClipEdit } from "../../src/song-edit.ts";
 import { describeProblem, openSong } from "../../src/song-file.ts";
-import { DROPPABLE, saveDrop } from "./drop-folder.ts";
+import { swapSoundFont } from "../../src/soundfont-edit.ts";
+import { clean, DROPPABLE, saveDrop } from "./drop-folder.ts";
 import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
 import type { Sound, SoundAnswer, WorkerMessage } from "./sound-worker.ts";
+import { createTails } from "./tails.ts";
 
 export type SongAnswer = { version: number; picture?: Picture; problems: string[]; edits?: { undo: number; redo: number } };
 export type EditAnswer = { answer: SongAnswer; place: number };
 export type SongName = { id: string; name: string };
+/** `bank` is the name of a sound bank in the folder for dropped files. */
+export type BankEdit = { kind: "soundfont"; track: number; bank: string };
 /** `problems` is what the song lost on the way in. */
 export type DropAnswer = { song?: SongName; bank?: string; problems: string[] };
 
@@ -86,7 +90,17 @@ function edits(song: Entry) {
 }
 
 /** `version` is what the page was showing, because an edit names clips by their order. */
-function change(song: Entry, version: unknown, edit: unknown): number {
+function make(song: Entry, text: string, edit: unknown, drops?: string) {
+	const { kind, track, bank } = (edit ?? {}) as { kind?: unknown; track?: unknown; bank?: unknown };
+	if (kind === "note") return editNote(text, readNoteEdit(edit));
+	if (kind !== "soundfont") return editClips(text, readClipEdit(edit));
+	if (!drops || typeof bank !== "string" || typeof track !== "number") throw new RangeError("unknown edit");
+	const path = resolve(drops, clean(bank));
+	if (!existsSync(path)) throw new RangeError(`no sound bank ${bank}`);
+	return swapSoundFont(text, track, relative(dirname(realpathSync(song.path)), path));
+}
+
+function change(song: Entry, version: unknown, edit: unknown, drops?: string): number {
 	look(song);
 	edits(song);
 	if (version !== song.answer.version) throw new RangeError("the song changed meanwhile, try again");
@@ -100,7 +114,7 @@ function change(song: Entry, version: unknown, edit: unknown): number {
 		return -1;
 	}
 	if (text !== song.good) throw new RangeError("the file has a mistake, fix that first");
-	const made = (edit as { kind?: unknown } | null)?.kind === "note" ? editNote(text, readNoteEdit(edit)) : editClips(text, readClipEdit(edit));
+	const made = make(song, text, edit, drops);
 	if (made.text !== text) {
 		song.undo = [...song.undo, text].slice(-MOST_UNDO);
 		song.redo = [];
@@ -161,14 +175,19 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		const origin = request.headers.get("origin");
 		return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
 	};
+	const tails = createTails();
 	const missing = () => new Response("no such song", { status: 404 });
-	const answerOf = (song: Entry): SongAnswer => (editable ? { ...song.answer, edits: edits(song) } : song.answer);
+	/** Dropped songs are copies made here, so changing them is always fine. */
+	const canEdit = (song: Entry) => editable || (!!drops && dirname(song.path) === resolve(drops));
+	const answerOf = (song: Entry): SongAnswer => (canEdit(song) ? { ...song.answer, edits: edits(song) } : song.answer);
 	const find = (id: string) => songs.find((s) => s.id === id);
 	async function part(id: string, pick: (sound: Sound) => Response): Promise<Response> {
 		const song = find(id);
 		if (!song) return missing();
 		look(song);
 		const { sound, error } = await soundOf(song);
+		// So the first pause need not wait for the song to be read.
+		if (sound) tails.ask({ path: song.path, version: song.answer.version });
 		return sound ? pick(sound) : new Response(error, { status: 500 });
 	}
 
@@ -206,13 +225,13 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 			},
 			"/songs/:id/edits": {
 				POST: async (request) => {
-					if (!editable) return new Response("this server only shows songs", { status: 403 });
 					if (!own(request) || request.headers.get("content-type") !== "application/json") return new Response("not from this page", { status: 403 });
 					const song = find(request.params.id);
 					if (!song) return missing();
+					if (!canEdit(song)) return new Response("this server only shows this song", { status: 403 });
 					try {
 						const { version, edit } = (await request.json()) as { version?: unknown; edit?: unknown };
-						const place = change(song, version, edit);
+						const place = change(song, version, edit, drops);
 						tell(song.id);
 						return Response.json({ answer: answerOf(song), place } satisfies EditAnswer);
 					} catch (error) {
@@ -222,6 +241,15 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 			},
 			"/songs/:id/audio": { GET: ({ params }) => part(params.id, (s) => new Response(s.audio, { headers: { "content-type": s.type } })) },
 			"/songs/:id/loudness": { GET: ({ params }) => part(params.id, (s) => new Response(s.loudness, { headers: { "content-encoding": "gzip" } })) },
+			"/songs/:id/tail": {
+				GET: async (request) => {
+					const song = find(request.params.id), at = Number(new URL(request.url).searchParams.get("at") ?? Number.NaN);
+					if (!song) return missing();
+					if (!(at >= 0 && at < 1e5)) return new Response("at must be seconds into the song", { status: 400 });
+					const wav = await tails.ask({ path: song.path, version: song.answer.version, at });
+					return wav ? new Response(wav, { headers: { "content-type": "audio/wav" } }) : new Response("nothing to ring out", { status: 500 });
+				},
+			},
 			"/saves": {
 				GET: (request) => {
 					let own: ReadableStreamDefaultController<string>;
@@ -242,6 +270,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 	});
 	const stop = async () => {
 		clearInterval(ping);
+		tails.stop();
 		for (const watcher of watchers) watcher.close();
 		await server.stop(true);
 	};

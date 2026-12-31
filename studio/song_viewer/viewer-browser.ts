@@ -5,6 +5,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page, type Route } from "playwright-core";
+import { createTestSf2 } from "../../src/test-sf2.ts";
 import { serve } from "./server.ts";
 
 const root = join(import.meta.dir, "../..");
@@ -556,7 +557,8 @@ async function drops(page: Page) {
 /** Draws in "pluck", which plays 32 notes of 240 ticks from bar 1 to 2, all from key 65 up. */
 async function drawNotes(page: Page) {
 	const text = readFileSync(file, "utf8"), now = () => readFileSync(file, "utf8");
-	const saved = (what: string, wanted: string) => until(what, async () => now() === wanted);
+	// The page shows a saved undo only once its answer is back.
+	const saved = (what: string, wanted: string) => until(what, async () => now() === wanted && (await page.locator("#edit").getAttribute("aria-busy")) === "false");
 	const note = (start: number, length: number, pitch: number, rest = " velocity=0.9 attackMs=1 releaseMs=90") => `note start=${start} length=${length} pitch=${pitch}${rest}`;
 	const box = (await page.locator("#notes canvas").boundingBox())!, wide = 4 * 3840;
 	const x = (tick: number) => box.x + 44 + ((box.width - 44) * tick) / wide;
@@ -600,6 +602,51 @@ async function drawNotes(page: Page) {
 	await page.keyboard.press("p");
 }
 
+async function follow(page: Page) {
+	const head = () => page.evaluate(() => {
+		const { x } = document.querySelector("#notes .playhead")!.getBoundingClientRect(), area = document.querySelector("#notes canvas")!.getBoundingClientRect();
+		return (x - area.x - 44) / (area.width - 44);
+	});
+	const thumb = () => page.locator("#notes .scroll-across i").evaluate((node) => Number.parseFloat((node as HTMLElement).style.left));
+	const song = await page.locator("#notes canvas").boundingBox();
+	// Zoomed in, so the song is much longer than the view.
+	await page.keyboard.press("e");
+	for (let i = 0; i < 2; i++) await page.keyboard.press("=");
+	await page.locator("#play").click();
+	await until("the place stays in the middle", async () => Math.abs((await head()) - 0.5) < 0.02);
+	const before = await thumb();
+	await page.waitForTimeout(500);
+	assert(Math.abs((await head()) - 0.5) < 0.02 && (await thumb()) > before, "and the song moves past it");
+	await page.mouse.move(song!.x + 300, song!.y + 200);
+	await page.mouse.wheel(-150, 0);
+	await page.waitForTimeout(100);
+	assert(Math.abs((await head()) - 0.5) > 0.05, "a scroll of your own wins");
+	await page.locator("#play").click();
+	await page.waitForTimeout(900);
+	const bar = (await page.locator("#notes .scroll-across").boundingBox())!;
+	await page.mouse.move(bar.x + bar.width / 2, bar.y + 8);
+	await page.mouse.down();
+	await until("a press on the bar jumps there", async () => Math.abs((await thumb()) - 37.5) < 1);
+	await page.mouse.move(bar.x, bar.y + 8);
+	await page.mouse.up();
+	assert.equal(await thumb(), 0, "a drag scrolls to the start");
+}
+
+async function swapFont(page: Page) {
+	const font = Buffer.from(createTestSf2()), midi = Buffer.from([...Buffer.from("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, ...Buffer.from("MTrk"), 0, 0, 0, 12, 0, 0x90, 60, 100, 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0]);
+	const pick = (...files: [string, Buffer][]) => page.locator("#file").setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer })));
+	const kdl = () => readFileSync(join(dir, "in/tune.kdl"), "utf8");
+	await pick(["new.sf2", font]);
+	await until("a read-only song says so", async () => (await page.locator("#problem p").innerText()).includes("read only"));
+	await pick(["old.sf2", font], ["tune.mid", midi]);
+	await until("the song is open", async () => new URL(page.url()).hash === "#tune" && kdl().includes('path="old.sf2"'));
+	await pick(["new.sf2", font]);
+	await until("the bank is swapped", async () => kdl().includes('path="new.sf2"'));
+	await until("no problem is left", () => page.locator("#problem").isHidden());
+	await page.keyboard.press("Control+z");
+	await until("undo brings the old one back", async () => kdl().includes('path="old.sf2"'));
+}
+
 /** How loud the page is right now, as heard after every fade. */
 const tapSound = () => {
 	const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode;
@@ -619,6 +666,8 @@ const tapSound = () => {
 async function pausing(page: Page) {
 	const loud = () => page.evaluate(() => (window as unknown as { loud(): number }).loud());
 	const label = () => page.locator("#play").getAttribute("aria-label");
+	const tails: number[] = [];
+	page.on("response", (response) => response.url().includes("/tail?") && response.ok() && tails.push(1));
 	await page.locator("#play").click();
 	await until("it is heard", async () => (await loud()) > 0.01);
 	await page.waitForTimeout(500);
@@ -640,8 +689,9 @@ async function pausing(page: Page) {
 	});
 	const most = (from: number, to: number) => Math.max(...levels.out.filter(([at]) => at >= from && at < to).map(([, level]) => level));
 	if (shots) console.log([0, 50, 100, 150, 200, 300, 400, 600].map((at) => `${at} ms: ${most(at, at + 50).toFixed(3)}`).join(", "));
-	assert(most(30, 100) > 0.1, "a pause rings out");
-	assert(most(250, 350) < 0.2 && most(700, 900) < 0.005, "and is silent soon");
+	assert(most(0, 30) > 0.1, "a pause does not stop dead");
+	assert(most(750, 900) < 0.005, "and is silent soon");
+	assert.equal(tails.length, 1, "the song's own tail was used");
 	assert.equal(await label(), "Play");
 	const waits = await place(page);
 	await page.waitForTimeout(200);
@@ -681,6 +731,8 @@ const SETUPS: Setup[] = [
 	["canvas", { width: 1280, height: 720 }, canvas],
 	["canvas drops", { width: 1280, height: 720 }, drops],
 	["canvas edit notes", { width: 1280, height: 900 }, drawNotes],
+	["canvas follow", { width: 1280, height: 720 }, follow],
+	["canvas drops of sound banks", { width: 1280, height: 720 }, swapFont],
 	["pausing", { width: 1280, height: 720 }, pausing],
 	["touch canvas", { width: 1280, height: 800 }, touchCanvas],
 	["touch 360", { width: 360, height: 740 }, touch],

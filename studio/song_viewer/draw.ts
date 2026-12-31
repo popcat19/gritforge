@@ -259,8 +259,10 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 	g.restore();
 }
 
+/** `each` frames share a pixel. */
+type Painted = { from: number; count: number; each: number; canvas: OffscreenCanvas };
 /** The song's loudness, its loudest byte, and the part of it last painted in each set of colours. */
-export type Loudness = { bytes: Uint8Array; most: number; painted: Map<Uint8Array, { from: number; count: number; canvas: OffscreenCanvas }> };
+export type Loudness = { bytes: Uint8Array; most: number; painted: Map<Uint8Array, Painted> };
 const heat = heatColors(base00!);
 /** One hue, and never as light as a playing note. */
 const glow = rampColors([base00!, base00!, base02!, base03!, base04!, base05!]);
@@ -269,11 +271,12 @@ const heatAt = (level: number, most: number) => 3 * Math.round((255 * level) / M
 // Phones refuse much wider pictures, and no screen shows more.
 const WIDEST = 4096;
 
-/** One pixel per band, and per frame unless there are too many of those. Only repainted when the view moves. */
-function paintLoudness(sound: Loudness, colors: Uint8Array, from: number, count: number): OffscreenCanvas {
+/** One pixel per band, and per frame unless there are too many of those. Paints more than asked, so a view that follows the song repaints once in a while and not every frame. */
+function paintLoudness(sound: Loudness, colors: Uint8Array, first: number, wanted: number): Painted {
 	const { bytes } = sound, painted = sound.painted.get(colors);
-	if (painted?.from === from && painted.count === count) return painted.canvas;
-	const each = Math.ceil(count / WIDEST), width = Math.ceil(count / each);
+	const each = Math.ceil((1.5 * wanted) / WIDEST);
+	if (painted && painted.each === each && first >= painted.from && first + wanted <= painted.from + painted.count) return painted;
+	const from = first - Math.ceil(wanted / 8), width = Math.ceil((1.5 * wanted) / each), count = width * each;
 	const image = new ImageData(width, BANDS), { data } = image;
 	for (let x = 0; x < width; x++) {
 		for (let b = 0; b < BANDS; b++) {
@@ -289,17 +292,17 @@ function paintLoudness(sound: Loudness, colors: Uint8Array, from: number, count:
 	}
 	const canvas = new OffscreenCanvas(width, BANDS);
 	canvas.getContext("2d")!.putImageData(image, 0, 0);
-	sound.painted.set(colors, { from, count, canvas });
-	return canvas;
+	const made = { from, count, each, canvas };
+	sound.painted.set(colors, made);
+	return made;
 }
 
 /** `firstBand` and `bands` count from the top of the picture. */
 function drawLoudness(g: CanvasRenderingContext2D, sound: Loudness, colors: Uint8Array, span: Span, seconds: (tick: number) => number, firstBand: number, bands: number, area: Area, top: number, height: number) {
 	const from = seconds(span.from) * FRAMES_PER_SECOND, frames = seconds(span.length) * FRAMES_PER_SECOND;
 	const first = Math.floor(from), count = Math.ceil(from + frames) - first + 1, image = paintLoudness(sound, colors, first, count);
-	const shrunk = image.width / count;
 	g.imageSmoothingEnabled = true;
-	g.drawImage(image, (from - first) * shrunk, firstBand, frames * shrunk, bands, area.left, top, area.width, height);
+	g.drawImage(image.canvas, (from - image.from) / image.each, firstBand, frames / image.each, bands, area.left, top, area.width, height);
 }
 
 const PITCH_MARKS = [[100, "100"], [300, "300"], [1000, "1k"], [3000, "3k"], [10000, "10k"]] as const;

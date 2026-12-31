@@ -103,17 +103,17 @@ async function geometry(page: Page) {
 		for (const b of boxes.slice(0, i)) {
 			assert(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `overlap at ${i}`);
 		}
-		assert(
-			await targets.nth(i).evaluate((node) => {
-				node.scrollIntoView({ block: "center" });
-				const r = node.getBoundingClientRect();
-				return [r.left + 1, r.right - 1].every((x) =>
-					[r.top + 1, r.bottom - 1].every((y) => node.contains(document.elementFromPoint(x, y))),
-				);
-			}),
-			`blocked corner at ${i}`,
-		);
 	}
+	// In one go: a round trip per target took minutes with every voice's controls.
+	const blocked = await targets.evaluateAll((nodes) =>
+		nodes.flatMap((node, i) => {
+			node.scrollIntoView({ block: "center" });
+			const r = node.getBoundingClientRect();
+			const free = [r.left + 1, r.right - 1].every((x) => [r.top + 1, r.bottom - 1].every((y) => node.contains(document.elementFromPoint(x, y))));
+			return free ? [] : [i];
+		}),
+	);
+	assert.deepEqual(blocked, [], "blocked corners");
 }
 
 async function touch(page: Page) {

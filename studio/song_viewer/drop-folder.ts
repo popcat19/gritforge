@@ -12,7 +12,7 @@ export const DROPPABLE = [".kdl", ...IMPORTS, ...BANKS];
 export type Dropped = { path?: string; bank?: string; problems: string[] };
 
 /** Only a file name is taken from the browser, so nothing in it may lead out of the folder. */
-const clean = (name: string) => name.replace(/[^\p{L}\p{N}._ -]+/gu, "-").replace(/^[. -]+/, "").slice(0, 80).trim();
+export const clean = (name: string) => name.replace(/[^\p{L}\p{N}._ -]+/gu, "-").replace(/^[. -]+/, "").slice(0, 80).trim();
 
 export async function saveDrop(folder: string, dropped: string, bytes: Uint8Array, bank?: string): Promise<Dropped> {
 	const ending = extname(dropped).toLowerCase();

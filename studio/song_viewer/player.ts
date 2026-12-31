@@ -1,16 +1,29 @@
-// Purpose: play a song's sound, and let it ring out on pause instead of cutting it off. LLM-built.
+// Purpose: play a song's sound, and on pause let its notes go and ring out. LLM-built.
 
-/** Seconds for the sound to fall to a third. A pause fades like a released note, a swap only hides the seam. */
+/** Seconds for the sound to fall to a third. A swap only hides the seam. A pause fades only when its tail comes too late. */
 const PAUSE = 0.09, SWAP = 0.012, START = 0.004;
 /** After this many of those it is 60 dB down. */
 const GONE = 7;
+/** From the song to its tail. Also keeps sounds without a release from stopping dead. */
+const BLEND = 0.03;
+/** Milliseconds a pause waits for the song's tail. The song plays on meanwhile, too shortly to notice. */
+const LATEST = 250;
 
-type Deck = { element: HTMLAudioElement; url: string; gain?: GainNode; fading?: number; /** Where a paused song waits, in seconds. */ held?: number };
+type Deck = { element: HTMLAudioElement; url: string; gain?: GainNode; fading?: number; /** Where a paused song waits, in seconds. */ held?: number; /** The pause still waiting for its tail. */ press?: object };
 
-export function createPlayer(changed: () => void, ended: () => void) {
+/** `tail` gets how the song rings out when every note is let go at that second. */
+export function createPlayer(changed: () => void, ended: () => void, tail: (at: number) => Promise<ArrayBuffer>) {
 	let context: AudioContext | undefined, deck: Deck | undefined, loop = true;
 	/** Still heard until the sound that replaces it starts. */
 	let leaving: Deck | undefined;
+	/** The tail being heard. */
+	let ringing: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+	const hush = () => {
+		if (!ringing || !context) return;
+		ringing.gain.gain.setTargetAtTime(0, context.currentTime, SWAP);
+		ringing.source.stop(context.currentTime + SWAP * GONE);
+		ringing = undefined;
+	};
 	const leave = (time: number) => {
 		if (leaving) drop(leaving, time);
 		leaving = undefined;
@@ -47,6 +60,30 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		if (d.element.paused) gone();
 		// A pause that is already ringing out may finish.
 		else fadeOut(d, d.held === undefined ? time : PAUSE, gone);
+	}
+
+	function settle(d: Deck, time: number) {
+		fadeOut(d, time, () => {
+			d.element.pause();
+			d.element.currentTime = d.held ?? d.element.currentTime;
+			d.held = undefined;
+		});
+	}
+	async function ringOut(d: Deck, at: number) {
+		const pressed = performance.now(), press = {};
+		d.press = press;
+		const late = new Promise<undefined>((done) => setTimeout(done, LATEST));
+		const sound = await Promise.race([tail(at).then((bytes) => context!.decodeAudioData(bytes)).catch(() => undefined), late]);
+		if (d !== deck || d.press !== press || d.held === undefined) return;
+		if (!sound || !context) return settle(d, PAUSE);
+		const source = new AudioBufferSourceNode(context, { buffer: sound }), gain = new GainNode(context, { gain: 0 });
+		source.connect(gain).connect(context.destination);
+		gain.gain.setTargetAtTime(1, context.currentTime, BLEND);
+		const since = (performance.now() - pressed) / 1000;
+		if (since < sound.duration) source.start(0, since);
+		ringing = { source, gain };
+		if (since >= sound.duration) ringing = undefined;
+		settle(d, BLEND);
 	}
 
 	return {
@@ -93,6 +130,8 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			const d = deck;
 			if (!d) return;
 			connect(d);
+			d.press = undefined;
+			hush();
 			context!.resume().catch(() => {});
 			if (d.held !== undefined && !d.element.paused) {
 				// Jumping back while it still rings out would click.
@@ -115,11 +154,7 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			leave(PAUSE);
 			if (!d || d.held !== undefined || d.element.paused) return;
 			d.held = d.element.currentTime;
-			fadeOut(d, PAUSE, () => {
-				d.element.pause();
-				d.element.currentTime = d.held ?? d.element.currentTime;
-				d.held = undefined;
-			});
+			ringOut(d, d.held);
 			changed();
 		},
 	};

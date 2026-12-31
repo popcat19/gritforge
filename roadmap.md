@@ -38,12 +38,12 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Draw, move, resize and remove notes in the viewer after JukeBox-Exp's piano roll, without its chord and length limits
 - [x] Pause rings out, RMI songs and SF3 or DLS sound banks open
 - [ ] Try the canvas and note drawing by hand on a big monitor
+- [x] Scroll bars, a centred place while playing, notes that ring out on pause, and SoundFonts swapped by dropping them
 - [ ] Hear an edit sooner than a whole new render
 - [ ] Try the viewer with a real gamepad
 - [ ] Try the viewer by hand, then keep or drop the scrolling layout
-- [ ] Penpot plugin reads `studio/modules.json` and builds component instances (draft recorded in tracker, reproducible plugin still open)
 
-**Done when:** picked wireframe + flowchart exist and Penpot instantiates modules from `studio/modules.json`.
+**Done when:** the owner arranges a real song on the canvas, records keep or drop, and the Inspector preview passes `bun run test:inspector`.
 
 ### M2: First real textured beat
 
@@ -114,7 +114,7 @@ Order: saved sounds, then effects as folders, then a second way to write songs.
 - [x] Attack, decay, sustain and release knobs on those three, from one shared `adsr()` in `src/patch.ts`. Defaults stay within 0.2 dB of the first version.
 - [ ] Listen to `hat`, `snare`, `filter-bass` and `jukebox-noise` on a real song
 - [x] Open Furnace songs as notes (`bun run import song.fur`). Every cell of 373 demo songs matches Furnace's own text export. In *RESTART*, all 5,655 notes that start without a glide match the chip log to the tick, including 4 that are cut before they sound.
-- [x] Play slides, glides, vibrato and volume moves inside notes (`bend`, `volume`, `vibrato`), for every sound except SoundFonts. In *RESTART*, all 6,232 converted notes start on a chip key-on (2 key-ons are left over), and pitch is within 0.12 semitones on 99.6% of ticks for sounds without arpeggio or pitch steps of their own. Next to Furnace's render, tone per moment differs by 2.6 dB instead of 4.1.
+- [x] Play slides, glides, vibrato and volume moves inside notes (`bend`, `volume`, `vibrato`), for every sound (SoundFonts followed with the MIDI import). In *RESTART*, all 6,232 converted notes start on a chip key-on (2 key-ons are left over), and pitch is within 0.12 semitones on 99.6% of ticks for sounds without arpeggio or pitch steps of their own. Next to Furnace's render, tone per moment differs by 2.6 dB instead of 4.1.
 - [x] Add chip wave shapes and an OPL3 sound (`opl`). Next to Furnace's own render of *RESTART*, every band from 200 Hz to 16 kHz is within about 2 dB, overall loudness follows the original (correlation 0.93), and its instruments played alone differ by 1.9 dB in tone (median).
 - [ ] Four-operator OPL3 sounds and longer step lists inside sounds, once a song needs them
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
@@ -147,6 +147,7 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 |------|----------------|
 | Hybrid ~20 ms transient WAV + modal sustain | M3 modal attacks sound too soft on a real beat |
 | Offline DDSP sample-to-patch fitter (`PyTorch` + MR-STFT/JTFS) | M3 preset schema is stable |
+| Penpot plugin building components from `studio/modules.json` | A layout needs visual mockups that PMD's live preview cannot show |
 | Sidechain mix stage | A real beat needs kick-ducked bus |
 | Timeline audio-stem clips (long WAV regions) | A real song needs vocals or bounced stems on the timeline |
 | Studio sharing, packs, `studio.lock`, layered declarative config | 2+ real Studio mods exist |
@@ -159,6 +160,7 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 
 | date | change | why |
 |------|--------|-----|
+| 2026-12-31 | Moved the Penpot plugin to Icebox and changed M1's finish line | PMD exports and live KDL editing cover component work without a second copy of the UI |
 | 2026-12-31 | Replaced the fixed 3 panes with nodes on a canvas, taken from JukeBox-Exp, ahead of the gamepad trial | Owner finds a canvas easier to manage than one big pane on a big monitor |
 | 2026-11-25 | Created roadmap with M1 Studio wireframe lead + 1 Core / 1 Studio WIP cap | Ground progression in Gridforge seams and stop feature bloat |
 | 2026-11-27 | Pulled Rust/WASM DSP from Icebox as a measured Core slice, ahead of M2 voices | Owner wants resource-optimal and wasm-compatible core. TS hit 3.22 ms on a 2.667 ms block, wasm max 0.94 ms (`findings.md` Decision 12) |
