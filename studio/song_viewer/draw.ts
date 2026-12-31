@@ -4,7 +4,7 @@ import tokens from "pmd-base16/tokens.json";
 import { heatColors, rampColors } from "./heat.ts";
 import { BANDS, FRAMES_PER_SECOND, KEY_COUNT, LOW_KEY, STEPS, bandAt } from "./loudness.ts";
 import { PPQ } from "../../src/kernel.ts";
-import { BAR, type Picture, type PictureTrack } from "./picture.ts";
+import { BAR, type Picture, type PictureNote, type PictureTrack } from "./picture.ts";
 
 export const colors = Object.fromEntries(Object.entries(tokens["pmd/dark"]).map(([name, { $value }]) => [name, $value]));
 const { base00, base01, base02, base03, base04, base05, base06, base07 } = colors as Record<string, string>;
@@ -152,10 +152,13 @@ export const noteRange = (track: PictureTrack | undefined) => {
 	return { low: Math.min(0, low), high: Math.max(track?.sound === "slices" ? 15 : 127, high) };
 };
 
+/** Set while notes can be drawn. `note` is the one held, or the one a click would add. */
+export type Pen = { step: number; note?: PictureNote };
+
 const KEYS = 44;
 export const noteArea = (width: number): Area => ({ left: KEYS, width: width - KEYS });
 
-export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down, chosen: number, ghosts: boolean, sound?: Loudness, seconds: (tick: number) => number = () => 0) {
+export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down, chosen: number, ghosts: boolean, sound?: Loudness, seconds: (tick: number) => number = () => 0, pen?: Pen) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
 	const track = picture.tracks[current];
 	if (!track) return;
@@ -186,6 +189,10 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 			g.fillStyle = sliced && !played ? base05! : base00!;
 			g.fillText(sliced ? String(pitch) : pitchName(track, pitch), sliced ? 6 : 20, y + step / 2);
 		}
+	}
+	if (pen && (pen.step / span.length) * area.width >= 10) {
+		g.fillStyle = base02!;
+		for (let at = Math.ceil(span.from / pen.step); at * pen.step < span.from + span.length; at++) if ((at * pen.step) % PPQ) g.fillRect(place(at * pen.step, span, area), RULER, 0.5, height);
 	}
 	// Only keys have a place on the pitch scale. Slices and drum kits number their sounds.
 	const glowing = !!sound?.bytes.length && track.kind === "keys";
@@ -241,6 +248,14 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 			g.stroke();
 		}
 	});
+	if (pen?.note) {
+		const [start, length, pitch] = pen.note;
+		g.strokeStyle = base07!;
+		g.lineWidth = 2;
+		g.beginPath();
+		g.roundRect(place(start, span, area), top + (high - pitch) * step, Math.max(3, (length / span.length) * area.width - 1), Math.max(3, step - 1), Math.min(4, step / 3));
+		g.stroke();
+	}
 	g.restore();
 }
 

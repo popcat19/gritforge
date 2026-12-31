@@ -1,11 +1,15 @@
-// Purpose: move through a song's panels and play it. Clips can be edited when the server allows it. LLM-built.
+// Purpose: move through a song's panels and play it. Clips and notes can be edited when the server allows it. LLM-built.
 
 import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
 import { colors, drawNotes, drawSong, drawSpectrum, noteArea, noteRange, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Loudness, type Span } from "./draw.ts";
 import { installGestures } from "./gestures.ts";
 import { type Command, type InputKind, installInput } from "./input.ts";
 import { installNodes } from "./node-canvas.ts";
+import { withNote } from "./note-drag.ts";
+import { installNoteTool } from "./note-tool.ts";
 import { BAR, type Picture } from "./picture.ts";
+import { createPlayer } from "./player.ts";
+import type { NoteEdit } from "../../src/note-edit.ts";
 import type { ClipEdit } from "../../src/song-edit.ts";
 import { installDrops } from "./file-drop.ts";
 import type { DropAnswer, EditAnswer, SongAnswer, SongName } from "./server.ts";
@@ -25,13 +29,17 @@ const section = Object.fromEntries(PANELS.map((p) => [p, get(`#${p}`)])) as Reco
 const canvasOf = (panel: Panel) => section[panel].querySelector("canvas")!;
 const strip = get("#strip"), pair = get("#pair"), divider = get("#split");
 const frameOf = (p: Panel) => (tabOf(p) === "song" ? pair : section[p]);
-const audio = new Audio();
+// The last frame lands just short of the end, so Play would otherwise resume there.
+const player = createPlayer(() => draw(), () => moveTo(0));
 
 let songs: SongName[] = [];
 let picked = 0;
 let open = "";
 let version = -1;
 let picture: Picture = { tempo: 120, length: BAR, clips: [], tracks: [] };
+/** As the server last sent it. `picture` also has the notes that are still being saved. */
+let saved = picture;
+let drafts: NoteEdit[] = [];
 let panel: Panel = "song";
 let overview = false;
 let track = 0;
@@ -153,8 +161,8 @@ const draw = () => {
 
 function paint() {
 	frame = 0;
-	if (!audio.paused) {
-		tick = Math.min(picture.length, (audio.currentTime * picture.tempo * PPQ) / 60);
+	if (!player.paused) {
+		tick = Math.min(picture.length, (player.time * picture.tempo * PPQ) / 60);
 		draw();
 	}
 	// A wider Notes panel shows more time, even past the end of a short song.
@@ -171,7 +179,8 @@ function paint() {
 
 	drawSong(canvasOf("song"), pulled ? withPull() : picture, span.song, track, downOf("song"), chosen.block, chosen.spot);
 	showEdits();
-	drawNotes(canvasOf("notes"), picture, span.near, track, note, downOf("notes"), chosen.note, ghosts, glowing ? sound : undefined, seconds);
+	const { held } = noteTool, pen = noteTool.pen();
+	drawNotes(canvasOf("notes"), held ? withNote(picture, held) : picture, span.near, track, held ? -1 : note, downOf("notes"), chosen.note, ghosts, glowing ? sound : undefined, seconds, pen);
 	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick, downOf("spectrum"));
 	for (const p of DRAWN) {
 		const area = areaOf(p), view = spanOf(p), head = section[p].querySelector<HTMLElement>(".playhead")!;
@@ -188,7 +197,7 @@ function paint() {
 		set(here, before ? `← ${bar}` : `${bar} →`);
 	}
 
-	const picked = current?.blocks[chosen.block], pickedNote = current?.notes[chosen.note];
+	const picked = current?.blocks[chosen.block], pickedNote = held?.to ? pen?.note : current?.notes[chosen.note];
 	const line = (picked ?? block)?.line ?? current?.line;
 	const pick = pickedNote ? `${pitchName(current!, pickedNote[2])} at ${barBeat(pickedNote[0])}` : picked ? `${picked.name || current!.name} at ${barBeat(picked.at + pulled)}` : chosen.spot >= 0 && `empty at ${barBeat(chosen.spot)}`;
 	const parts = [
@@ -203,7 +212,7 @@ function paint() {
 	set(section.song.querySelector("p")!, open);
 	set(section.notes.querySelector("p")!, current?.name ?? "");
 	set(section.spectrum.querySelector("p")!, "whole song, low to high");
-	get("#play").ariaLabel = playWhenReady ? "Wait" : audio.paused ? "Play" : "Stop";
+	get("#play").ariaLabel = playWhenReady ? "Wait" : player.paused ? "Play" : "Stop";
 }
 
 function barBeat(at: number) {
@@ -217,7 +226,7 @@ function set(element: Element, text: string) {
 
 function moveTo(next: number) {
 	tick = Math.max(0, Math.min(picture.length - 1, Math.round(next)));
-	if (audio.src) audio.currentTime = seconds(tick);
+	player.seek(seconds(tick));
 	keepInView(span.song);
 	keepInView(span.near);
 	draw();
@@ -346,15 +355,15 @@ function step(direction: number) {
 }
 
 async function play() {
-	if (playWhenReady || !audio.paused) {
+	if (playWhenReady || !player.paused) {
 		playWhenReady = false;
-		audio.pause();
-	} else if (!audio.src) {
+		player.pause();
+	} else if (!player.ready) {
 		playWhenReady = !soundProblem;
 	} else {
 		moveTo(tick >= picture.length - 1 ? 0 : tick);
 		try {
-			await audio.play();
+			await player.play();
 			soundProblem = "";
 		} catch (error) {
 			if ((error as Error).name !== "AbortError") soundProblem = "press Play again";
@@ -364,7 +373,7 @@ async function play() {
 }
 
 function setLoop(next: boolean) {
-	audio.loop = next;
+	player.loop = next;
 	get("#loop").setAttribute("aria-pressed", String(next));
 }
 
@@ -416,7 +425,8 @@ const commands: Record<Command, () => void> = {
 	tidy: () => nodes.on && nodes.arrange(),
 	ghosts: () => setGhosts(!ghosts),
 	glow: () => setGlow(!glowing),
-	loop: () => setLoop(!audio.loop),
+	draw: () => edits && noteTool.toggle(),
+	loop: () => setLoop(!player.loop),
 	play,
 	earlier: () => inTurn(() => nudge(-1)),
 	later: () => inTurn(() => nudge(1)),
@@ -436,7 +446,7 @@ function showHints() {
 	const main = overview || panel === "songs" ? "open" : panel === "song" ? "notes" : "play";
 	const does = [main, "back", "panels", "zoom", "height", nodes.on ? "focus" : "split", "loop", "play", overview ? "close all" : "see all"];
 	const editing = edits && kind === "keyboard" && panel === "song" && !overview ? [", . move", "D copy", "Del delete", "Ctrl Z undo"] : [];
-	const ghostly = kind === "keyboard" && panel === "notes" && !overview ? ["G ghosts", "H sound"] : [];
+	const ghostly = kind === "keyboard" && panel === "notes" && !overview ? [...(edits ? [noteTool.active ? "P stop drawing" : "P draw"] : []), ...(noteTool.active ? ["Ctrl fine", "Ctrl Z undo"] : []), "G ghosts", "H sound"] : [];
 	const layout = kind === "keyboard" && roomy.matches ? [nodes.on ? "T tidy" : "", `C ${nodes.on ? "panels" : "canvas"}`].filter(Boolean) : [];
 	set(get("#hints"), [...editing, ...ghostly, ...NAMES[kind].map((name, i) => `${name} ${does[i]}`), ...layout].join(" · "));
 }
@@ -463,13 +473,11 @@ async function loadSound() {
 		);
 		const data = new Uint8Array(await bytes!.arrayBuffer());
 		if (stale()) return;
-		const playing = !audio.paused || playWhenReady;
-		if (audio.src) URL.revokeObjectURL(audio.src);
+		const playing = !player.paused || playWhenReady;
 		// The whole file is here, so jumping around needs no network.
-		audio.src = URL.createObjectURL(music!);
+		player.load(music!, seconds(tick));
 		sound = { bytes: data, most: data.reduce((a, b) => Math.max(a, b), 0), painted: new Map() };
 		playWhenReady = false;
-		audio.currentTime = seconds(tick);
 		if (playing) await play();
 	} catch (error) {
 		if (stale()) return;
@@ -501,6 +509,7 @@ function take(answer: SongAnswer): boolean {
 	// An answer sent before the last edit can arrive after it.
 	if (answer.version < version) return false;
 	edits = answer.edits;
+	get("#draw").hidden = !edits;
 	draw();
 	showProblem([...(lost.get(open) ?? []), ...answer.problems.slice(0, 3)].join("\n"));
 	if (!answer.picture || answer.version === version) return false;
@@ -508,8 +517,9 @@ function take(answer: SongAnswer): boolean {
 	version = answer.version;
 	const whole = span.song.length >= picture.length;
 	const kept = fresh ? undefined : picture.tracks[track]?.blocks[chosen.block];
-	picture = answer.picture;
-	picture.length = Math.max(1, picture.length);
+	saved = answer.picture;
+	saved.length = Math.max(1, saved.length);
+	picture = drafts.reduce(withNote, saved);
 	if (fresh || whole) span.song.length = picture.length;
 	span.song.length = Math.min(span.song.length, picture.length);
 	if (fresh) span.near.length = Math.min(4 * BAR, picture.length);
@@ -537,7 +547,7 @@ function editable(): number {
 	return chosen.block >= 0 ? chosen.block : chosen.spot >= 0 ? -1 : current.blocks.findLastIndex((b) => tick >= b.at && tick < b.at + b.length);
 }
 
-async function save(edit: ClipEdit | "undo" | "redo") {
+async function save(edit: ClipEdit | NoteEdit | "undo" | "redo") {
 	if (!edits || saving) return;
 	const id = open, asked = taps, from = track;
 	setSaving(true);
@@ -551,21 +561,24 @@ async function save(edit: ClipEdit | "undo" | "redo") {
 		if (id !== open) return;
 		if (!response.ok) {
 			const message = await response.text();
-			waiting = [];
+			forget();
 			await loadSong();
 			return showProblem(`Not saved: ${message}`);
 		}
 		const { answer, place }: EditAnswer = await response.json();
 		if (id !== open) return;
 		const removed = edit !== "undo" && edit !== "redo" && edit.kind === "delete" ? picture.tracks[edit.track]?.blocks[edit.place] : undefined;
+		if (typeof edit === "object" && edit.kind === "note") drafts.shift();
 		const changed = take(answer);
+		// News of this save can come before its answer.
+		if (!changed) picture = drafts.reduce(withNote, saved);
 		const same = asked === taps && from === track;
 		if (same && place >= 0) chosen = { ...NOTHING, block: place };
 		else if (same && removed) chosen = { ...NOTHING, spot: Math.floor(removed.at / BAR) * BAR };
 		// Not waited for: the next edit need not wait for the sound of this one.
 		if (changed) loadSound();
 	} catch (error) {
-		waiting = [];
+		forget();
 		report(error);
 	} finally {
 		setSaving(false);
@@ -573,6 +586,22 @@ async function save(edit: ClipEdit | "undo" | "redo") {
 		draw();
 		nextInTurn();
 	}
+}
+
+/** Gives up on edits that are not saved yet. */
+function forget() {
+	waiting = [];
+	drafts = [];
+	picture = saved;
+}
+
+/** Shows a note at once and saves it when its turn comes. */
+function saveNote(edit: NoteEdit) {
+	drafts.push(edit);
+	picture = withNote(picture, edit);
+	chosen = { ...chosen, note: -1 };
+	draw();
+	inTurn(() => save(edit), true);
 }
 
 /** Whole bars, so a clip that starts between bars stays as far off as it was. */
@@ -606,7 +635,7 @@ function deleteBlock() {
 function withPull(): Picture {
 	const current = picture.tracks[track], block = current?.blocks[chosen.block];
 	if (!current || !block) return picture;
-	const notes = current.notes.map((n): typeof n => (n[0] >= block.at && n[0] < block.at + block.length ? [n[0] + pulled, n[1], n[2]] : n));
+	const notes = current.notes.map((n): typeof n => (n[3] === chosen.block ? [n[0] + pulled, n[1], n[2], n[3]] : n));
 	const blocks = current.blocks.with(chosen.block, { ...block, at: block.at + pulled });
 	return { ...picture, tracks: picture.tracks.with(track, { ...current, blocks, notes: notes.sort((a, b) => a[0] - b[0]) }) };
 }
@@ -650,13 +679,14 @@ const report = (error: unknown) => {
 };
 
 function openSong(id: string) {
+	// Drawn notes are saved first.
+	if (id !== open && drafts.length) return inTurn(() => openSong(id), true);
 	if (id !== open) {
-		audio.pause();
-		if (audio.src) URL.revokeObjectURL(audio.src);
-		audio.removeAttribute("src");
+		player.unload();
 		sound = undefined;
 		edits = undefined;
 		waiting = [];
+		noteTool.cancel();
 		playWhenReady = false;
 		open = id;
 		version = -1;
@@ -669,11 +699,11 @@ function openSong(id: string) {
 }
 
 /** The note under a finger, or the closest one a little beside it. */
-function noteNear(x: number, y: number): number {
+function noteNear(x: number, y: number, slop = 14): number {
 	const { low, high } = noteRange(picture.tracks[track]), { from, length } = downOf("notes"), { room } = heights("notes"), area = areaOf("notes");
 	const step = room / length / (high - low + 1), top = RULER - (from / length) * room;
 	const outside = (at: number, start: number, size: number) => Math.max(start - at, 0, at - start - size);
-	let best = -1, least = 14;
+	let best = -1, least = slop;
 	(picture.tracks[track]?.notes ?? []).forEach(([start, size, pitch], i) => {
 		const left = area.left + ((start - span.near.from) / span.near.length) * area.width;
 		const off = Math.hypot(outside(x, left, (size / span.near.length) * area.width), outside(y, top + (high - pitch) * step, step));
@@ -681,6 +711,28 @@ function noteNear(x: number, y: number): number {
 	});
 	return best;
 }
+
+const notesCanvas = canvasOf("notes");
+const noteTool = installNoteTool({
+	canvas: notesCanvas,
+	button: get("#draw"),
+	allowed: () => !!edits && !overview,
+	track: () => ({ index: track, track: picture.tracks[track], block: chosen.block }),
+	at: (x, y) => {
+		const area = areaOf("notes"), { low, high } = noteRange(picture.tracks[track]), { from, length } = downOf("notes");
+		if (x < area.left || y < RULER) return undefined;
+		return { at: span.near.from + ((x - area.left) / area.width) * span.near.length, pitch: high - Math.floor((from + ((y - RULER) / heights("notes").room) * length) * (high - low + 1)) };
+	},
+	noteNear,
+	ticksPerPixel: () => span.near.length / areaOf("notes").width,
+	keyHeight: () => {
+		const { low, high } = noteRange(picture.tracks[track]);
+		return heights("notes").room / downOf("notes").length / (high - low + 1);
+	},
+	save: saveNote,
+	noClip: () => showProblem("There is no clip here to draw in. Add one in Song."),
+	draw,
+});
 
 function button(text: string, press: () => void) {
 	const made = document.createElement("button");
@@ -720,8 +772,9 @@ for (const p of PANELS) {
 		enabled: () => !overview,
 		scrubs: (y) => y < RULER,
 		scrub,
-		tap: (x, y) => {
+		tap: (x, y, event) => {
 			if (p === "notes") {
+				if (noteTool.active) return noteTool.tap(x, y, event.pointerType === "touch", event.ctrlKey || event.metaKey);
 				chosen = { ...chosen, note: noteNear(x, y) };
 				return draw();
 			}
@@ -739,20 +792,23 @@ for (const p of PANELS) {
 			hold(span.near);
 			draw();
 		},
-		grab: (x, y) => {
+		grab: (x, y, touch) => {
+			if (p === "notes") return noteTool.grab(x, y, touch);
 			const block = picture.tracks[track]?.blocks[chosen.block];
 			if (p !== "song" || !block || editable() < 0 || across(x) < 0) return false;
 			const { from, length } = downOf(p), row = Math.floor((from + ((y - RULER) / heights(p).room) * length) * picture.tracks.length);
 			const at = span.song.from + across(x) * span.song.length;
 			return row === track && at >= block.at && at < block.at + block.length;
 		},
-		drag: (dx) => {
+		drag: (dx, dy, fine) => {
+			if (p === "notes") return noteTool.drag(dx, dy, fine);
 			const block = picture.tracks[track]?.blocks[chosen.block];
 			// A save from elsewhere can take the block away in the middle of a drag.
 			if (block) pulled = moved(block.at, (dx / areaOf(p).width) * span.song.length) - block.at;
 			draw();
 		},
 		drop: (done) => {
+			if (p === "notes") return noteTool.drop(done);
 			// The block stays where it was dropped until the save is back.
 			if (done && pulled) return moveBlock(pulled);
 			pulled = 0;
@@ -809,6 +865,7 @@ get("#ghosts").addEventListener("click", commands.ghosts);
 setGhosts(ghosts);
 get("#glow").addEventListener("click", commands.glow);
 setGlow(glowing);
+get("#draw").addEventListener("click", commands.draw);
 get("#overview").addEventListener("click", commands.overview);
 get("#layout").addEventListener("click", commands.canvas);
 roomy.addEventListener("change", setLayout);
@@ -832,9 +889,6 @@ strip.addEventListener("scrollend", () => {
 	// Starting from the current panel keeps Notes when its frame has not moved.
 	show(PANELS.reduce((best, p) => (off(p) < off(best) ? p : best), panel));
 });
-for (const event of ["play", "pause", "seeked"]) audio.addEventListener(event, draw);
-// The last frame lands just short of the end, so Play would otherwise resume there.
-audio.addEventListener("ended", () => moveTo(0));
 new ResizeObserver(() => {
 	if (nodes.on) return nodes.resized();
 	setShare(share);
@@ -858,14 +912,17 @@ function songItem({ id, name }: SongName) {
 
 /** Opens the last file that could be read, and says what went wrong with the others. */
 async function dropFiles(files: File[]) {
-	const wrong: string[] = [];
-	let last: string | undefined;
-	for (const file of files) {
+	const wrong: string[] = [], isBank = (file: File) => /\.(sf[23]|dls)$/i.test(file.name);
+	let last: string | undefined, bank: string | undefined;
+	// Sound banks go first, so the MIDI files dropped with them can use them.
+	for (const file of files.toSorted((a, b) => Number(isBank(b)) - Number(isBank(a)))) {
 		showProblem(`Opening ${file.name}`);
 		try {
-			const response = await fetch(`/songs?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
-			if (!response.ok) throw new Error(response.status === 413 ? "larger than 64 MB" : await response.text());
-			const { song, problems }: DropAnswer = await response.json();
+			const response = await fetch(`/songs?name=${encodeURIComponent(file.name)}${bank === undefined ? "" : `&bank=${encodeURIComponent(bank)}`}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+			if (!response.ok) throw new Error(response.status === 413 ? "larger than 1 GB" : await response.text());
+			const { song, bank: saved, problems }: DropAnswer = await response.json();
+			bank = saved ?? bank;
+			if (!song) continue;
 			songs.push(song);
 			get("#song-list").append(songItem(song));
 			lost.set(song.id, problems.slice(0, 4).map((p) => `${file.name}: ${p}`));
@@ -877,7 +934,7 @@ async function dropFiles(files: File[]) {
 	if (last) {
 		lost.set(last, [...wrong, ...lost.get(last)!]);
 		openSong(last);
-	} else showProblem(wrong.join("\n"));
+	} else showProblem([...wrong, ...(bank === undefined ? [] : [`Saved ${bank}. Drop it together with a MIDI file to hear it.`])].join("\n"));
 }
 
 async function start() {

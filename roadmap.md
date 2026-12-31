@@ -35,7 +35,10 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Sharper viewer spectrum: 3 steps per semitone, piano keys and hot colours on the PMD OKLCH ruler
 - [x] Tried and dropped `/board`, the whole song on one surface. The node canvas is now tried in JukeBox-Exp, branch `node-canvas`, with its own editor and sound
 - [x] Panels as nodes on one canvas on large screens, and song files opened by dropping them on the page
-- [ ] Try the canvas by hand on a big monitor
+- [x] Draw, move, resize and remove notes in the viewer after JukeBox-Exp's piano roll, without its chord and length limits
+- [x] Pause rings out, RMI songs and SF3 or DLS sound banks open
+- [ ] Try the canvas and note drawing by hand on a big monitor
+- [ ] Hear an edit sooner than a whole new render
 - [ ] Try the viewer with a real gamepad
 - [ ] Try the viewer by hand, then keep or drop the scrolling layout
 - [ ] Penpot plugin reads `studio/modules.json` and builds component instances (draft recorded in tracker, reproducible plugin still open)
@@ -129,7 +132,8 @@ Goal: live loop-tweak workflow in browser over the same headless kernel (Model A
 
 - [x] Immutable project edits for adding and removing notes and changing voice params.
 - [x] Clip placement edits with undo in the song viewer, off unless started with `--edit` (`src/song-edit.ts`)
-- [ ] Command layer + undo (`addNote`, `removeNote`, param edits) + Rust transport clock & voice pool
+- [x] Note edits with undo in the song viewer (`src/note-edit.ts`)
+- [ ] Command layer + undo for param edits + Rust transport clock & voice pool
 - [ ] Minimal hybrid shell wired to M1 wireframe (PMD DOM `Transport` + auto-generated `Inspector`, swappable GPU canvas `Pattern Grid` + `Bar-Cell Arranger` over `place` rows, zero idle rAF on pause)
 - [ ] Real-time playback parity check against CLI WAV export (tolerance-bounded) + Playwright axe/geometry/idle-rAF sweep
 

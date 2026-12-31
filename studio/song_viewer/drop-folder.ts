@@ -1,45 +1,57 @@
-// Purpose: save a song file that was dropped on the viewer, converted to project KDL, without replacing anything. LLM-built.
+// Purpose: save a song or sound bank that was dropped on the viewer, converted to what the engine reads, without replacing anything. LLM-built.
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, extname, join } from "node:path";
 import { IMPORTS, importSong } from "../../src/import-song.ts";
 import { formatProjectKdl } from "../../src/project-kdl.ts";
+import { BANKS, readBank } from "../../src/sound-bank.ts";
 import { openSong } from "../../src/song-file.ts";
 
-export const DROPPABLE = [".kdl", ...IMPORTS];
+export const DROPPABLE = [".kdl", ...IMPORTS, ...BANKS];
+/** `bank` is the file name of a sound bank, to be named with the MIDI files it should play. */
+export type Dropped = { path?: string; bank?: string; problems: string[] };
 
-/** Writes under the first free name and returns its path. */
-function writeNew(folder: string, name: string, ending: string, data: string | Uint8Array): string {
-	for (let i = 1; ; i++) {
-		const path = join(folder, `${name}${i > 1 ? `-${i}` : ""}${ending}`);
-		try {
-			writeFileSync(path, data, { flag: "wx" });
-			return path;
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-		}
-	}
-}
+/** Only a file name is taken from the browser, so nothing in it may lead out of the folder. */
+const clean = (name: string) => name.replace(/[^\p{L}\p{N}._ -]+/gu, "-").replace(/^[. -]+/, "").slice(0, 80).trim();
 
-/** `dropped` is only a file name from the browser, so nothing in it may lead out of `folder`. */
-export function saveDrop(folder: string, dropped: string, bytes: Uint8Array): { path: string; problems: string[] } {
+export async function saveDrop(folder: string, dropped: string, bytes: Uint8Array, bank?: string): Promise<Dropped> {
 	const ending = extname(dropped).toLowerCase();
 	if (!DROPPABLE.includes(ending)) throw new RangeError(`cannot open ${ending || "this kind of"} files yet, only ${DROPPABLE.join(" ")}`);
-	const name = dropped.slice(0, -ending.length).replace(/[^\p{L}\p{N}._ -]+/gu, "-").replace(/^[. -]+/, "").slice(0, 80).trim() || "song";
+	const name = clean(dropped.slice(0, -ending.length)) || "song";
 	mkdirSync(folder, { recursive: true });
-	if (ending === ".kdl") {
-		const path = writeNew(folder, name, ending, bytes), { song, problems } = openSong(path);
-		if (song) return { path, problems: [] };
-		rmSync(path);
-		throw new RangeError(problems.map((p) => (p.line === undefined ? p.message : `line ${p.line}: ${p.message}`)).join("\n") || "not a song");
-	}
-	// The song plays the recording itself, so that is kept too.
-	const source = ending === ".wav" ? writeNew(folder, name, ending, bytes) : dropped;
+
+	const made: string[] = [];
+	/** Writes under the first free name. With `share`, the same file from before is used again. */
+	const keep = (ending: string, data: string | Uint8Array, share = false): string => {
+		for (let i = 1; ; i++) {
+			const path = join(folder, `${name}${i > 1 ? `-${i}` : ""}${ending}`);
+			try {
+				writeFileSync(path, data, { flag: "wx" });
+				made.push(path);
+				return path;
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+				if (share && statSync(path).size === data.length && readFileSync(path).equals(data as Uint8Array)) return path;
+			}
+		}
+	};
 	try {
-		const { project, problems } = importSong(source, bytes, folder);
-		return { path: writeNew(folder, name, ".kdl", formatProjectKdl(project)), problems };
+		if (BANKS.includes(ending)) {
+			const { bytes: sounds, changed } = await readBank(bytes);
+			return { bank: basename(keep(".sf2", sounds, true)), problems: changed ? ["converted to SF2"] : [] };
+		}
+		if (ending === ".kdl") {
+			const path = keep(ending, bytes), { song, problems } = openSong(path);
+			if (!song) throw new RangeError(problems.map((p) => (p.line === undefined ? p.message : `line ${p.line}: ${p.message}`)).join("\n") || "not a song");
+			return { path, problems: [] };
+		}
+		// The song plays the recording itself, so that is kept too.
+		const source = ending === ".wav" ? keep(ending, bytes) : dropped;
+		const soundfont = bank === undefined ? undefined : join(folder, clean(bank));
+		const { project, problems } = await importSong(source, bytes, { folder, soundfont, keepBank: (own) => keep(".sf2", own, true) });
+		return { path: keep(".kdl", formatProjectKdl(project)), problems };
 	} catch (error) {
-		if (ending === ".wav") rmSync(source);
+		for (const path of made) rmSync(path);
 		throw error;
 	}
 }

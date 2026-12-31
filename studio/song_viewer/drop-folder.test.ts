@@ -4,6 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createTestSf2 } from "../../src/test-sf2.ts";
 import { wav16 } from "../../src/render.ts";
 import { type DropAnswer, serve, type SongAnswer, type SongName } from "./server.ts";
 
@@ -30,18 +31,18 @@ test("only its own page can drop files, and only when a folder is given", async 
 
 test("a dropped song joins the list, and a second one keeps the first", async () => {
 	const { song } = (await (await send("Tune é.kdl", text)).json()) as DropAnswer;
-	expect(song).toEqual({ id: "Tune é", name: "Tune é" });
-	expect(((await (await send("Tune é.kdl", text)).json()) as DropAnswer).song.id).toBe("Tune é-2");
+	expect(song!).toEqual({ id: "Tune é", name: "Tune é" });
+	expect(((await (await send("Tune é.kdl", text)).json()) as DropAnswer).song!.id).toBe("Tune é-2");
 	expect(files()).toEqual(["Tune é-2.kdl", "Tune é.kdl"]);
 	const list = (await (await fetch(`${open.url}songs`)).json()) as SongName[];
 	expect(list.map((s) => s.id)).toEqual(["demo-fm4", "Tune é", "Tune é-2"]);
-	const answer = (await (await fetch(`${open.url}songs/${encodeURIComponent(song.id)}`)).json()) as SongAnswer;
+	const answer = (await (await fetch(`${open.url}songs/${encodeURIComponent(song!.id)}`)).json()) as SongAnswer;
 	expect(answer.picture!.tracks.length).toBeGreaterThan(0);
 });
 
 test("a name cannot lead out of the folder", async () => {
 	const { song } = (await (await send("../../out.kdl", text)).json()) as DropAnswer;
-	expect(song.name).not.toContain("/");
+	expect(song!.name).not.toContain("/");
 	expect(existsSync(join(dir, "..", "out.kdl")) || existsSync(join(dir, "out.kdl"))).toBe(false);
 });
 
@@ -58,4 +59,15 @@ test("a loop is kept beside its song, and broken files leave nothing", async () 
 	expect(problems[0]).toContain("BPM");
 	expect(files()).toEqual([...before, "loop.kdl", "loop.wav"].sort());
 	expect(((await (await fetch(`${open.url}songs/loop`)).json()) as SongAnswer).problems).toEqual([]);
+});
+
+test("a sound bank is kept once, and plays the MIDI files that name it", async () => {
+	const drop = async (name: string, body: Uint8Array) => (await (await send(name, new Uint8Array(body))).json()) as DropAnswer;
+	const font = createTestSf2(), midi = Uint8Array.from([...Buffer.from("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, ...Buffer.from("MTrk"), 0, 0, 0, 12, 0, 0x90, 60, 100, 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0]);
+	expect(await drop("tiny.sf2", font)).toEqual({ bank: "tiny.sf2", problems: [] });
+	expect((await drop("tiny.sf2", font)).bank).toBe("tiny.sf2");
+	// A path in the name is cut down to a file in the same folder.
+	const played = await fetch(`${open.url}songs?name=note.mid&bank=${encodeURIComponent("../tiny.sf2")}`, { method: "POST", headers: { "content-type": "application/octet-stream", origin: new URL(open.url).origin }, body: midi });
+	expect(((await played.json()) as DropAnswer).song!.id).toBe("note");
+	expect(readFileSync(join(folder, "note.kdl"), "utf8")).toContain('soundfont "gm" path="tiny.sf2"');
 });

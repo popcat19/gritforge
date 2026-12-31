@@ -54,7 +54,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/thin-points.ts`: Purpose: leave out points of a line that the ones around them already describe.
 - `src/thin-points.test.ts`: Purpose: check that thinned lines stay close to the original and keep their jumps.
 - `src/import-song.ts`: Purpose: turn a song file from another music tool into a project, picking the importer by file name.
-- `src/import-cli.ts`: Purpose: convert a song from another music tool to project KDL and print what was left out.
+- `src/import-cli.ts`: Purpose: convert a song from another music tool to project KDL, or a sound bank to SF2, and print what was left out.
 - `src/break-import.ts`: Purpose: turn a drum loop into a song that plays its slices in order, ready to rearrange.
 - `src/modules/voice-module.test.ts`: Purpose: manifest contract tests.
 - `src/wav-read.ts`: Purpose: decode 16-bit PCM WAV to mono float with its sample rate.
@@ -120,6 +120,11 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/sound.test.ts`: Purpose: check that a sound saved from one song plays the same in another, and that nothing else there changes.
 - `src/song-edit.ts`: Purpose: move, copy, add and delete clips in a song's text, leaving every other character alone.
 - `src/song-edit.test.ts`: Purpose: check that clip edits change one clip and keep comments, spacing and everything else.
+- `src/note-edit.ts`: Purpose: add, change and delete one note in a song's text, leaving every other character alone.
+- `src/note-edit.test.ts`: Purpose: check that a note edit changes one note and keeps comments, spacing and everything else.
+- `src/tone.ts`: Purpose: where a note sits in its clip, shared by the page that draws notes and the server that saves them.
+- `src/sound-bank.ts`: Purpose: turn SF3, DLS and slightly broken SF2 sound banks into SF2 files the engine reads, and open RMI songs.
+- `src/sound-bank.test.ts`: Purpose: check that converted sound banks play, and that RMI songs play their own bank.
 - `src/song-file.ts`: Purpose: open a song file with everything a render needs, or list its problems with line numbers.
 - `src/live-player.ts`: Purpose: loop a song and swap in an edited version without stopping or clicking.
 - `src/play-cli.ts`: Purpose: loop a song through the speakers and play edits as soon as the file is saved. Needs PipeWire's `pw-cat`.
@@ -141,7 +146,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/inspector.ts`: Purpose: Pair manifest-driven numeric fields and rails in the Studio preview. LLM-built.
 - `studio/inspector.css`: Purpose: Keep PMD rail geometry inside separate Studio touch regions. LLM-built.
 - `studio/inspector-browser.ts`: Purpose: Check manifest rows, keyboard editing and disjoint touch targets in Chromium. LLM-built.
-- `studio/song_viewer/server.ts`: Purpose: show songs in a browser, and again whenever their files are saved. Changes clips only when started with --edit.
+- `studio/song_viewer/server.ts`: Purpose: show songs in a browser, and again whenever their files are saved. Changes clips and notes only when started with --edit.
 - `studio/song_viewer/server.test.ts`: Purpose: check who may edit songs through the viewer, undo, and saves made elsewhere.
 - `studio/song_viewer/sound-worker.ts`: Purpose: render a song and measure its spectrum on a second thread.
 - `studio/song_viewer/picture.ts`: Purpose: turn a song into the blocks, notes and line numbers the viewer draws.
@@ -150,15 +155,19 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/picture.test.ts`: Purpose: check blocks, notes, line numbers and spectrum bands.
 - `studio/song_viewer/index.html`: Purpose: panels and bar of the song viewer.
 - `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as a strip that stops on one full panel at a time, or as nodes on a canvas.
-- `studio/song_viewer/viewer.ts`: Purpose: move through a song's panels and play it. Clips can be edited when the server allows it.
+- `studio/song_viewer/viewer.ts`: Purpose: move through a song's panels and play it. Clips and notes can be edited when the server allows it.
 - `studio/song_viewer/node-view.ts`: Purpose: where the viewer's nodes sit on their canvas, and what a camera shows of them.
 - `studio/song_viewer/node-view.test.ts`: Purpose: check where nodes land, what the camera shows, and how a saved arrangement is read.
 - `studio/song_viewer/node-canvas.ts`: Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas.
 - `studio/song_viewer/file-drop.ts`: Purpose: take song files dropped on the page, or picked with a button.
-- `studio/song_viewer/drop-folder.ts`: Purpose: save a dropped song file, converted to project KDL, without replacing anything.
+- `studio/song_viewer/drop-folder.ts`: Purpose: save a dropped song or sound bank, converted to what the engine reads, without replacing anything.
 - `studio/song_viewer/drop-folder.test.ts`: Purpose: check that dropped files become songs in their own folder, and nothing else is written.
 - `studio/song_viewer/draw.ts`: Purpose: draw the song, note and spectrum panels on canvases.
 - `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.
+- `studio/song_viewer/note-tool.ts`: Purpose: draw, move, resize and remove notes with a mouse or finger in the Notes panel.
+- `studio/song_viewer/note-drag.ts`: Purpose: work out which note a click or drag makes, after JukeBox-Exp's piano roll.
+- `studio/song_viewer/note-drag.test.ts`: Purpose: check which note a click or drag makes, and that an edit shows everywhere its clip plays.
+- `studio/song_viewer/player.ts`: Purpose: play a song's sound, and let it ring out on pause instead of cutting it off.
 - `studio/song_viewer/gestures.ts`: Purpose: turn fingers, mouse and wheel on a panel into taps, scrolling, zooming and scrubbing.
 - `studio/song_viewer/viewer-browser.ts`: Purpose: use the viewer by keyboard, simulated gamepad and touch in Chromium.
 - `studio/modules-spec.md`: Purpose: Penpot-compatible component contract mapping ParamSpec to controls.

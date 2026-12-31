@@ -6,10 +6,11 @@ export type Gestures = {
 	/** True when a drag from here moves the place in the song instead of the view. */
 	scrubs(y: number): boolean;
 	scrub(x: number): void;
-	tap(x: number, y: number): void;
+	tap(x: number, y: number, event: PointerEvent): void;
 	/** True when a drag from here moves the thing under it instead of the view. */
-	grab?(x: number, y: number): boolean;
-	drag?(dx: number): void;
+	grab?(x: number, y: number, touch: boolean): boolean;
+	/** `fine` is Ctrl. */
+	drag?(dx: number, dy: number, fine: boolean): void;
 	/** False when a second finger or the system stopped the drag. */
 	drop?(done: boolean): void;
 	pan(dx: number, dy: number): void;
@@ -53,7 +54,7 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		if (fingers.size === 0) {
 			start = point;
 			mode = on.scrubs(point.y) ? "scrub" : "tap";
-			grabbed = mode === "tap" && !!on.grab?.(point.x, point.y);
+			grabbed = mode === "tap" && !!on.grab?.(point.x, point.y, event.pointerType === "touch");
 		} else {
 			if (mode === "drag") on.drop?.(false);
 			mode = "pan";
@@ -73,7 +74,7 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		}
 		fingers.set(event.pointerId, now);
 		if (mode === "scrub") return on.scrub(now.x);
-		if (mode === "drag") return on.drag?.(now.x - start.x);
+		if (mode === "drag") return on.drag?.(now.x - start.x, now.y - start.y, event.ctrlKey || event.metaKey);
 		const dx = (now.x - before.x) / fingers.size, dy = (now.y - before.y) / fingers.size;
 		on.pan(dx, dy);
 		const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
@@ -100,7 +101,7 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		const point = at(event);
 		if (mode === "drag") return on.drop?.(event.type === "pointerup");
 		if (event.type === "pointerup") {
-			if (mode === "tap") on.tap(point.x, point.y);
+			if (mode === "tap") on.tap(point.x, point.y, event);
 			else if (mode === "scrub") on.scrub(point.x);
 			else if (event.pointerType === "touch" && event.timeStamp - movedAt < 60) coast();
 		}

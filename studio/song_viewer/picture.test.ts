@@ -37,9 +37,9 @@ test("blocks and notes sit where the song places them, with their line in the fi
 			{ name: "riff", at: 0, length: 960, line: 9 },
 			{ name: "riff", at: 960, length: 960, line: 10 },
 		],
-		notes: [[0, 480, 60], [960, 480, 60]],
+		notes: [[0, 480, 60, 0], [960, 480, 60, 1]],
 	});
-	expect(tracks[1]).toMatchObject({ name: "Lost", silent: true, line: 12, notes: [[10, 20, 40]] });
+	expect(tracks[1]).toMatchObject({ name: "Lost", silent: true, line: 12, notes: [[10, 20, 40, 0]] });
 });
 
 test("only tracks whose pitches mean the same share a kind", () => {

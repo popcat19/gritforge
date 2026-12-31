@@ -165,6 +165,20 @@ export function trackSpecs(
 	});
 }
 
+/** Hands a sound bank to the engine. Below 0 when the engine cannot read it. */
+function giveSoundFont(x: Exports, bytes: Uint8Array): number {
+	const ptr = x.gf_sf2_alloc(bytes.length);
+	new Uint8Array(x.memory.buffer, ptr, bytes.length).set(bytes);
+	return x.gf_sf2_commit();
+}
+
+export async function readsSoundFont(wasm: Uint8Array, bytes: Uint8Array): Promise<boolean> {
+	const { instance } = await WebAssembly.instantiate(wasm);
+	const x = instance.exports as unknown as Exports;
+	x.gf_init(48000, 128, 128);
+	return giveSoundFont(x, bytes) >= 0;
+}
+
 export async function createWasmRenderer(
 	wasm: Uint8Array,
 	p: Project,
@@ -180,11 +194,8 @@ export async function createWasmRenderer(
 
 	const sfIdByName: Record<string, number> = {};
 	for (const id of Object.keys(soundfonts).sort()) {
-		const bytes = soundfonts[id]!;
-		const ptr = x.gf_sf2_alloc(bytes.length);
-		new Uint8Array(x.memory.buffer, ptr, bytes.length).set(bytes);
-		const sfId = x.gf_sf2_commit();
-		if (sfId < 0) throw new Error(`failed to parse soundfont "${id}"`);
+		const sfId = giveSoundFont(x, soundfonts[id]!);
+		if (sfId < 0) throw new Error(`failed to parse soundfont "${id}", convert it with: bun run import <that file> <new.sf2>`);
 		sfIdByName[id] = sfId;
 	}
 

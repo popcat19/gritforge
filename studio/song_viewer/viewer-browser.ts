@@ -553,6 +553,107 @@ async function drops(page: Page) {
 	await until("no old problem is left", () => page.locator("#problem").isHidden());
 }
 
+/** Draws in "pluck", which plays 32 notes of 240 ticks from bar 1 to 2, all from key 65 up. */
+async function drawNotes(page: Page) {
+	const text = readFileSync(file, "utf8"), now = () => readFileSync(file, "utf8");
+	const saved = (what: string, wanted: string) => until(what, async () => now() === wanted);
+	const note = (start: number, length: number, pitch: number, rest = " velocity=0.9 attackMs=1 releaseMs=90") => `note start=${start} length=${length} pitch=${pitch}${rest}`;
+	const box = (await page.locator("#notes canvas").boundingBox())!, wide = 4 * 3840;
+	const x = (tick: number) => box.x + 44 + ((box.width - 44) * tick) / wide;
+	const title = () => page.locator("#title").innerText();
+	const cursor = () => page.locator("#notes canvas").evaluate((canvas) => (canvas as HTMLElement).style.cursor);
+	// The first note starts at tick 0 on A4: look down its column.
+	let row = 0;
+	for (let at = box.y + 32; at < box.y + box.height && !row; at += 4) {
+		await page.mouse.move(x(120), at);
+		if ((await cursor()) === "pointer") row = at + 6;
+	}
+	assert(row, "the first note is in view");
+	const first = note(0, 240, 69), KEY = 16;
+
+	await dragBy(page, x(120), row, 0, 2 * KEY);
+	await saved("a drag down moves a note", text.replace(first, note(0, 240, 67)));
+	await page.keyboard.press("Control+z");
+	await saved("undo a move", text);
+	await dragBy(page, x(200), row, x(480) - x(0), 0);
+	await saved("a sideways drag makes it longer, past other notes", text.replace(first, note(0, 720, 69)));
+	await page.keyboard.press("Control+z");
+	await saved("undo a longer note", text);
+	await page.mouse.click(x(120), row);
+	await saved("a click removes it", text.replace(`    ${first}\n`, ""));
+	await page.keyboard.press("Control+z");
+	await saved("undo a removal", text);
+	// Any length may start under notes that already play.
+	await dragBy(page, x(20), row + 6 * KEY, x(3700) - x(20), 0);
+	const long = `    ${first}\n    ${note(0, 3840, 63)}\n`;
+	await saved("a drag draws a long note below them", text.replace(`    ${first}\n`, long));
+	for (let i = 0; i < 4; i++) await page.mouse.click(x(20), row - (1 + i) * KEY);
+	if (shots) await page.screenshot({ path: `${shots}/chord.png` });
+	await until("four more join the chord", async () => [70, 71, 72, 73].every((pitch) => now().includes(note(0, 3840, pitch))));
+	for (let i = 0; i < 5; i++) await page.keyboard.press("Control+z");
+	await saved("undo the chord", text);
+	await page.keyboard.press("p");
+	await page.mouse.click(x(120), row);
+	await page.waitForTimeout(300);
+	assert.equal(now(), text, "P stops drawing");
+	await until("a click then only names the note", async () => (await title()).startsWith("A4 at bar 1.1"));
+	await page.keyboard.press("p");
+}
+
+/** How loud the page is right now, as heard after every fade. */
+const tapSound = () => {
+	const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode;
+	const meters: AnalyserNode[] = [];
+	AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode) {
+		if (to instanceof AudioDestinationNode) {
+			const meter = new AnalyserNode(this.context, { fftSize: 512 });
+			connect.call(this, meter);
+			meters.push(meter);
+		}
+		return connect.call(this, to);
+	} as typeof AudioNode.prototype.connect;
+	const data = new Float32Array(512);
+	Object.assign(window, { loud: () => Math.max(0, ...meters.map((m) => (m.getFloatTimeDomainData(data), Math.hypot(...data) / Math.sqrt(512)))) });
+};
+
+async function pausing(page: Page) {
+	const loud = () => page.evaluate(() => (window as unknown as { loud(): number }).loud());
+	const label = () => page.locator("#play").getAttribute("aria-label");
+	await page.locator("#play").click();
+	await until("it is heard", async () => (await loud()) > 0.01);
+	await page.waitForTimeout(500);
+	const levels = await page.evaluate(async () => {
+		const { loud } = window as unknown as { loud(): number }, out: [number, number][] = [];
+		const from = performance.now();
+		let before = 0;
+		for (let i = 0; i < 20; i++) {
+			before = Math.max(before, loud());
+			await new Promise((done) => setTimeout(done, 10));
+		}
+		document.querySelector<HTMLElement>("#play")!.click();
+		const pressed = performance.now();
+		while (performance.now() < pressed + 900) {
+			out.push([Math.round(performance.now() - pressed), loud() / before]);
+			await new Promise((done) => setTimeout(done, 5));
+		}
+		return { out, took: pressed - from };
+	});
+	const most = (from: number, to: number) => Math.max(...levels.out.filter(([at]) => at >= from && at < to).map(([, level]) => level));
+	if (shots) console.log([0, 50, 100, 150, 200, 300, 400, 600].map((at) => `${at} ms: ${most(at, at + 50).toFixed(3)}`).join(", "));
+	assert(most(30, 100) > 0.1, "a pause rings out");
+	assert(most(250, 350) < 0.2 && most(700, 900) < 0.005, "and is silent soon");
+	assert.equal(await label(), "Play");
+	const waits = await place(page);
+	await page.waitForTimeout(200);
+	assert.equal(await place(page), waits, "the place stays where it was paused");
+	await page.locator("#play").click();
+	await until("it goes on", async () => (await loud()) > 0.01 && (await label()) === "Stop");
+	for (let i = 0; i < 3; i++) await page.locator("#play").click();
+	await page.waitForTimeout(900);
+	assert.equal(await label(), "Play");
+	assert((await loud()) < 0.001, "quick presses end where the last one says");
+}
+
 async function touchCanvas(page: Page) {
 	assert.equal(await page.locator("#strip").getAttribute("data-canvas"), null, "touch starts with panels");
 	await page.locator("#layout").tap();
@@ -579,6 +680,8 @@ const SETUPS: Setup[] = [
 	["gamepad", { width: 1280, height: 720 }, gamepad],
 	["canvas", { width: 1280, height: 720 }, canvas],
 	["canvas drops", { width: 1280, height: 720 }, drops],
+	["canvas edit notes", { width: 1280, height: 900 }, drawNotes],
+	["pausing", { width: 1280, height: 720 }, pausing],
 	["touch canvas", { width: 1280, height: 800 }, touchCanvas],
 	["touch 360", { width: 360, height: 740 }, touch],
 	["touch 320", { width: 320, height: 640 }, touch],
@@ -599,6 +702,7 @@ async function runOne([name, viewport, check, screen]: Setup) {
 		page.setDefaultTimeout(5000);
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
+		if (name === "pausing") await page.addInitScript(tapSound);
 		// The other setups check the panels themselves.
 		if (!name.includes("canvas")) await page.addInitScript(() => localStorage.setItem("layout", "panels"));
 		if (name === "gamepad") {

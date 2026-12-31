@@ -18,7 +18,7 @@ export type Edited = { text: string; place: number };
 /** Keeps a slip of the finger from asking for hours of sound. */
 export const LAST_START = 1000 * 4 * PPQ;
 
-const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+export const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 
 /** Checks an edit that came from outside. */
 export function readClipEdit(value: unknown): ClipEdit {
@@ -45,6 +45,28 @@ function extent(node: Node) {
 	return { start: span(node).start, end: Math.max(...node.entries.map((entry) => span(entry).end)) };
 }
 
+/** The rest of the lines around a part of the text. */
+function around(text: string, start: number, end: number) {
+	const lineStart = text.lastIndexOf("\n", start - 1) + 1, newline = text.indexOf("\n", end);
+	const lineEnd = newline < 0 ? text.length : newline + 1, indent = text.slice(lineStart, start);
+	return { lineStart, lineEnd, newline, indent, rest: text.slice(end, lineEnd), alone: /^[ \t]*$/.test(indent) };
+}
+
+/** Takes the whole line along when nothing else is on it. */
+export function cutOut(text: string, start: number, end: number): string {
+	const { lineStart, lineEnd, rest, alone } = around(text, start, end);
+	if (alone && /^[ \t]*;?\s*$/.test(rest)) return text.slice(0, lineStart) + text.slice(lineEnd);
+	return text.slice(0, start) + text.slice(end + (/^[ \t]*;[ \t]*/.exec(rest)?.[0].length ?? 0));
+}
+
+/** On the next line. Nothing when other things share this one. */
+export function putAfter(text: string, start: number, end: number, line: string): string | undefined {
+	const { lineEnd, newline, indent, rest, alone } = around(text, start, end);
+	// A comment at the end of the line stays with what it was written for.
+	if (!alone || newline < 0 || !/^[ \t]*;?[ \t]*(\/\/.*)?\r?\n$/.test(rest)) return undefined;
+	return `${text.slice(0, lineEnd)}${indent}${line}${rest.endsWith("\r\n") ? "\r\n" : "\n"}${text.slice(lineEnd)}`;
+}
+
 export function editClips(text: string, edit: ClipEdit): Edited {
 	const doc = parse(text, { storeLocations: true });
 	const before = parseProjectDocument(doc);
@@ -58,30 +80,22 @@ export function editClips(text: string, edit: ClipEdit): Edited {
 	if (edit.kind === "add" && !Object.hasOwn(before.clips ?? {}, edit.clip)) throw new RangeError(`unknown clip "${edit.clip}"`);
 
 	const { start, end } = extent(target);
-	const lineStart = text.lastIndexOf("\n", start - 1) + 1, newline = text.indexOf("\n", end);
-	const lineEnd = newline < 0 ? text.length : newline + 1;
-	const indent = text.slice(lineStart, start), rest = text.slice(end, lineEnd), alone = /^[ \t]*$/.test(indent);
-	const swap = (from: number, to: number, by: string) => text.slice(0, from) + by + text.slice(to);
-
 	let made: string, next: ProjectClipPlacement[], place = index;
 	if (edit.kind === "move") {
 		const value = span(target.getPropertyEntry("at")!.value);
-		made = swap(value.start, value.end, String(edit.at));
+		made = text.slice(0, value.start) + edit.at + text.slice(value.end);
 		next = places.with(index, { ...old, at: edit.at });
 	} else if (edit.kind === "delete") {
 		if (places.length === 1) throw new RangeError("a track needs at least one clip");
-		if (alone && /^[ \t]*;?\s*$/.test(rest)) made = swap(lineStart, lineEnd, "");
-		else made = swap(start, end + (/^[ \t]*;[ \t]*/.exec(rest)?.[0].length ?? 0), "");
+		made = cutOut(text, start, end);
 		next = places.toSpliced(index, 1);
 		place = -1;
 	} else {
 		const added = { clip: edit.kind === "add" ? edit.clip : old.clip, at: edit.at };
 		const line = `place clip=${JSON.stringify(added.clip)} at=${added.at}`;
-		// A comment at the end of the line stays with the clip it was written for.
-		if (alone && newline >= 0 && /^[ \t]*;?[ \t]*(\/\/.*)?\r?\n$/.test(rest)) {
-			made = swap(lineEnd, lineEnd, `${indent}${line}${rest.endsWith("\r\n") ? "\r\n" : "\n"}`);
-			place = index + 1;
-		} else made = swap(start, start, `${line}; `);
+		const put = putAfter(text, start, end, line);
+		if (put) place = index + 1;
+		made = put ?? `${text.slice(0, start)}${line}; ${text.slice(start)}`;
 		next = places.toSpliced(place, 0, added);
 	}
 

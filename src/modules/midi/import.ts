@@ -3,9 +3,12 @@
 import { PPQ } from "../../kernel.ts";
 import type { Point, Vibrato } from "../../pattern.ts";
 import type { Project, ProjectNote, ProjectTrack } from "../../project.ts";
+import type { BankPreset } from "../../sound-bank.ts";
 import { thinPoints } from "../../thin-points.ts";
 import { type MidiSong, readMidi } from "./read.ts";
 
+/** A sound bank that came with the song. Its banks count from `offset`, lower ones mean the shared SoundFont. */
+export type OwnBank = { path: string; offset: number; presets: BankPreset[] };
 export type MidiImport = { project: Project; problems: string[] };
 
 const DRUMS = 9;
@@ -57,12 +60,12 @@ function during(changes: Change[], from: number, to: number, first: number, turn
 
 const still = (points: Point[], value: number) => points.every((p) => p.to === value);
 
-/** `soundfont` is the path the song will point to. */
-export function importMidi(file: Uint8Array, soundfont: string): MidiImport {
-	return convertMidi(readMidi(file), soundfont);
+/** `soundfont` is the path the song will point to. It may only be missing when the song has its own bank. */
+export function importMidi(file: Uint8Array, soundfont: string | undefined, own?: OwnBank): MidiImport {
+	return convertMidi(readMidi(file), soundfont, own);
 }
 
-export function convertMidi(song: MidiSong, soundfont: string): MidiImport {
+export function convertMidi(song: MidiSong, soundfont: string | undefined, own?: OwnBank): MidiImport {
 	const problems: string[] = [];
 	const tempos = [{ at: 0, microseconds: 500_000 }];
 	for (const e of song.events) if (e.type === "tempo" && e.microseconds > 0) {
@@ -152,9 +155,14 @@ export function convertMidi(song: MidiSong, soundfont: string): MidiImport {
 		if (same) same.push(n);
 		else sounds.set(n.sound, [n]);
 	}
-	const project: Project = { format: "gritforge-project", version: 1, tempo: round(60_000_000 / main, 4), soundfonts: { gm: { path: soundfont } }, clips: {}, tracks: [] };
+	const project: Project = { format: "gritforge-project", version: 1, tempo: round(60_000_000 / main, 4), soundfonts: { ...(own && { own: { path: own.path } }), ...(soundfont !== undefined && { gm: { path: soundfont } }) }, clips: {}, tracks: [] };
 	const meter = song.events.find((e) => e.type === "meter");
 	const clipLength = CLIP_BARS * (meter?.type === "meter" ? (PPQ * 4 * meter.beats) / meter.unit : PPQ * 4) || PPQ * 16;
+	const soundOf = (channel: number, bank: number, program: number) => {
+		const drums = channel === DRUMS, inside = drums ? bank : bank - (own?.offset ?? 0);
+		const has = own?.presets.some((p) => (drums ? p.drums : !p.drums && p.program === program && p.bank === inside));
+		return own && (has || soundfont === undefined) ? { soundfont: "own", bank: Math.max(0, inside) } : { soundfont: "gm", bank };
+	};
 	const used = new Map<string, number>();
 	let averaged = 0, silent = 0;
 	for (const all of sounds.values()) {
@@ -162,8 +170,8 @@ export function convertMidi(song: MidiSong, soundfont: string): MidiImport {
 		const spread = pans.length <= MOST_PANS;
 		if (!spread) averaged++;
 		for (const pan of spread ? pans : [all.reduce((sum, n) => sum + n.pan, 0) / all.length]) {
-			const own = spread ? all.filter((n) => n.pan === pan) : all, { channel, track, program, bank } = own[0]!, controls = channels[channel]!;
-			const lines = own.map((n) => ({ n, levels: during(controls.levels, n.start, n.end!, 1, (v) => v) }));
+			const placed = spread ? all.filter((n) => n.pan === pan) : all, { channel, track, program, bank } = placed[0]!, controls = channels[channel]!;
+			const lines = placed.map((n) => ({ n, levels: during(controls.levels, n.start, n.end!, 1, (v) => v) }));
 			const gain = Math.max(...lines.flatMap(({ levels }) => levels.map((p) => p.to)));
 			const converted = lines.flatMap(({ n, levels }): ProjectNote[] => {
 				const length = n.end! - n.start;
@@ -187,14 +195,15 @@ export function convertMidi(song: MidiSong, soundfont: string): MidiImport {
 			const title = song.names[track] || (channel === DRUMS ? "drums" : `channel ${channel + 1}`);
 			const count = (used.get(title) ?? 0) + 1;
 			used.set(title, count);
-			const name = count > 1 ? `${title} ${count}` : title;
+			const name = count > 1 ? `${title} ${count}` : title, sound = soundOf(channel, bank, program);
 			project.tracks.push({
-				name, gain: round(gain, 4), pan: round(pan, 3), soundfont: "gm",
-				voice: { moduleId: "sf2", params: { bank, preset: program, channel: channel === DRUMS ? DRUMS : 0 } },
+				name, gain: round(gain, 4), pan: round(pan, 3), soundfont: sound.soundfont,
+				voice: { moduleId: "sf2", params: { bank: sound.bank, preset: program, channel: channel === DRUMS ? DRUMS : 0 } },
 				placements: cut(project, name, converted, clipLength),
 			});
 		}
 	}
+	for (const id of Object.keys(project.soundfonts!)) if (!project.tracks.some((t) => t.soundfont === id)) delete project.soundfonts![id];
 	if (averaged > 0) problems.push(`pan moves on ${averaged} ${averaged === 1 ? "track" : "tracks"} are replaced by their average`);
 	if (silent > 0) problems.push(`${silent} notes with no length or no volume are dropped`);
 	if (song.events.some((e) => e.type === "control" && (e.id === 91 || e.id === 93) && e.value > 0)) problems.push("reverb and chorus are left out");

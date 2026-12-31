@@ -30,7 +30,8 @@
 		"pmd-base16": "git+https://dawn.wine/popcat19/project-minimalist-design.git#v0.18.0"
 	},
 	"dependencies": {
-		"@bgotink/kdl": "0.4.2"
+		"@bgotink/kdl": "0.4.2",
+		"spessasynth_core": "4.4.16"
 	},
 	"patchedDependencies": {
 		"vscode-jsonrpc@8.2.0": "patches/vscode-jsonrpc@8.2.0.patch"

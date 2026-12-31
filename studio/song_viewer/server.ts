@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
-// Purpose: show songs in a browser, and again whenever their files are saved. Changes clips only when started with --edit. LLM-built.
+// Purpose: show songs in a browser, and again whenever their files are saved. Changes clips and notes only when started with --edit. LLM-built.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { editNote, readNoteEdit } from "../../src/note-edit.ts";
 import { editClips, readClipEdit } from "../../src/song-edit.ts";
 import { describeProblem, openSong } from "../../src/song-file.ts";
 import { DROPPABLE, saveDrop } from "./drop-folder.ts";
@@ -15,13 +16,14 @@ export type SongAnswer = { version: number; picture?: Picture; problems: string[
 export type EditAnswer = { answer: SongAnswer; place: number };
 export type SongName = { id: string; name: string };
 /** `problems` is what the song lost on the way in. */
-export type DropAnswer = { song: SongName; problems: string[] };
+export type DropAnswer = { song?: SongName; bank?: string; problems: string[] };
 
 type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; written?: string; answer: SongAnswer; sound?: { version: number; made: Promise<SoundAnswer> } };
 
 const SETTLE_MS = 30;
 
-const MOST_DROPPED = 64 * 1024 * 1024;
+/** Sound banks can be this large. */
+const MOST_DROPPED = 1024 ** 3;
 
 function findSongs(paths: string[]) {
 	const files = paths.flatMap((path) =>
@@ -98,7 +100,7 @@ function change(song: Entry, version: unknown, edit: unknown): number {
 		return -1;
 	}
 	if (text !== song.good) throw new RangeError("the file has a mistake, fix that first");
-	const made = editClips(text, readClipEdit(edit));
+	const made = (edit as { kind?: unknown } | null)?.kind === "note" ? editNote(text, readNoteEdit(edit)) : editClips(text, readClipEdit(edit));
 	if (made.text !== text) {
 		song.undo = [...song.undo, text].slice(-MOST_UNDO);
 		song.redo = [];
@@ -185,9 +187,10 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					if (!drops) return new Response("this server was started without --drops <folder>, so it takes no files", { status: 403 });
 					if (!own(request) || request.headers.get("content-type") !== "application/octet-stream") return new Response("not from this page", { status: 403 });
 					try {
-						const { path, problems } = saveDrop(drops, new URL(request.url).searchParams.get("name") ?? "", await request.bytes());
-						const { id, name } = add(path);
-						return Response.json({ song: { id, name }, problems } satisfies DropAnswer);
+						const asked = new URL(request.url).searchParams;
+						const { path, bank, problems } = await saveDrop(drops, asked.get("name") ?? "", await request.bytes(), asked.get("bank") ?? undefined);
+						const made = path === undefined ? undefined : add(path);
+						return Response.json({ song: made && { id: made.id, name: made.name }, bank, problems } satisfies DropAnswer);
 					} catch (error) {
 						return new Response((error as Error).message, { status: 422 });
 					}
