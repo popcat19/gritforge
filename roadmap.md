@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Try the read-only song viewer with a real gamepad | Get around a real song with only the 8BitDo, always knowing where you are |
-| Core | M3 | Effects as folders | The owner hears echo on a JukeBox song, then reverb |
+| Core | M3 | Effects as folders | Echo approved. The owner hears reverb on a JukeBox song |
 
 ## Milestones
 
@@ -92,7 +92,7 @@ Order: saved sounds, then effects as folders, then a second way to write songs.
 - [x] JukeBox chip, custom chip and pulse sounds, with unison. Of 1,073 tracks in 168 songs, 786 now play (460 before) and 64 songs play every track (50 before). Seven whole songs were compared with the same channels in Slarmoo's synth and without effects Gritforge lacks. They differ by 0.4 to 4.3 dB, and all got closer.
 - [ ] JukeBox Picked String, harmonics, drumset and spectrum sounds. 202 tracks.
 - [x] Effects as folders, added the same way as sounds, with `echo` first. JukeBox echo is imported on 98 tracks in 52 test songs. Songs without effects render byte-identical
-- [ ] Listen to the echo
+- [x] Listen to the echo (owner approved)
 - [ ] Reverb as an effect folder, then chorus and bitcrusher, each also imported from JukeBox
 - [x] JukeBox FM envelopes on operator level, ratio and feedback, and the small Hz offsets. They were why imported FM sounded too bright: above 5 kHz one song went from 3 to 6 dB too loud to within 1 dB.
 - [ ] JukeBox operator waves other than sine

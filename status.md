@@ -5,7 +5,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 ## Start here
 
 - **Works:** write or import a song as text, reuse a sound from one song in another, hear edits on save, look at it in a browser, make a WAV.
-- **Next:** listen to the echo, then build reverb the same way.
+- **Next:** build reverb the same way as echo.
 - **Hear it:** `bun run play demo-fm4.kdl` (once per device: `bun install`, `bun run build:dsp`)
 
 ## Intent
@@ -79,7 +79,7 @@ Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP
 Tracked in `roadmap.md` (1 Studio + 1 Core WIP cap, M1 lead):
 
 - **Studio (M1):** Reproduce the tracked Penpot Inspector draft from `studio/modules.json` with a checked-in plugin. The browser input checks pass independently. Layout stays locked until M4.
-- **Core (M3):** effects as folders. `echo` works and JukeBox songs bring theirs along, waiting for the owner to listen. Next: reverb, then a second way to write songs.
+- **Core (M3):** effects as folders. `echo` works and JukeBox songs bring theirs along, approved by the owner. Next: reverb, then a second way to write songs.
 
 ## Edit a song in Helix
 
