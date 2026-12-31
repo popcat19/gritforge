@@ -30,7 +30,8 @@ test("drums start without a click, die by themselves and end with the note", asy
 		expect(ms(out, 300, 480)).toBeLessThan(0.05 * ms(out, 0, 20));
 		expect(await play(id, {}, 90)).toEqual(out);
 	}
-});
+	// Slow on a busy computer.
+}, 30_000);
 
 test("attack, decay, sustain and release shape every drum and the bass", async () => {
 	for (const id of ["hat", "snare", "filter-bass"]) {

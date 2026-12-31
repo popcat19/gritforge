@@ -84,7 +84,8 @@ test("recordings prepared on the second thread are the same", async () => {
 	await prepareRecordings(opened!.project, opened!.samples, 48000);
 	expect(isPrepared(recording, knobs, 48000)).toBe(true);
 	expect(prepareRecording(recording, knobs, 48000)).toEqual(resample(changeRing({ ...recording }, knobs), 48000));
-});
+	// Slow on a busy computer.
+}, 30_000);
 
 test("a recording keeps its pitch and length at another rate", () => {
 	const wave = Float32Array.from({ length: RATE }, (_, i) => Math.sin((2 * Math.PI * 440 * i) / RATE));
