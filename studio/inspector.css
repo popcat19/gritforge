@@ -1,6 +1,6 @@
 /* Purpose: Keep PMD rail geometry inside separate Studio touch regions. LLM-built. */
 
-/* PMD dark swatches and rail dimensions, revision 5fca20a. */
+/* PMD v0.18.0 dark swatches at hue 20 and rail dimensions. */
 :root {
 	--base00: #160909;
 	--base01: #231010;
