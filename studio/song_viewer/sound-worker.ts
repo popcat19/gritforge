@@ -1,15 +1,17 @@
 // Purpose: render a song and measure its spectrum on a second thread, so the viewer keeps answering. LLM-built.
 
+import { renderProjectWasmStereo } from "../../src/dsp-wasm.ts";
 import { wav16Stereo } from "../../src/render.ts";
+import { renderProject } from "../../src/render-project.ts";
 import { openSong, readEngine } from "../../src/song-file.ts";
 import { loudness } from "./loudness.ts";
-import { RATE, renderSound } from "./render-sound.ts";
 
 export type Sound = { audio: Uint8Array<ArrayBuffer>; type: string; /** Gzipped. */ loudness: Uint8Array<ArrayBuffer> };
 export type SoundAnswer = { sound?: Sound; error?: string };
 export type WorkerMessage = SoundAnswer | "ready";
 
 declare const self: Worker;
+const RATE = 48000;
 
 // A WAV is about ten times larger, which is slow away from home.
 function compress(wav: Uint8Array): Pick<Sound, "audio" | "type"> {
@@ -25,7 +27,9 @@ function compress(wav: Uint8Array): Pick<Sound, "audio" | "type"> {
 async function make(path: string): Promise<Sound> {
 	const { song } = openSong(path);
 	if (!song) throw new Error("the song has mistakes");
-	const { left, right } = await renderSound(song, readEngine, song.project);
+	const { project, stereo, soundfonts, samples } = song;
+	const mono = stereo ? undefined : renderProject(project, RATE);
+	const { left, right } = mono ? { left: mono, right: mono } : await renderProjectWasmStereo(readEngine(), project, RATE, soundfonts, 256, samples);
 	return { ...compress(wav16Stereo(left, right, RATE)), loudness: Bun.gzipSync(loudness(left, right, RATE)) };
 }
 

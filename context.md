@@ -127,8 +127,6 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/sound-bank.test.ts`: Purpose: check that converted sound banks play, and that RMI songs play their own bank.
 - `src/soundfont-edit.ts`: Purpose: play a song through another SoundFont by changing one path in its text.
 - `src/soundfont-edit.test.ts`: Purpose: check that a SoundFont swap changes one path and keeps everything else.
-- `src/release-notes.ts`: Purpose: cut a song at one moment as if every key were let go, to hear how it rings out.
-- `src/release-notes.test.ts`: Purpose: check that a cut song lets held notes go, forgets later ones and rings out.
 - `src/song-file.ts`: Purpose: open a song file with everything a render needs, or list its problems with line numbers.
 - `src/live-player.ts`: Purpose: loop a song and swap in an edited version without stopping or clicking.
 - `src/play-cli.ts`: Purpose: loop a song through the speakers and play edits as soon as the file is saved. Needs PipeWire's `pw-cat`.
@@ -171,11 +169,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/note-tool.ts`: Purpose: draw, move, resize and remove notes with a mouse or finger in the Notes panel.
 - `studio/song_viewer/note-drag.ts`: Purpose: work out which note a click or drag makes, after JukeBox-Exp's piano roll.
 - `studio/song_viewer/note-drag.test.ts`: Purpose: check which note a click or drag makes, and that an edit shows everywhere its clip plays.
-- `studio/song_viewer/player.ts`: Purpose: play a song's sound, and on pause let its notes go and ring out.
+- `studio/song_viewer/player.ts`: Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on.
 - `studio/song_viewer/scroll-bars.ts`: Purpose: show and drag which part of a panel is in view, with the place in the song marked.
-- `studio/song_viewer/render-sound.ts`: Purpose: render an opened song the same way for the whole sound and for what rings out after a pause.
-- `studio/song_viewer/tail-worker.ts`: Purpose: keep the last played song ready, and render how it rings out when paused.
-- `studio/song_viewer/tails.ts`: Purpose: ask the tail worker how a song rings out after a pause.
 - `studio/song_viewer/gestures.ts`: Purpose: turn fingers, mouse and wheel on a panel into taps, scrolling, zooming and scrubbing.
 - `studio/song_viewer/viewer-browser.ts`: Purpose: use the viewer by keyboard, simulated gamepad and touch in Chromium.
 - `studio/modules-spec.md`: Purpose: Penpot-compatible component contract mapping ParamSpec to controls.

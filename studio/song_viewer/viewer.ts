@@ -31,11 +31,7 @@ const canvasOf = (panel: Panel) => section[panel].querySelector("canvas")!;
 const strip = get("#strip"), pair = get("#pair"), divider = get("#split");
 const frameOf = (p: Panel) => (tabOf(p) === "song" ? pair : section[p]);
 // The last frame lands just short of the end, so Play would otherwise resume there.
-const player = createPlayer(() => draw(), () => moveTo(0), async (at) => {
-	const answer = await fetch(`/songs/${encodeURIComponent(open)}/tail?at=${at}`);
-	if (!answer.ok) throw new Error(await answer.text());
-	return answer.arrayBuffer();
-});
+const player = createPlayer(() => draw(), () => moveTo(0));
 
 let songs: SongName[] = [];
 let picked = 0;

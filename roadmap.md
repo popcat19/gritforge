@@ -38,7 +38,7 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Draw, move, resize and remove notes in the viewer after JukeBox-Exp's piano roll, without its chord and length limits
 - [x] Pause rings out, RMI songs and SF3 or DLS sound banks open
 - [ ] Try the canvas and note drawing by hand on a big monitor
-- [x] Scroll bars, a centred place while playing, notes that ring out on pause, and SoundFonts swapped by dropping them
+- [x] Scroll bars, a centred place while playing, a reverb on pause, and SoundFonts swapped by dropping them
 - [ ] Hear an edit sooner than a whole new render
 - [ ] Try the viewer with a real gamepad
 - [ ] Try the viewer by hand, then keep or drop the scrolling layout

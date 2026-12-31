@@ -12,7 +12,6 @@ import { clean, DROPPABLE, saveDrop } from "./drop-folder.ts";
 import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
 import type { Sound, SoundAnswer, WorkerMessage } from "./sound-worker.ts";
-import { createTails } from "./tails.ts";
 
 export type SongAnswer = { version: number; picture?: Picture; problems: string[]; edits?: { undo: number; redo: number } };
 export type EditAnswer = { answer: SongAnswer; place: number };
@@ -175,7 +174,6 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		const origin = request.headers.get("origin");
 		return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
 	};
-	const tails = createTails();
 	const missing = () => new Response("no such song", { status: 404 });
 	/** Dropped songs are copies made here, so changing them is always fine. */
 	const canEdit = (song: Entry) => editable || (!!drops && dirname(song.path) === resolve(drops));
@@ -186,8 +184,6 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		if (!song) return missing();
 		look(song);
 		const { sound, error } = await soundOf(song);
-		// So the first pause need not wait for the song to be read.
-		if (sound) tails.ask({ path: song.path, version: song.answer.version });
 		return sound ? pick(sound) : new Response(error, { status: 500 });
 	}
 
@@ -241,15 +237,6 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 			},
 			"/songs/:id/audio": { GET: ({ params }) => part(params.id, (s) => new Response(s.audio, { headers: { "content-type": s.type } })) },
 			"/songs/:id/loudness": { GET: ({ params }) => part(params.id, (s) => new Response(s.loudness, { headers: { "content-encoding": "gzip" } })) },
-			"/songs/:id/tail": {
-				GET: async (request) => {
-					const song = find(request.params.id), at = Number(new URL(request.url).searchParams.get("at") ?? Number.NaN);
-					if (!song) return missing();
-					if (!(at >= 0 && at < 1e5)) return new Response("at must be seconds into the song", { status: 400 });
-					const wav = await tails.ask({ path: song.path, version: song.answer.version, at });
-					return wav ? new Response(wav, { headers: { "content-type": "audio/wav" } }) : new Response("nothing to ring out", { status: 500 });
-				},
-			},
 			"/saves": {
 				GET: (request) => {
 					let own: ReadableStreamDefaultController<string>;
@@ -270,7 +257,6 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 	});
 	const stop = async () => {
 		clearInterval(ping);
-		tails.stop();
 		for (const watcher of watchers) watcher.close();
 		await server.stop(true);
 	};

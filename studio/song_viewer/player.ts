@@ -1,29 +1,35 @@
-// Purpose: play a song's sound, and on pause let its notes go and ring out. LLM-built.
+// Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on. LLM-built.
 
-/** Seconds for the sound to fall to a third. A swap only hides the seam. A pause fades only when its tail comes too late. */
-const PAUSE = 0.09, SWAP = 0.012, START = 0.004;
+/** Seconds for the sound to fall to a third. A swap or a pause only hides the seam. */
+const LEAVE = 0.09, SWAP = 0.012, START = 0.004;
 /** After this many of those it is 60 dB down. */
 const GONE = 7;
-/** From the song to its tail. Also keeps sounds without a release from stopping dead. */
-const BLEND = 0.03;
-/** Milliseconds a pause waits for the song's tail. The song plays on meanwhile, too shortly to notice. */
-const LATEST = 250;
+/** Seconds until the reverb is 60 dB down, and its level. */
+const RING = 2.2, WET = 0.8;
 
-type Deck = { element: HTMLAudioElement; url: string; gain?: GainNode; fading?: number; /** Where a paused song waits, in seconds. */ held?: number; /** The pause still waiting for its tail. */ press?: object };
+/** A room as decaying noise, different in each ear. Highs die first, as they do in air. */
+function makeRoom(context: BaseAudioContext): AudioBuffer {
+	const rate = context.sampleRate, sound = new AudioBuffer({ numberOfChannels: 2, length: Math.ceil(RING * rate), sampleRate: rate });
+	for (let ear = 0; ear < 2; ear++) {
+		const data = sound.getChannelData(ear);
+		let low = 0;
+		for (let i = 0; i < data.length; i++) {
+			const t = i / data.length;
+			low += (0.6 * (1 - t) ** 2 + 0.05) * (Math.random() * 2 - 1 - low);
+			data[i] = low * 10 ** (-3 * t);
+		}
+	}
+	return sound;
+}
 
-/** `tail` gets how the song rings out when every note is let go at that second. */
-export function createPlayer(changed: () => void, ended: () => void, tail: (at: number) => Promise<ArrayBuffer>) {
+type Deck = { element: HTMLAudioElement; url: string; gain?: GainNode; fading?: number; /** Where a paused song waits, in seconds. */ held?: number };
+
+export function createPlayer(changed: () => void, ended: () => void) {
 	let context: AudioContext | undefined, deck: Deck | undefined, loop = true;
 	/** Still heard until the sound that replaces it starts. */
 	let leaving: Deck | undefined;
-	/** The tail being heard. */
-	let ringing: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
-	const hush = () => {
-		if (!ringing || !context) return;
-		ringing.gain.gain.setTargetAtTime(0, context.currentTime, SWAP);
-		ringing.source.stop(context.currentTime + SWAP * GONE);
-		ringing = undefined;
-	};
+	/** How much of the room is heard. It always listens, so on a pause it already rings with the last moments. */
+	let room: GainNode | undefined, listener: ConvolverNode | undefined;
 	const leave = (time: number) => {
 		if (leaving) drop(leaving, time);
 		leaving = undefined;
@@ -32,22 +38,28 @@ export function createPlayer(changed: () => void, ended: () => void, tail: (at: 
 	/** Only once something plays, because browsers keep sound off until the page was used. */
 	function connect(d: Deck): GainNode {
 		context ??= new AudioContext({ latencyHint: "interactive" });
+		if (!room) {
+			room = new GainNode(context, { gain: 0 });
+			listener = new ConvolverNode(context, { buffer: makeRoom(context) });
+			listener.connect(room).connect(context.destination);
+		}
 		if (!d.gain) {
 			d.gain = context.createGain();
 			d.gain.gain.value = 0;
 			context.createMediaElementSource(d.element).connect(d.gain).connect(context.destination);
+			d.gain.connect(listener!);
 		}
 		return d.gain;
 	}
-	function glide(d: Deck, to: number, time: number) {
-		if (!d.gain || !context) return;
-		const { gain } = d.gain, now = context.currentTime, from = gain.value;
+	function glide(node: GainNode | undefined, to: number, time: number) {
+		if (!node || !context) return;
+		const { gain } = node, now = context.currentTime, from = gain.value;
 		gain.cancelScheduledValues(now);
 		gain.setValueAtTime(from, now);
 		gain.setTargetAtTime(to, now, time);
 	}
 	function fadeOut(d: Deck, time: number, done: () => void) {
-		glide(d, 0, time);
+		glide(d.gain, 0, time);
 		clearTimeout(d.fading);
 		d.fading = window.setTimeout(done, time * GONE * 1000);
 	}
@@ -58,8 +70,7 @@ export function createPlayer(changed: () => void, ended: () => void, tail: (at: 
 			URL.revokeObjectURL(d.url);
 		};
 		if (d.element.paused) gone();
-		// A pause that is already ringing out may finish.
-		else fadeOut(d, d.held === undefined ? time : PAUSE, gone);
+		else fadeOut(d, time, gone);
 	}
 
 	function settle(d: Deck, time: number) {
@@ -69,28 +80,11 @@ export function createPlayer(changed: () => void, ended: () => void, tail: (at: 
 			d.held = undefined;
 		});
 	}
-	async function ringOut(d: Deck, at: number) {
-		const pressed = performance.now(), press = {};
-		d.press = press;
-		const late = new Promise<undefined>((done) => setTimeout(done, LATEST));
-		const sound = await Promise.race([tail(at).then((bytes) => context!.decodeAudioData(bytes)).catch(() => undefined), late]);
-		if (d !== deck || d.press !== press || d.held === undefined) return;
-		if (!sound || !context) return settle(d, PAUSE);
-		const source = new AudioBufferSourceNode(context, { buffer: sound }), gain = new GainNode(context, { gain: 0 });
-		source.connect(gain).connect(context.destination);
-		gain.gain.setTargetAtTime(1, context.currentTime, BLEND);
-		const since = (performance.now() - pressed) / 1000;
-		if (since < sound.duration) source.start(0, since);
-		ringing = { source, gain };
-		if (since >= sound.duration) ringing = undefined;
-		settle(d, BLEND);
-	}
-
 	return {
 		get ready() {
 			return !!deck;
 		},
-		/** True from the moment of the pause, while the sound still rings out. */
+		/** True from the moment of the pause, before the sound has faded. */
 		get paused() {
 			return !deck || deck.held !== undefined || deck.element.paused;
 		},
@@ -117,8 +111,8 @@ export function createPlayer(changed: () => void, ended: () => void, tail: (at: 
 			deck = next;
 		},
 		unload() {
-			leave(PAUSE);
-			if (deck) drop(deck, PAUSE);
+			leave(LEAVE);
+			if (deck) drop(deck, LEAVE);
 			deck = undefined;
 		},
 		seek(at: number) {
@@ -130,12 +124,11 @@ export function createPlayer(changed: () => void, ended: () => void, tail: (at: 
 			const d = deck;
 			if (!d) return;
 			connect(d);
-			d.press = undefined;
-			hush();
+			glide(room, 0, LEAVE);
 			context!.resume().catch(() => {});
 			if (d.held !== undefined && !d.element.paused) {
-				// Jumping back while it still rings out would click.
-				glide(d, 0, START);
+				// Jumping back before it is silent would click.
+				glide(d.gain, 0, START);
 				await new Promise((done) => setTimeout(done, START * GONE * 1000));
 			}
 			clearTimeout(d.fading);
@@ -147,14 +140,15 @@ export function createPlayer(changed: () => void, ended: () => void, tail: (at: 
 			} finally {
 				if (d === deck) leave(SWAP);
 			}
-			if (d === deck && d.held === undefined) glide(d, 1, START);
+			if (d === deck && d.held === undefined) glide(d.gain, 1, START);
 		},
 		pause() {
 			const d = deck;
-			leave(PAUSE);
+			leave(SWAP);
 			if (!d || d.held !== undefined || d.element.paused) return;
 			d.held = d.element.currentTime;
-			ringOut(d, d.held);
+			glide(room, WET, SWAP);
+			settle(d, SWAP);
 			changed();
 		},
 	};

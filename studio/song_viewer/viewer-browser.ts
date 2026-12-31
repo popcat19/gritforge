@@ -660,17 +660,18 @@ const tapSound = () => {
 		return connect.call(this, to);
 	} as typeof AudioNode.prototype.connect;
 	const data = new Float32Array(512);
-	Object.assign(window, { loud: () => Math.max(0, ...meters.map((m) => (m.getFloatTimeDomainData(data), Math.hypot(...data) / Math.sqrt(512)))) });
+	const level = (m: AnalyserNode) => (m.getFloatTimeDomainData(data), Math.hypot(...data) / Math.sqrt(512));
+	// The reverb is connected first.
+	Object.assign(window, { reverb: () => level(meters[0]!), loud: () => Math.max(0, ...meters.map((m) => (m.getFloatTimeDomainData(data), Math.hypot(...data) / Math.sqrt(512)))) });
 };
 
 async function pausing(page: Page) {
 	const loud = () => page.evaluate(() => (window as unknown as { loud(): number }).loud());
 	const label = () => page.locator("#play").getAttribute("aria-label");
-	const tails: number[] = [];
-	page.on("response", (response) => response.url().includes("/tail?") && response.ok() && tails.push(1));
 	await page.locator("#play").click();
 	await until("it is heard", async () => (await loud()) > 0.01);
 	await page.waitForTimeout(500);
+	assert.equal(await page.evaluate(() => (window as unknown as { reverb(): number }).reverb()), 0, "no reverb while it plays");
 	const levels = await page.evaluate(async () => {
 		const { loud } = window as unknown as { loud(): number }, out: [number, number][] = [];
 		const from = performance.now();
@@ -681,17 +682,18 @@ async function pausing(page: Page) {
 		}
 		document.querySelector<HTMLElement>("#play")!.click();
 		const pressed = performance.now();
-		while (performance.now() < pressed + 900) {
+		while (performance.now() < pressed + 3000) {
 			out.push([Math.round(performance.now() - pressed), loud() / before]);
 			await new Promise((done) => setTimeout(done, 5));
 		}
 		return { out, took: pressed - from };
 	});
 	const most = (from: number, to: number) => Math.max(...levels.out.filter(([at]) => at >= from && at < to).map(([, level]) => level));
-	if (shots) console.log([0, 50, 100, 150, 200, 300, 400, 600].map((at) => `${at} ms: ${most(at, at + 50).toFixed(3)}`).join(", "));
+	if (shots) console.log([0, 50, 100, 150, 200, 300, 500, 1000, 1500, 2000, 2700].map((at) => `${at} ms: ${most(at, at + 50).toFixed(3)}`).join(", "));
 	assert(most(0, 30) > 0.1, "a pause does not stop dead");
-	assert(most(750, 900) < 0.005, "and is silent soon");
-	assert.equal(tails.length, 1, "the song's own tail was used");
+	assert(most(300, 500) > 0.03, "a reverb rings on");
+	assert(most(1000, 1300) < most(200, 500) / 2, "and dies away");
+	assert(most(2700, 3000) < 0.005, "until it is silent");
 	assert.equal(await label(), "Play");
 	const waits = await place(page);
 	await page.waitForTimeout(200);
@@ -699,7 +701,7 @@ async function pausing(page: Page) {
 	await page.locator("#play").click();
 	await until("it goes on", async () => (await loud()) > 0.01 && (await label()) === "Stop");
 	for (let i = 0; i < 3; i++) await page.locator("#play").click();
-	await page.waitForTimeout(900);
+	await page.waitForTimeout(2800);
 	assert.equal(await label(), "Play");
 	assert((await loud()) < 0.001, "quick presses end where the last one says");
 }
