@@ -94,6 +94,9 @@ Order: saved sounds, then effects as folders, then a second way to write songs.
 - [ ] JukeBox Picked String, harmonics, drumset and spectrum sounds. 202 tracks.
 - [x] Effects as folders, added the same way as sounds, with `echo` first. JukeBox echo is imported on 98 tracks in 52 test songs. Songs without effects render byte-identical
 - [x] Listen to the echo (owner approved)
+- [x] Open MIDI files (`bun run import song.mid`) and play bends and volume moves on SoundFont tracks. Four songs follow FluidSynth's loudness at 0.90 to 0.99 with the same SoundFont, 1 to 2.5 dB darker above 1.6 kHz
+- [ ] Listen to an imported MIDI song
+- [ ] WAV and FLAC as whole songs, then VGM
 - [ ] Reverb as an effect folder, then chorus and bitcrusher, each also imported from JukeBox
 - [x] JukeBox FM envelopes on operator level, ratio and feedback, and the small Hz offsets. They were why imported FM sounded too bright: above 5 kHz one song went from 3 to 6 dB too loud to within 1 dB.
 - [ ] JukeBox operator waves other than sine

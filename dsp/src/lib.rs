@@ -184,7 +184,16 @@ struct Sf2MidiEvent {
     is_on: bool,
     key: i32,
     vel: i32,
+    channel: i32,
+    event: usize,
 }
+
+const SF2_CHANNELS: usize = 16;
+const SF2_DRUMS: i32 = 9;
+/// The synth reads its controls once per this many samples.
+const SF2_STEP: usize = 64;
+/// Volume 100 at full expression, which is what a note without moves plays at, on a 14-bit scale.
+const SF2_NEUTRAL: f64 = 12800.0 * 16256.0 / 16383.0;
 
 struct Sf2State {
     synth: Synthesizer,
@@ -195,6 +204,12 @@ struct Sf2State {
     next_event: usize,
     schedule: Vec<Sf2MidiEvent>,
     built_from_events: bool,
+    /// Moves are played by turning the controls of a whole channel, so moving notes get channels of their own.
+    moves: Moves,
+    /// Semitones at full pitch bend. 0 when no note of the track moves.
+    bend_range: i32,
+    /// The note that steers each channel, and when it started.
+    steering: [Option<(usize, usize)>; SF2_CHANNELS],
     scratch_l: Vec<f32>,
     scratch_r: Vec<f32>,
 }
@@ -214,6 +229,9 @@ impl Sf2State {
             next_event: 0,
             schedule: Vec::new(),
             built_from_events: false,
+            moves: Moves::default(),
+            bend_range: 0,
+            steering: [None; SF2_CHANNELS],
             scratch_l: vec![0.0; max_block],
             scratch_r: vec![0.0; max_block],
         })
@@ -227,27 +245,114 @@ impl Sf2State {
 
     fn reset(&mut self) {
         self.synth.reset();
-        Self::apply_program(&mut self.synth, self.channel, self.bank, self.preset);
+        self.set_up_channels();
+        self.steering = [None; SF2_CHANNELS];
         self.cursor = 0;
         self.next_event = 0;
     }
 
-    fn ensure_schedule(&mut self, events: &[f64]) {
+    fn set_up_channels(&mut self) {
+        Self::apply_program(&mut self.synth, self.channel, self.bank, self.preset);
+        if self.bend_range == 0 {
+            return;
+        }
+        for channel in (0..SF2_CHANNELS as i32).filter(|&c| c == self.channel || (c != SF2_DRUMS && self.channel != SF2_DRUMS)) {
+            Self::apply_program(&mut self.synth, channel, self.bank, self.preset);
+            for (control, value) in [(101, 0), (100, 0), (6, self.bend_range), (38, 0)] {
+                self.synth.process_midi_message(channel, 0xB0, control, value);
+            }
+        }
+    }
+
+    /// Sets the controls of every steered channel to where its note is now.
+    fn steer(&mut self) {
+        for (channel, steering) in self.steering.iter().enumerate() {
+            let Some((event, start)) = *steering else { continue };
+            let at = self.cursor.saturating_sub(start);
+            let (mut volume, mut pitch) = ([1.0], [1.0]);
+            self.moves.volume(event, at, &mut volume);
+            self.moves.pitch(event, at, &mut pitch);
+            // The synth squares volume and expression.
+            let level = (SF2_NEUTRAL * volume[0].sqrt()).round().clamp(0.0, 16383.0) as i32;
+            let semitones = 12.0 * pitch[0].log2();
+            let bend = (8192.0 + 8192.0 * semitones / self.bend_range as f64).round().clamp(0.0, 16383.0) as i32;
+            let channel = channel as i32;
+            for (control, value) in [(7, 127), (39, 127), (11, level >> 7), (43, level & 127)] {
+                self.synth.process_midi_message(channel, 0xB0, control, value);
+            }
+            self.synth.process_midi_message(channel, 0xE0, bend & 127, bend >> 7);
+        }
+    }
+
+    /// Gives every note of `starts` (event, start, end) the channel it plays on. Notes that start together with
+    /// the same moves share one. Drums have a single channel, where the newest note steers.
+    fn channels(&self, starts: &[(usize, usize, usize)], numbers: &[f64]) -> Vec<i32> {
+        if self.channel == SF2_DRUMS {
+            return vec![SF2_DRUMS; starts.len()];
+        }
+        let mut rows: Vec<&[f64]> = Vec::new();
+        for run in moves::by_event(numbers) {
+            let event = run[0].max(0.0) as usize;
+            if rows.len() <= event {
+                rows.resize(event + 1, &[]);
+            }
+            rows[event] = run;
+        }
+        let same = |a: usize, b: usize| {
+            let (a, b) = (rows.get(a).copied().unwrap_or(&[]), rows.get(b).copied().unwrap_or(&[]));
+            a.len() == b.len() && a.iter().zip(b).enumerate().all(|(i, (x, y))| i % MOVE_STRIDE == 0 || x == y)
+        };
+        let mut free: Vec<(usize, i32)> = (0..SF2_CHANNELS as i32).filter(|&c| c != SF2_DRUMS && c != self.channel).map(|c| (0, c)).collect();
+        let mut chord: Vec<(usize, usize, usize)> = Vec::new();
+        starts
+            .iter()
+            .map(|&(event, start, end)| {
+                if !self.moves.moves(event) {
+                    return self.channel;
+                }
+                chord.retain(|&(_, at, _)| at == start);
+                if let Some(&(_, _, slot)) = chord.iter().find(|&&(other, _, _)| same(event, other)) {
+                    free[slot].0 = free[slot].0.max(end);
+                    return free[slot].1;
+                }
+                // The channel that has been quiet the longest, so notes that still ring are left alone.
+                let slot = (0..free.len()).min_by_key(|&i| free[i].0).expect("a synth has more than two channels");
+                free[slot].0 = end;
+                chord.push((event, start, slot));
+                free[slot].1
+            })
+            .collect()
+    }
+
+    fn ensure_schedule(&mut self, events: &[f64], numbers: &[f64], sample_rate: f64) {
         if self.built_from_events {
             return;
         }
         self.schedule.clear();
         self.schedule.reserve(events.len() / EVENT_STRIDE * 2);
-        for e in events.chunks_exact(EVENT_STRIDE) {
-            let start = e[0].max(0.0) as usize;
-            let end = e[1].max(0.0) as usize;
-            if end <= start {
-                continue;
-            }
+        self.moves = Moves::new(numbers, events.len() / EVENT_STRIDE, sample_rate);
+        if numbers.len() >= MOVE_STRIDE {
+            let furthest = |kind: f64, value: usize| {
+                numbers.chunks_exact(MOVE_STRIDE).filter(|m| m[1] == kind && m[value].is_finite()).fold(0.0, |most: f64, m| most.max(m[value].abs()))
+            };
+            self.bend_range = (furthest(moves::BEND, 3) + furthest(moves::VIBRATO, 4)).ceil().clamp(2.0, 127.0) as i32;
+            self.set_up_channels();
+        }
+        let mut starts: Vec<(usize, usize, usize)> = events
+            .chunks_exact(EVENT_STRIDE)
+            .enumerate()
+            .map(|(event, e)| (event, event_range(e)))
+            .filter(|(_, (start, end))| end > start)
+            .map(|(event, (start, end))| (event, start, end))
+            .collect();
+        starts.sort_by_key(|&(_, start, _)| start);
+        let channels = self.channels(&starts, numbers);
+        for (&(event, start, end), channel) in starts.iter().zip(channels) {
+            let e = &events[event * EVENT_STRIDE..];
             let key = if e[2].is_finite() { e[2].round() as i32 } else { 60 }.clamp(0, 127);
             let vel = if e[3].is_finite() { (e[3].clamp(0.0, 1.0) * 127.0).round() as i32 } else { 100 }.clamp(1, 127);
-            self.schedule.push(Sf2MidiEvent { sample: start, is_on: true, key, vel });
-            self.schedule.push(Sf2MidiEvent { sample: end, is_on: false, key, vel: 0 });
+            self.schedule.push(Sf2MidiEvent { sample: start, is_on: true, key, vel, channel, event });
+            self.schedule.push(Sf2MidiEvent { sample: end, is_on: false, key, vel: 0, channel, event });
         }
         // Note-off before note-on at identical sample avoids stuck re-triggered keys.
         self.schedule.sort_by_key(|ev| (ev.sample, ev.is_on as u8));
@@ -288,9 +393,12 @@ impl Sf2State {
             while self.next_event < self.schedule.len() && self.schedule[self.next_event].sample <= self.cursor {
                 let ev = self.schedule[self.next_event];
                 if ev.is_on {
-                    self.synth.note_on(self.channel, ev.key, ev.vel);
+                    if self.bend_range > 0 && (ev.channel == SF2_DRUMS || self.moves.moves(ev.event)) {
+                        self.steering[ev.channel as usize] = Some((ev.event, ev.sample));
+                    }
+                    self.synth.note_on(ev.channel, ev.key, ev.vel);
                 } else {
-                    self.synth.note_off(self.channel, ev.key);
+                    self.synth.note_off(ev.channel, ev.key);
                 }
                 self.next_event += 1;
             }
@@ -299,7 +407,14 @@ impl Sf2State {
             } else {
                 target
             };
-            let chunk = (next_sample - self.cursor).max(1).min(frames - offset);
+            let mut chunk = (next_sample - self.cursor).max(1).min(frames - offset);
+            if self.bend_range > 0 {
+                let into = self.cursor % SF2_STEP;
+                if into == 0 {
+                    self.steer();
+                }
+                chunk = chunk.min(SF2_STEP - into);
+            }
             self.synth.render(
                 &mut self.scratch_l[offset..offset + chunk],
                 &mut self.scratch_r[offset..offset + chunk],
@@ -503,7 +618,7 @@ impl Engine {
                 sampler.render(&tr.events, &mut tr.prepared_moves, (block_start, block_end), &mut self.volume, &mut self.pitch, &mut mix);
             }
             if let Some(sf2) = tr.sf2.as_mut() {
-                sf2.ensure_schedule(&tr.events);
+                sf2.ensure_schedule(&tr.events, &tr.moves, sr);
                 let active_frames = block_end.saturating_sub(block_start).min(frames);
                 if active_frames > 0 {
                     sf2.render_range(
@@ -1036,6 +1151,58 @@ mod tests {
         }
         assert!(peak_r > 0.05, "expected audible SF2 signal on right channel, got {peak_r}");
         assert!(peak_l < 1e-6, "expected hard-right pan to mute left channel, got {peak_l}");
+    }
+
+    fn soundfont_notes(events: &[[f64; 6]], moves: &[f64], total: usize, block: usize) -> Vec<f32> {
+        let mut engine = Engine::new(48_000.0, block, total);
+        let sf_id = engine.load_soundfont(&make_synthetic_sf2()).expect("synthetic sf2 loads");
+        let voice = Voice::from_slice(VOICE_SF2, &[sf_id as f64, 0.0, 0.0, 0.0]);
+        let t = engine.add_track_with_mix(voice, 1.0, 0.0, events.len());
+        engine.tracks[t].events = events.concat();
+        engine.tracks[t].moves = moves.to_vec();
+        let mut out = Vec::new();
+        for pos in (0..total).step_by(block) {
+            let n = engine.process(pos, block);
+            out.extend_from_slice(&engine.out_l[..n]);
+        }
+        out
+    }
+
+    fn rises(wave: &[f32]) -> usize {
+        wave.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count()
+    }
+
+    #[test]
+    fn soundfont_notes_bend_and_swell_on_their_own() {
+        const HELD: usize = 24_000;
+        let note = |key: f64| [0.0, HELD as f64, key, 0.9, 0.0, 0.0];
+        let plain = soundfont_notes(&[note(69.0)], &[], HELD, 256);
+        let up = soundfont_notes(&[note(69.0)], &[0.0, 0.0, 0.0, 12.0, 0.0], HELD, 256);
+        let (before, after) = (rises(&plain[4800..]) as f64, rises(&up[4800..]) as f64);
+        assert!((after / before - 2.0).abs() < 0.02, "an octave up went from {before} to {after} waves");
+
+        let half = soundfont_notes(&[note(69.0)], &[0.0, 1.0, 0.0, 0.5, 0.0], HELD, 256);
+        let peak = |w: &[f32]| w[4800..].iter().fold(0f32, |p, v| p.max(v.abs()));
+        assert!((peak(&half) / peak(&plain) - 0.5).abs() < 0.01, "half volume gave {}", peak(&half) / peak(&plain));
+
+        // A note beside a bending one keeps its own pitch and level.
+        let pair = soundfont_notes(&[note(69.0), note(57.0)], &[1.0, 0.0, 0.0, 7.0, 0.0], HELD, 256);
+        let bent = soundfont_notes(&[note(57.0)], &[0.0, 0.0, 0.0, 7.0, 0.0], HELD, 256);
+        for i in 0..HELD {
+            assert!((pair[i] - plain[i] - bent[i]).abs() < 1e-4, "sample {i}");
+        }
+    }
+
+    #[test]
+    fn moving_soundfont_notes_do_not_depend_on_the_block_size() {
+        let events: Vec<_> = (0..40).map(|i| [i as f64 * 700.0, i as f64 * 700.0 + 3000.0, 50.0 + i as f64, 0.8, 0.0, 0.0]).collect();
+        let moves: Vec<f64> = (0..40).flat_map(|i| [i as f64, 0.0, 0.0, 0.0, 0.0, i as f64, 0.0, 2000.0, 3.0, 0.0, i as f64, 1.0, 900.0, 0.2, 0.0]).collect();
+        let whole = soundfont_notes(&events, &moves, 32_768, 32_768);
+        for block in [128, 1000] {
+            let blocks = soundfont_notes(&events, &moves, 32_768, block);
+            assert!(blocks.len() >= whole.len());
+            assert_eq!(whole.iter().zip(&blocks).position(|(a, b)| a != b), None, "blocks of {block}");
+        }
     }
 
     proptest! {

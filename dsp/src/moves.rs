@@ -5,9 +5,21 @@ use std::ops::Range;
 
 /// Numbers per move: event, kind, samples from the start of the note, then two values.
 pub const MOVE_STRIDE: usize = 5;
-const BEND: f64 = 0.0;
+pub const BEND: f64 = 0.0;
 const VOLUME: f64 = 1.0;
-const VIBRATO: f64 = 2.0;
+pub const VIBRATO: f64 = 2.0;
+
+/// The numbers of one event after another.
+pub fn by_event(numbers: &[f64]) -> impl Iterator<Item = &[f64]> {
+    let mut rest = &numbers[..numbers.len() / MOVE_STRIDE * MOVE_STRIDE];
+    std::iter::from_fn(move || {
+        let event = *rest.first()?;
+        let rows = rest.chunks_exact(MOVE_STRIDE).take_while(|m| m[0].to_bits() == event.to_bits()).count();
+        let (run, after) = rest.split_at(rows * MOVE_STRIDE);
+        rest = after;
+        Some(run)
+    })
+}
 
 const MAX_SEMITONES: f64 = 240.0;
 
@@ -135,6 +147,11 @@ impl Moves {
             }
             _ => false,
         }
+    }
+
+    /// Whether anything changes inside the note.
+    pub fn moves(&self, event: usize) -> bool {
+        self.notes.get(event).is_some_and(|note| note.bends() || !note.volume.is_empty())
     }
 
     pub fn bends(&self, event: usize) -> bool {

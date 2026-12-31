@@ -85,9 +85,9 @@ test("a vibrato swings the pitch both ways at its own speed", async () => {
 	expect(pitchAt(wave, 0.17, 0.205)).toBeWithin(413, 421);
 });
 
-test("songs with them use the Rust engine, and soundfont tracks warn", () => {
+test("songs with them use the Rust engine, and soundfont tracks play them too", () => {
 	expect(checkProject(parse(song(MOVES))).stereo).toBe(true);
 	expect(() => renderProject(parseProjectKdl(song(MOVES)), SR)).toThrow("only the Rust engine");
 	const { issues } = checkProject(parse(song(MOVES, '"sf2"')));
-	expect(issues.map((issue) => issue.message)).toContain("sf2 ignores bend, volume and vibrato lines");
+	expect(issues.map((issue) => issue.message)).not.toContain("sf2 ignores bend, volume and vibrato lines");
 });

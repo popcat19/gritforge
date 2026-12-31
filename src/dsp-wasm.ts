@@ -131,7 +131,7 @@ export function trackSpecs(
 				// For SF2 voices, slot 2 carries integer MIDI pitch rather than Hz.
 				events.set([pr.start, pr.end, ev.pitch, pr.vel, pr.atk, pr.rel], i * STRIDE);
 			});
-			return { kind: VOICE_SF2, params: [sfId, bank, preset, channel], gain, pan, events, eq, effects };
+			return { kind: VOICE_SF2, params: [sfId, bank, preset, channel], gain, pan, events, moves: encodeMoves(scheduled), eq, effects };
 		}
 
 		const m = findVoiceModule(t.voice.moduleId);

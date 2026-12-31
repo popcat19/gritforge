@@ -106,9 +106,6 @@ function checkIgnoredFades(track: Node, p: Project, index: number): Issue[] {
 	const t = p.tracks[index];
 	const module = t && findVoiceModule(t.voice.moduleId);
 	const voice = track.children?.findNodeByName("voice")?.getArgumentEntry(0)?.value;
-	if (t?.voice.moduleId === "sf2" && resolveTrackPattern(p, t).notes.some(hasMoves)) {
-		return [{ element: voice, message: "sf2 ignores bend, volume and vibrato lines", severity: 2 }];
-	}
 	if (!module?.ownsEnvelope) return [];
 	const ignored = resolveTrackPattern(p, t).notes.some((n) => n.attackMs !== undefined);
 	if (!ignored) return [];

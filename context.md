@@ -48,6 +48,11 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/modules/furnace/chips.ts`: Purpose: name the sound chips of a Furnace song and count their channels, from papers/format.md in Furnace.
 - `src/modules/furnace/import.ts`: Purpose: convert a Furnace song into a Gritforge project, listing everything left out.
 - `src/modules/furnace/import.test.ts`: Purpose: check that Furnace songs are read and turned into notes at the time, pitch and level the chip plays them.
+- `src/modules/midi/read.ts`: Purpose: read the notes, controls, tempos and names of a Standard MIDI File.
+- `src/modules/midi/import.ts`: Purpose: convert a MIDI file into a Gritforge project that plays a SoundFont, listing everything left out.
+- `src/modules/midi/import.test.ts`: Purpose: check that MIDI files become notes with the timing, level and bends a General MIDI synth would play.
+- `src/thin-points.ts`: Purpose: leave out points of a line that the ones around them already describe.
+- `src/thin-points.test.ts`: Purpose: check that thinned lines stay close to the original and keep their jumps.
 - `src/import-cli.ts`: Purpose: convert a song from another music tool to project KDL and print what was left out.
 - `src/break-import.ts`: Purpose: turn a drum loop into a song that plays its slices in order, ready to rearrange.
 - `src/modules/voice-module.test.ts`: Purpose: manifest contract tests.
