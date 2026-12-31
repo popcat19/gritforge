@@ -84,9 +84,23 @@ track "bass" {
 }
 ```
 
-A saved sound holds a track's voice, EQ and gain, and lives in `sounds/` as a short song you can play. `bun run sound tracks song.kdl` numbers the tracks, `bun run sound list` shows what you saved. `use` changes only that track's sound and keeps the previous version of the song as `other.kdl.bak`. Sounds are copied into songs, so changing one later leaves old songs alone. Git ignores `sounds/`. Set `GRITFORGE_SOUNDS` to keep them in another folder, for example a synced one.
+A track can have effects, which run in order after the EQ. `beats` is the time between repeats, `level` how loud the first one is, `repeat` how much each next one keeps, and `highs` how much treble stays:
+
+```kdl
+track "lead" {
+    voice "saw-lead"
+    effect "echo" beats=0.5 level=0.4 repeat=0.4 highs=0.7
+    pattern length=3840 {
+        note start=0 length=480 pitch=60
+    }
+}
+```
+
+A saved sound holds a track's voice, EQ, effects and gain, and lives in `sounds/` as a short song you can play. `bun run sound tracks song.kdl` numbers the tracks, `bun run sound list` shows what you saved. `use` changes only that track's sound and keeps the previous version of the song as `other.kdl.bak`. Sounds are copied into songs, so changing one later leaves old songs alone. Git ignores `sounds/`. Set `GRITFORGE_SOUNDS` to keep them in another folder, for example a synced one.
 
 To add a sound, copy a folder in `src/modules/`, for example `jukebox`, and give it a new `id` in `voice.json`. Restart `play` and Helix to pick it up.
+
+To add an effect, copy `src/effects/echo` in the same way and change its `effect.json`.
 
 If a song names a sound you do not have, that track stays silent and its settings are kept.
 
@@ -96,6 +110,6 @@ If a song names a sound you do not have, that track stays silent and its setting
 - Furnace songs play only two-operator OPL, OPL2 and OPL3 sounds. Other sounds keep their notes on silent tracks.
 - JukeBox songs play their FM (4 operators), noise, chip, custom chip and pulse channels. Other channels, and chips that play a recording, keep their notes on silent tracks: change the name after `voice` to hear them. The import lists what it left out.
 - SoundFont and sliced recording sounds cannot be saved for reuse yet, as they need their own files.
-- No reverb, delay or other effects besides EQ, and no automation. SoundFont tracks ignore bends.
+- Echo is the only effect besides EQ, and echoes stop where the song ends. No reverb or automation yet. SoundFont tracks ignore bends.
 
 What happens next: [roadmap.md](roadmap.md). How the code is laid out: [context.md](context.md).

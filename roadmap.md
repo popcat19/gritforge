@@ -15,7 +15,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
 | Studio | M1 | Try the read-only song viewer with a real gamepad | Get around a real song with only the 8BitDo, always knowing where you are |
-| Core | M3 | Saved sounds | The owner hears a sound from one JukeBox song in another |
+| Core | M3 | Effects as folders | The owner hears echo on a JukeBox song, then reverb |
 
 ## Milestones
 
@@ -91,7 +91,9 @@ Order: saved sounds, then effects as folders, then a second way to write songs.
 - [x] Track `eq`, and JukeBox EQ and note filters. Settings match Slarmoo's own functions for all 1,618 filters tried. Soloed channels with filters got closer to its synth in 15 of 16 cases, median 9.8 to 2.8 dB, and the last one is 0.1 dB further off. Key octaves beyond 2 follow JukeBox, which allows 8, not Slarmoo's Box.
 - [x] JukeBox chip, custom chip and pulse sounds, with unison. Of 1,073 tracks in 168 songs, 786 now play (460 before) and 64 songs play every track (50 before). Seven whole songs were compared with the same channels in Slarmoo's synth and without effects Gritforge lacks. They differ by 0.4 to 4.3 dB, and all got closer.
 - [ ] JukeBox Picked String, harmonics, drumset and spectrum sounds. 202 tracks.
-- [ ] Effects as folders, added the same way as sounds: echo and reverb first, then chorus and bitcrusher. Also fills the gap in JukeBox songs
+- [x] Effects as folders, added the same way as sounds, with `echo` first. JukeBox echo is imported on 98 tracks in 52 test songs. Songs without effects render byte-identical
+- [ ] Listen to the echo
+- [ ] Reverb as an effect folder, then chorus and bitcrusher, each also imported from JukeBox
 - [x] JukeBox FM envelopes on operator level, ratio and feedback, and the small Hz offsets. They were why imported FM sounded too bright: above 5 kHz one song went from 3 to 6 dB too loud to within 1 dB.
 - [ ] JukeBox operator waves other than sine
 - [x] Fit synth drums to recorded hits (`bun run fit`). Four amen hits end up 1.4 to 1.7 dB from the recording per band on average, and six hits from the drum part of the *Mental Deterioration* rev 4 cover 1.3 to 2.9 dB, with no settings chosen per drum. That second drum part is itself synthetic. Only its lowest tone may fall in pitch, as falling mid and high tones sounded like a laser. Tones stop at 2 kHz and noise covers the rest, as steady high tones sounded bitcrushed. Noise bands stay wide and a low pass sets the very top, as narrow bands and extra hiss sounded like a radio. Fades are capped, as long ones pile up between hits into a steady whine, and the low end of the first 60 ms is scored by itself.
@@ -107,7 +109,7 @@ Order: saved sounds, then effects as folders, then a second way to write songs.
 - [ ] Four-operator OPL3 sounds and longer step lists inside sounds, once a song needs them
 - [ ] Flat topological DSP node graph in `dsp/src/lib.rs` with stateless + stateful primitives (`noise`, `modal`, `svf-filter`, `adsr`, `delay`, WAV sample playback)
 - [x] Saved sounds: a track's voice, EQ and gain under a name, used in another song (`bun run sound`). An FM sound from one JukeBox song plays in another, and `play` picks it up while looping
-- [ ] Listen to a saved sound in another song
+- [x] Listen to a saved sound in another song (owner confirmed it is the same instrument)
 - [ ] Save sounds that need a file: SoundFonts and slices
 - [ ] Richer presets (data-only params, sparse ADSR/breakpoint envelopes, `(pitch, velocity)` curves)
 - [ ] Second way to write songs, a "ruleset" (small tracker, step grid or pattern text) + one modifier (groove or transpose)

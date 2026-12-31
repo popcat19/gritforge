@@ -72,7 +72,7 @@ impl Filter {
 
 /// Subnormal numbers are slow on many CPUs, and one bad input must not stick.
 #[inline(always)]
-fn settle(v: f64) -> f64 {
+pub(crate) fn settle(v: f64) -> f64 {
     if v.is_finite() && v.abs() > 1e-30 { v } else { 0.0 }
 }
 

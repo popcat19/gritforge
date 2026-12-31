@@ -1,6 +1,6 @@
 //! Purpose: play one sound described as a flat list of wired parts, sorted once at load.
 
-use crate::filter::{Filter, Pass};
+use crate::filter::{settle, Filter, Pass};
 use crate::noise::Random;
 use crate::pitch::PitchCurve;
 use crate::wave::{finite, oscillate, pulse, saw, smooth_table, table, Feedback, Knobs};
@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 const CHUNK: usize = 64;
 const JUMP_MS: f64 = 1.0;
+const LONGEST_DELAY_MS: f64 = 60_000.0;
 
 /// What sets a knob: a fixed value, another part, or another part one sample ago.
 /// A loop needs `Previous` on one of its wires.
@@ -128,9 +129,18 @@ pub enum Part {
     Filter { pass: Pass, input: Input, hz: Input, resonance: Input },
     /// Holds each value for `ms`, then returns to value `repeat`, or holds the last one without it.
     Steps { values: Arc<[f64]>, ms: f64, repeat: Option<usize> },
+    /// What comes into an effect. Silent in a sound.
+    Sound,
+    /// Its input from `ms` ago, at least one sample. It can be part of a loop without `Previous`.
+    Delay { input: Input, ms: f64 },
 }
 
 impl Part {
+    /// Read only after every part has played, so it does not decide the play order.
+    fn kept(&self) -> Option<Input> {
+        if let Part::Delay { input, .. } = self { Some(*input) } else { None }
+    }
+
     /// In the order `Patch::render` reads them.
     fn inputs(&self) -> Vec<Input> {
         match self {
@@ -148,7 +158,7 @@ impl Part {
             Part::Mix(pairs) => pairs.iter().flat_map(|&(input, level)| [input, level]).collect(),
             Part::Twang { speed, level } => vec![*speed, *level],
             Part::Filter { input, hz, resonance, .. } => vec![*input, *hz, *resonance],
-            Part::Curve(_) | Part::KeyLevel { .. } | Part::Noise { .. } | Part::Random { .. } | Part::Steps { .. } => Vec::new(),
+            Part::Curve(_) | Part::KeyLevel { .. } | Part::Noise { .. } | Part::Random { .. } | Part::Steps { .. } | Part::Sound | Part::Delay { .. } => Vec::new(),
         }
     }
 }
@@ -161,6 +171,7 @@ pub enum PatchError {
     BadStage { part: usize },
     BadTable { part: usize },
     BadSteps { part: usize },
+    BadDelay { part: usize },
     Loop,
 }
 
@@ -283,6 +294,8 @@ enum Kind {
     Random { seed: u32 },
     Filter(Pass),
     Steps { values: Arc<[f64]>, frames: f64, repeat: Option<usize> },
+    Sound,
+    Delay { line: usize },
 }
 
 struct Step {
@@ -301,6 +314,7 @@ enum State {
     Noise(Random),
     Random(f64),
     Filter(Filter),
+    Delay { at: usize },
     None,
 }
 
@@ -308,6 +322,8 @@ enum State {
 pub struct Note {
     states: Vec<State>,
     previous: Vec<f64>,
+    /// What each delay still has to play.
+    lines: Vec<Vec<f64>>,
     freq: f64,
     released: bool,
 }
@@ -320,6 +336,10 @@ pub struct Patch {
     buffers: Vec<[f64; CHUNK]>,
     /// Pairs of (buffer to fill, step whose last sample fills it).
     delayed: Vec<(usize, usize)>,
+    /// For each delay its length, its step and the buffer it keeps.
+    delays: Vec<(usize, usize, usize)>,
+    /// Short delays need shorter chunks.
+    chunk: usize,
     first_step: usize,
     output: usize,
     sample_rate: f64,
@@ -349,7 +369,7 @@ impl Patch {
             return Err(PatchError::MissingPart { part: output });
         }
         for (part, p) in parts.iter().enumerate() {
-            for input in p.inputs() {
+            for input in p.inputs().into_iter().chain(p.kept()) {
                 match input {
                     Input::Fixed(v) if !v.is_finite() => return Err(PatchError::NonFinite { part }),
                     Input::From(p) | Input::Previous(p) if p >= parts.len() => {
@@ -369,6 +389,9 @@ impl Patch {
             }
             if matches!(p, Part::Osc(Osc { shape: Shape::Smooth(sums), .. }) if sums.len() < 2 || !sums.iter().all(|v| v.is_finite())) {
                 return Err(PatchError::BadTable { part });
+            }
+            if matches!(p, Part::Delay { ms, .. } if !(*ms > 0.0 && *ms <= LONGEST_DELAY_MS)) {
+                return Err(PatchError::BadDelay { part });
             }
             if let Part::Steps { values, ms, repeat } = p {
                 let good = ms.is_finite() && *ms > 0.0 && !values.is_empty() && values.iter().all(|v| v.is_finite());
@@ -395,7 +418,7 @@ impl Patch {
 
         let mut fixed: Vec<f64> = Vec::new();
         let mut late: Vec<usize> = Vec::new();
-        for input in parts.iter().flat_map(Part::inputs) {
+        for input in parts.iter().flat_map(|p| p.inputs().into_iter().chain(p.kept())) {
             match input {
                 Input::Fixed(v) if !fixed.contains(&v) => fixed.push(v),
                 Input::Previous(p) if !late.contains(&p) => late.push(p),
@@ -407,6 +430,13 @@ impl Patch {
         buffers.resize(first_step + parts.len(), [0.0; CHUNK]);
         let delayed = late.iter().enumerate().map(|(i, &p)| (fixed.len() + i, step_of[p])).collect();
 
+        let mut delays = Vec::new();
+        let position = |found: Option<usize>| found.expect("every input has a buffer");
+        let buffer_of = |input: Input| match input {
+            Input::Fixed(v) => position(fixed.iter().position(|&f| f == v)),
+            Input::Previous(p) => fixed.len() + position(late.iter().position(|&l| l == p)),
+            Input::From(p) => first_step + step_of[p],
+        };
         let mut steps = Vec::with_capacity(parts.len());
         let mut first_states = Vec::with_capacity(parts.len());
         for &part in &order {
@@ -444,18 +474,21 @@ impl Patch {
                 &Part::Noise { seed } => (Kind::Noise { seed }, State::Noise(Random::new(seed, 0))),
                 &Part::Random { seed } => (Kind::Random { seed }, State::Random(0.0)),
                 &Part::Filter { pass, .. } => (Kind::Filter(pass), State::Filter(Filter::NEW)),
+                Part::Sound => (Kind::Sound, State::None),
+                &Part::Delay { input, ms } => {
+                    let frames = ((ms * sample_rate / 1000.0).round() as usize).max(1);
+                    delays.push((frames, steps.len(), buffer_of(input)));
+                    (Kind::Delay { line: delays.len() - 1 }, State::Delay { at: 0 })
+                }
             };
-            let position = |found: Option<usize>| found.expect("every input has a buffer");
-            let inputs = parts[part].inputs().into_iter().map(|input| match input {
-                Input::Fixed(v) => position(fixed.iter().position(|&f| f == v)),
-                Input::Previous(p) => fixed.len() + position(late.iter().position(|&l| l == p)),
-                Input::From(p) => first_step + step_of[p],
-            }).collect();
+            let inputs = parts[part].inputs().into_iter().map(buffer_of).collect();
             steps.push(Step { kind, inputs });
             first_states.push(state);
         }
 
-        Ok(Patch { steps, first_states, buffers, delayed, first_step, output: step_of[output], sample_rate })
+        // A loop needs the sample before this one, so a patch with one runs sample by sample.
+        let chunk = if late.is_empty() { delays.iter().fold(CHUNK, |chunk, delay| chunk.min(delay.0)) } else { 1 };
+        Ok(Patch { steps, first_states, buffers, delayed, delays, chunk, first_step, output: step_of[output], sample_rate })
     }
 
     /// Samples a note may keep sounding after `release`.
@@ -491,7 +524,8 @@ impl Patch {
     }
 
     pub fn note(&self) -> Note {
-        Note { states: self.first_states.clone(), previous: vec![0.0; self.steps.len()], freq: 0.0, released: false }
+        let lines = self.delays.iter().map(|&(frames, ..)| vec![0.0; frames]).collect();
+        Note { states: self.first_states.clone(), previous: vec![0.0; self.steps.len()], lines, freq: 0.0, released: false }
     }
 
     /// Starts or restarts a note made by this patch, without allocating.
@@ -511,16 +545,19 @@ impl Patch {
             }
         }
         note.previous.fill(0.0);
+        for line in &mut note.lines {
+            line.fill(0.0);
+        }
         note.freq = freq;
         note.released = false;
     }
 
-    /// Restarts a note that may still be sounding. Oscillators, noise and filters carry on, and
+    /// Restarts a note that may still be sounding. Oscillators, noise, filters and delays carry on, and
     /// envelopes move on from their current value. Fades and curves restart at once.
     pub fn retrigger(&self, note: &mut Note, freq: f64) {
         for ((state, first), step) in note.states.iter_mut().zip(&self.first_states).zip(&self.steps) {
             match (state, &step.kind) {
-                (State::Osc { .. } | State::Noise(_) | State::Random(_) | State::Filter(_), _) => {}
+                (State::Osc { .. } | State::Noise(_) | State::Random(_) | State::Filter(_) | State::Delay { .. }, _) => {}
                 (State::Envelope(level), Kind::Envelope(plan)) => {
                     level.speed = plan.key_speed.at(freq);
                     level.play_from(plan, 0);
@@ -553,11 +590,20 @@ impl Patch {
     /// `bend` multiplies the note frequency, sample by sample, in every oscillator that follows the note.
     /// `KeyLevel` and `KeySpeed` stay with the pitch the note started on.
     pub fn render_bent(&mut self, note: &mut Note, out: &mut [f64], bend: Option<&[f64]>) {
-        // A loop needs the sample before this one, so a patch with one runs sample by sample.
-        let chunk = if self.delayed.is_empty() { CHUNK } else { 1 };
+        self.play(note, out, bend, None);
+    }
+
+    /// Runs a patch as an effect: `sound` goes in through its `Part::Sound`. Both are equally long.
+    pub fn render_effect(&mut self, note: &mut Note, sound: &[f64], out: &mut [f64]) {
+        self.play(note, out, None, Some(sound));
+    }
+
+    fn play(&mut self, note: &mut Note, out: &mut [f64], bend: Option<&[f64]>, sound: Option<&[f64]>) {
+        let chunk = self.chunk;
         for (n, out) in out.chunks_mut(chunk).enumerate() {
             let frames = out.len();
             let bend = bend.map(|bend| &bend[n * chunk..][..frames]);
+            let sound = sound.map(|sound| &sound[n * chunk..][..frames]);
             for &(buffer, step) in &self.delayed {
                 self.buffers[buffer][0] = note.previous[step];
             }
@@ -647,6 +693,16 @@ impl Patch {
                         }
                     }
                     (Kind::KeyLevel { hz, power }, _) => dest.fill(finite((note.freq / hz).powf(*power))),
+                    (Kind::Sound, _) => match sound {
+                        Some(sound) => dest.copy_from_slice(sound),
+                        None => dest.fill(0.0),
+                    },
+                    (&Kind::Delay { line }, State::Delay { at }) => {
+                        let line = &note.lines[line];
+                        let end = frames.min(line.len() - *at);
+                        dest[..end].copy_from_slice(&line[*at..*at + end]);
+                        dest[end..].copy_from_slice(&line[..frames - end]);
+                    }
                     (Kind::Noise { .. }, State::Noise(random)) => dest.fill_with(|| 2.0 * random.next() - 1.0),
                     (Kind::Random { .. }, State::Random(value)) => dest.fill(*value),
                     (&Kind::Filter(pass), State::Filter(filter)) => {
@@ -671,6 +727,14 @@ impl Patch {
                         }
                     }
                     _ => unreachable!("states follow step order"),
+                }
+            }
+            for (line, &(length, step, buffer)) in note.lines.iter_mut().zip(&self.delays) {
+                if let State::Delay { at } = &mut note.states[step] {
+                    for v in &self.buffers[buffer][..frames] {
+                        line[*at] = settle(*v);
+                        *at = if *at + 1 == length { 0 } else { *at + 1 };
+                    }
                 }
             }
             if !self.delayed.is_empty() {
@@ -1191,5 +1255,36 @@ mod tests {
         let parts = [envelope(5_000.0), envelope(10.0), sine(Fixed(2.0), Fixed(0.0), From(0)), sine(Fixed(1.0), From(2), From(1))];
         assert_eq!(Patch::new(&parts, 3, SR).unwrap().release_frames(), 480);
         assert_eq!(Patch::new(&parts, 2, SR).unwrap().release_frames(), 240_000);
+    }
+
+    #[test]
+    fn a_delay_repeats_to_the_sample_in_any_block_size_and_may_sit_in_a_loop() {
+        use Input::*;
+        for (ms, frames) in [(0.5, 24), (1.0, 48), (5.0, 240), (0.001, 1)] {
+            let parts = [Part::Sound, Part::Delay { input: From(2), ms }, Part::Mix(vec![(From(0), Fixed(1.0)), (From(1), Fixed(0.5))])];
+            let mut patch = Patch::new(&parts, 2, 48_000.0).unwrap();
+            let mut hit = vec![0.0; 1_000];
+            hit[7] = 1.0;
+            for block in [1_000, 77, 1] {
+                let mut note = patch.note();
+                patch.start(&mut note, 0.0);
+                let mut out = vec![0.0; 1_000];
+                for (sound, out) in hit.chunks(block).zip(out.chunks_mut(block)) {
+                    patch.render_effect(&mut note, sound, out);
+                }
+                for (i, v) in out.iter().enumerate() {
+                    let repeats = i.checked_sub(7).filter(|since| since % frames == 0).map(|since| since / frames);
+                    let expected = repeats.map_or(0.0, |n| 0.5f64.powi(n as i32));
+                    assert!((v - expected).abs() < 1e-29, "{ms} ms, block {block}, sample {i}: {v}");
+                }
+                patch.start(&mut note, 0.0);
+                patch.render_effect(&mut note, &vec![0.0; 1_000], &mut out);
+                assert!(out.iter().all(|v| *v == 0.0), "a restart forgets the repeats");
+            }
+        }
+        for ms in [0.0, -1.0, f64::NAN, 1e9] {
+            let bad = Patch::new(&[Part::Delay { input: Fixed(0.0), ms }], 0, 48_000.0);
+            assert_eq!(bad.err(), Some(PatchError::BadDelay { part: 0 }));
+        }
     }
 }

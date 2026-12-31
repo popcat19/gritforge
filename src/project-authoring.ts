@@ -5,7 +5,7 @@ import { getLocation, type Node } from "@bgotink/kdl";
 import type { Cursor, Diagnostic, Provider, Source, Suggestion } from "authoring-kit";
 import { diagnostic } from "authoring-kit/diagnostics";
 import { positionAt } from "authoring-kit/source";
-import { voiceModules } from "./modules/registry.ts";
+import { effectModules, voiceModules } from "./modules/registry.ts";
 import type { ProjectSoundFont } from "./project.ts";
 import { bounds, checkProject, soundFontKeys } from "./project-check.ts";
 import { EQ_KEYS, EQ_NODES, HEADER, MOVE_KEYS, MOVE_NODES, NOTE_KEYS } from "./project-kdl.ts";
@@ -34,6 +34,7 @@ function trackChildren(track: Node, current: Node) {
 	const siblings = track.children?.nodes.filter((n) => n !== current) ?? [];
 	const used = new Set(siblings.map((n) => n.getName()));
 	const ids = ["voice", "eq"].filter((id) => !used.has(id));
+	ids.push("effect");
 	if (!used.has("pattern")) {
 		if (!used.has("place")) ids.push("pattern");
 		ids.push("place");
@@ -79,6 +80,7 @@ function suggestions({ document, text }: Source, cursor: Cursor): Suggestion[] {
 		const start = positionAt(text, location.start.offset);
 		if (start.line === cursor.range.start.line && start.character === cursor.range.start.character) {
 			if (inTrack && name === "voice") return [...voiceModules.map((m) => ({ ...quoted(m.id), detail: m.description })), quoted("sf2")];
+			if (inTrack && name === "effect") return effectModules.map((m) => ({ ...quoted(m.id), detail: m.description }));
 			if (root && (name === "clip" || name === "soundfont" || name === "sample")) return [];
 			if (root && name === "track" && /^#*"/.test(text.slice(location.start.offset))) return [];
 		}
@@ -111,10 +113,10 @@ function suggestions({ document, text }: Source, cursor: Cursor): Suggestion[] {
 		if (kind === "value" && property === "clip") return references("clip");
 		return keys(["clip", "at"]);
 	}
-	if (name !== "voice") return [];
+	if (name !== "voice" && name !== "effect") return [];
 	const id = node.getArgument(0);
-	if (id === "sf2") return keys(soundFontKeys);
-	const params = voiceModules.find((m) => m.id === id)?.params ?? [];
+	if (name === "voice" && id === "sf2") return keys(soundFontKeys);
+	const params = (name === "voice" ? voiceModules : effectModules).find((m) => m.id === id)?.params ?? [];
 	if (kind === "value") {
 		const param = params.find((p) => p.id === property);
 		return param ? [{ label: String(param.default), detail: bounds(param) }] : [];

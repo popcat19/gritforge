@@ -1,16 +1,15 @@
-// Purpose: find sound folders by their voice.json, and leave out broken or clashing ones with a reason. LLM-built.
+// Purpose: find sound folders by their voice.json and effect folders by their effect.json, and leave out broken or clashing ones with a reason. LLM-built.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ParamSpec, VoiceManifest, VoiceModule } from "./voice-module.ts";
+import type { EffectModule, ParamSpec, VoiceManifest, VoiceModule } from "./voice-module.ts";
 
 type Found = { folder: string; manifest: VoiceManifest };
 /** `id` is set when the folder got far enough to name its sound. */
 export type FolderProblem = { folder: string; id?: string; message: string };
 
-const MANIFEST = "voice.json";
-const CODE = "voice.ts";
+type Kind = "voice" | "effect";
 // The engine plays these without the registry.
 const RESERVED = ["sf2"];
 
@@ -36,8 +35,8 @@ function readParam(value: unknown): ParamSpec {
 	return p as ParamSpec;
 }
 
-function readManifest(text: string): VoiceManifest {
-	const m = fields(JSON.parse(text), MANIFEST, ["id", "description", "params"], ["ownsEnvelope"]);
+function readManifest(text: string, kind: Kind): VoiceManifest {
+	const m = fields(JSON.parse(text), `${kind}.json`, ["id", "description", "params"], kind === "voice" ? ["ownsEnvelope"] : []);
 	if (typeof m.id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(m.id)) throw new Error("id must be like my-sound");
 	if (RESERVED.includes(m.id)) throw new Error(`the name ${m.id} is taken by the engine`);
 	if (typeof m.description !== "string") throw new Error("description must be text");
@@ -49,21 +48,21 @@ function readManifest(text: string): VoiceManifest {
 	return { ...m, params } as VoiceManifest;
 }
 
-/** Runs no module code. Folders without a voice.json are ignored. */
-export function readManifests(root: string): { found: Found[]; problems: FolderProblem[] } {
+/** Runs no module code. Folders without a manifest are ignored. */
+export function readManifests(root: string, kind: Kind = "voice"): { found: Found[]; problems: FolderProblem[] } {
 	const all: Found[] = [];
 	const problems: FolderProblem[] = [];
 	const folders = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory());
 	for (const folder of folders.map((entry) => entry.name).sort()) {
-		const file = join(root, folder, MANIFEST);
+		const file = join(root, folder, `${kind}.json`);
 		if (!existsSync(file)) continue;
 		try {
-			all.push({ folder, manifest: readManifest(readFileSync(file, "utf8")) });
+			all.push({ folder, manifest: readManifest(readFileSync(file, "utf8"), kind) });
 		} catch (error) {
 			problems.push({ folder, message: (error as Error).message });
 		}
 	}
-	// Picking one of two sounds with the same name could quietly change a song, so neither loads.
+	// Picking one of two modules with the same name could quietly change a song, so neither loads.
 	const found = all.filter(({ folder, manifest: { id } }) => {
 		const others = all.filter((o) => o.manifest.id === id && o.folder !== folder).map((o) => o.folder);
 		if (others.length > 0) problems.push({ folder, id, message: `the name ${id} is also used by ${others.join(", ")}` });
@@ -77,11 +76,11 @@ export async function findVoices(root: string): Promise<{ voices: VoiceModule[];
 	const { found, problems } = readManifests(root);
 	const voices: VoiceModule[] = [];
 	for (const { folder, manifest } of found) {
-		const file = join(root, folder, CODE);
+		const file = join(root, folder, "voice.ts");
 		try {
 			const { create, patch } = existsSync(file) ? await import(pathToFileURL(file).href) : {};
 			if (existsSync(file) && typeof create !== "function" && typeof patch !== "function") {
-				throw new Error(`${CODE} must export create or patch`);
+				throw new Error("voice.ts must export create or patch");
 			}
 			voices.push({ ...manifest, ...(create && { create }), ...(patch && { patch }) });
 		} catch (error) {
@@ -89,4 +88,19 @@ export async function findVoices(root: string): Promise<{ voices: VoiceModule[];
 		}
 	}
 	return { voices, problems };
+}
+
+export async function findEffects(root: string): Promise<{ effects: EffectModule[]; problems: FolderProblem[] }> {
+	const { found, problems } = readManifests(root, "effect");
+	const effects: EffectModule[] = [];
+	for (const { folder, manifest } of found) {
+		try {
+			const { patch } = await import(pathToFileURL(join(root, folder, "effect.ts")).href);
+			if (typeof patch !== "function") throw new Error("effect.ts must export patch");
+			effects.push({ ...manifest, patch });
+		} catch (error) {
+			problems.push({ folder, id: manifest.id, message: (error as Error).message });
+		}
+	}
+	return { effects, problems };
 }

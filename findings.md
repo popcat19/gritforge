@@ -42,6 +42,7 @@ Purpose: decisions, their evidence and open questions.
 - **Gritforge owns its timing kernel.** The local kernel defines 960 PPQ and converts ticks to seconds and seconds to fractional sample positions. Scheduling rounds each note boundary to the nearest sample.
 - **Studio edits a project snapshot through core.** `addTrackNote`, `removeTrackNote`, and `setTrackVoiceParam` return another v1 project. Voice param edits store only the edited override and use the same clamping and rounding as render.
 - **A saved sound is a short song, copied into the songs that use it.** It needs no new file format and can be played by itself. A copy means that changing a saved sound never changes old songs.
+- **An effect is a patch too.** It uses the same parts as a sound, plus `sound` for what comes in and `delay` for a line of memory. A new effect therefore needs a folder, not engine code.
 - **One module can expose several chip waveforms.** `beepbox-chip` declares waveform and pulse width. The v1 project stores those numbers and Studio can edit them through the existing manifest.
 
 Learned from the node canvas in JukeBox-Exp (branch `node-canvas`):

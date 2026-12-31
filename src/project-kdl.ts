@@ -79,11 +79,11 @@ function clipBlock(id: string, clip: ProjectPattern): string[] {
 	];
 }
 
-export function voiceLine({ moduleId, params }: ProjectVoice): string {
+export function moduleLine(kind: "voice" | "effect", { moduleId, params }: ProjectVoice): string {
 	const knobs = Object.keys(params)
 		.sort()
-		.map((k) => `${ident(k)}=${num(params[k]!, `voice.${k}`)}`);
-	return ["voice", JSON.stringify(moduleId), ...knobs].join(" ");
+		.map((k) => `${ident(k)}=${num(params[k]!, `${kind}.${k}`)}`);
+	return [kind, JSON.stringify(moduleId), ...knobs].join(" ");
 }
 
 export function bandLines(eq: EqBand[]): string[] {
@@ -107,12 +107,13 @@ function trackBlock(t: ProjectTrack): string[] {
 	if (t.soundfont !== undefined) headParts.push(`soundfont=${JSON.stringify(t.soundfont)}`);
 	if (t.sample !== undefined) headParts.push(`sample=${JSON.stringify(t.sample)}`);
 	const head = `${headParts.join(" ")} {`;
-	const body: string[] = [`${INDENT}${voiceLine(t.voice)}`];
+	const body: string[] = [`${INDENT}${moduleLine("voice", t.voice)}`];
 	if (t.eq) {
 		body.push(`${INDENT}eq {`);
 		for (const line of bandLines(t.eq)) body.push(`${INDENT}${INDENT}${line}`);
 		body.push(`${INDENT}}`);
 	}
+	for (const effect of t.effects ?? []) body.push(`${INDENT}${moduleLine("effect", effect)}`);
 	if (t.pattern) {
 		body.push(`${INDENT}pattern length=${num(t.pattern.length, "pattern.length")} {`);
 		for (const line of t.pattern.notes.flatMap(noteLines)) body.push(`${INDENT}${INDENT}${line}`);
@@ -301,6 +302,17 @@ function parseEq(node: Node): EqBand[] {
 	});
 }
 
+function parseModule(node: Node): ProjectVoice {
+	const moduleId = node.getArgument(0);
+	if (typeof moduleId !== "string") throw invalid(node, "first argument must be the module id string", 0);
+	const params: Record<string, number> = {};
+	for (const [k, val] of node.getProperties()) {
+		if (typeof val !== "number") throw invalid(node, `param ${k} must be a number`, k);
+		params[k] = val;
+	}
+	return { moduleId, params };
+}
+
 function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>, sampleIds: Set<string>): ProjectTrack {
 	const nameArg = node.getArgument(0);
 	if (nameArg !== undefined && typeof nameArg !== "string") throw invalid(node, "track name must be a string", 0);
@@ -326,8 +338,9 @@ function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>,
 	const pattern = kids.filter((k) => k.getName() === "pattern");
 	const placeNodes = kids.filter((k) => k.getName() === "place");
 	const eq = kids.filter((k) => k.getName() === "eq");
+	const effects = kids.filter((k) => k.getName() === "effect");
 	const unknownNodes = kids
-		.filter((k) => !["voice", "eq", "pattern", "place"].includes(k.getName()))
+		.filter((k) => !["voice", "eq", "effect", "pattern", "place"].includes(k.getName()))
 		.map(serializeOpaqueNode);
 	if (voice.length !== 1)
 		throw new ProjectKdlError(`${at(node)}: needs exactly one voice`, voice[1]?.name ?? node.name);
@@ -339,21 +352,19 @@ function parseTrack(node: Node, clipIds: Set<string>, soundfontIds: Set<string>,
 	if (pattern.length === 0 && placeNodes.length === 0) {
 		throw invalid(node, "needs a pattern or at least one place node");
 	}
-	const v = voice[0];
-	const moduleId = v.getArgument(0);
-	if (typeof moduleId !== "string") throw invalid(v, "first argument must be the module id string", 0);
-	const params: Record<string, number> = {};
-	for (const [k, val] of v.getProperties()) {
-		if (typeof val !== "number") throw invalid(v, `param ${k} must be a number`, k);
-		params[k] = val;
-	}
-	const track: ProjectTrack = { voice: { moduleId, params } };
+	const track: ProjectTrack = { voice: parseModule(voice[0]) };
 	if (nameArg !== undefined) track.name = nameArg;
 	if (gain !== undefined) track.gain = gain;
 	if (pan !== undefined) track.pan = pan;
 	if (soundfont !== undefined) track.soundfont = soundfont;
 	if (typeof sample === "string") track.sample = sample;
 	if (eq[0]) track.eq = parseEq(eq[0]);
+	if (effects.length > 0) {
+		track.effects = effects.map((node) => {
+			onlyChildren(node, []);
+			return parseModule(node);
+		});
+	}
 	if (pattern.length === 1) {
 		const pat = pattern[0];
 		track.pattern = { length: numProp(pat, "length", true), notes: onlyChildren(pat, ["note"]).map(parseNote) };

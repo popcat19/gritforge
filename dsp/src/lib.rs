@@ -1,6 +1,7 @@
 //! Purpose: block DSP engine mirroring src/render.ts and src/voice.ts plus stereo mix and SoundFont (.sf2) voices via rustysynth.
 //! Allocates at setup only. Host prepares events (ticks to samples, envelope ramps). The engine never allocates in `process`.
 
+mod effect;
 mod eq;
 pub mod filter;
 pub mod fm4;
@@ -15,6 +16,7 @@ pub mod pitch;
 mod sampler;
 mod wave;
 
+use effect::Effect;
 use eq::{Eq, BAND_STRIDE};
 use moves::{Moves, MOVE_STRIDE};
 use patch::{Part, Patch, PatchError};
@@ -351,6 +353,8 @@ pub struct Track {
     /// Bands over the whole track, see `eq`. Read together with `events`.
     pub eq: Vec<f64>,
     prepared_eq: Option<Eq>,
+    /// Run in order, after the EQ.
+    effects: Vec<Effect>,
     spans: Vec<Span>,
     sf2: Option<Sf2State>,
     player: Option<Player>,
@@ -370,7 +374,7 @@ pub struct Engine {
     pub sf2_scratch: Vec<u8>,
     volume: Vec<f64>,
     pitch: Vec<f64>,
-    /// The mix so far, set aside while a track with an EQ plays alone. Mono, left, right.
+    /// The mix so far, set aside while a track with an EQ or effects plays alone. Mono, left, right.
     aside: [Vec<f32>; 3],
 }
 
@@ -446,12 +450,21 @@ impl Engine {
             prepared_moves: Moves::default(),
             eq: Vec::new(),
             prepared_eq: None,
+            effects: Vec::new(),
             spans: Vec::with_capacity(n_events.div_ceil(GROUP_EVENTS)),
             sf2,
             player,
             sampler,
         });
         self.tracks.len() - 1
+    }
+
+    /// Runs a patch over everything the track added last plays, after its EQ and earlier effects.
+    pub fn add_effect(&mut self, parts: &[Part], output: usize) -> Result<(), PatchError> {
+        let patch = Patch::new(parts, output, self.sample_rate)?;
+        let track = self.tracks.last_mut().ok_or(PatchError::MissingPart { part: 0 })?;
+        track.effects.push(Effect::new(patch, self.out.len()));
+        Ok(())
     }
 
     /// Fills out_l[0..frames), out_r[0..frames), and mono out[0..frames) with samples [block_start, block_start + frames).
@@ -466,8 +479,14 @@ impl Engine {
         let sr = self.sample_rate;
         for tr in &mut self.tracks {
             let (pan_l, pan_r) = pan_gains(tr.gain, tr.pan);
-            if !tr.eq.is_empty() {
-                tr.prepared_eq.get_or_insert_with(|| Eq::new(&tr.eq, sr)).seek(block_start, frames);
+            let alone = !tr.eq.is_empty() || !tr.effects.is_empty();
+            if alone {
+                if !tr.eq.is_empty() {
+                    tr.prepared_eq.get_or_insert_with(|| Eq::new(&tr.eq, sr)).seek(block_start, frames);
+                }
+                for effect in &mut tr.effects {
+                    effect.seek(block_start, frames);
+                }
                 for (mix, aside) in [&mut self.out, &mut self.out_l, &mut self.out_r].into_iter().zip(&mut self.aside) {
                     std::mem::swap(mix, aside);
                     mix[..frames].fill(0.0);
@@ -498,9 +517,15 @@ impl Engine {
                 }
             }
             if tr.sf2.is_some() || tr.sampler.is_some() {
-                if let Some(eq) = tr.prepared_eq.as_mut() {
-                    eq.run(0, &mut self.out_l[..frames], sr);
-                    eq.run(1, &mut self.out_r[..frames], sr);
+                if alone {
+                    for (side, wave) in [&mut self.out_l, &mut self.out_r].into_iter().enumerate() {
+                        if let Some(eq) = tr.prepared_eq.as_mut() {
+                            eq.run(side, &mut wave[..frames], sr);
+                        }
+                        for effect in &mut tr.effects {
+                            effect.run(side, &mut wave[..frames]);
+                        }
+                    }
                     for (mix, aside) in [&mut self.out, &mut self.out_l, &mut self.out_r].into_iter().zip(&mut self.aside) {
                         std::mem::swap(mix, aside);
                         for (mix, own) in mix[..frames].iter_mut().zip(&aside[..frames]) {
@@ -585,9 +610,14 @@ impl Engine {
                     }
                 }
             }
-            if let Some(eq) = tr.prepared_eq.as_mut() {
+            if alone {
                 // Everything else is mono until panned, so one pass is enough.
-                eq.run(0, &mut self.out[..frames], sr);
+                if let Some(eq) = tr.prepared_eq.as_mut() {
+                    eq.run(0, &mut self.out[..frames], sr);
+                }
+                for effect in &mut tr.effects {
+                    effect.run(0, &mut self.out[..frames]);
+                }
                 let (left, right) = pan_gains(1.0, tr.pan);
                 for (mix, aside) in [&mut self.out, &mut self.out_l, &mut self.out_r].into_iter().zip(&mut self.aside) {
                     std::mem::swap(mix, aside);
@@ -703,6 +733,15 @@ pub extern "C" fn gf_eq_ptr(n_bands: u32) -> *mut f64 {
         }
         None => std::ptr::null_mut(),
     }
+}
+
+/// Adds an effect to the track added last, from a patch of `n_params` numbers written into `gf_params_ptr`.
+/// Returns 1, or 0 for a patch that cannot play. Can move memory, so fill the track's events first.
+#[no_mangle]
+pub extern "C" fn gf_add_effect(n_params: u32) -> u32 {
+    let e = engine();
+    let patch = patch_data::read(&e.param_scratch[..(n_params as usize).min(e.param_scratch.len())]);
+    patch.is_some_and(|(parts, output)| e.add_effect(&parts, output).is_ok()) as u32
 }
 
 /// Makes room for a stereo recording on the sample track added last: all left samples, then all right ones.

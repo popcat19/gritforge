@@ -97,6 +97,8 @@ impl Reader<'_> {
                 let repeat = self.index()?.checked_sub(1);
                 Part::Steps { repeat, ms: self.number()?, values: self.list(Self::number)?.into() }
             }
+            12 => Part::Sound,
+            13 => Part::Delay { ms: self.number()?, input: self.input()? },
             _ => return None,
         })
     }

@@ -50,6 +50,7 @@ src/project.ts                 # serializable project schema v1
 src/project-kdl.ts             # project schema v1 to and from KDL text
 src/render-project.ts          # multi-track project renderer
 src/modules/                   # one folder per sound: voice.json, optional voice.ts
+src/effects/                   # one folder per effect: effect.json and effect.ts
 src/render-cli.ts              # demo chord to out.wav
 src/chop-cli.ts                # amen chop demo to out-amen.wav
 src/render-project-cli.ts      # render project KDL to WAV

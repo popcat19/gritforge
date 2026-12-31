@@ -43,6 +43,7 @@ fn playing_notes_never_allocates() {
         Part::Random { seed: 1 },
         Part::Filter { pass: Pass::Low, input: From(7), hz: From(3), resonance: Fixed(2.0) },
         Part::Osc(Osc { shape: Shape::Table([1.0, -1.0, 0.5].into()), ..Osc::default() }),
+        Part::Delay { input: From(6), ms: 3.0 },
     ];
     let mut patch = Patch::new(&parts, 6, 48_000.0).unwrap();
     let mut note = patch.note();

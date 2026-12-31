@@ -9,6 +9,9 @@ export type ProjectVoice = {
 	params: Record<string, number>;
 };
 
+/** An effect folder and its knobs. */
+export type ProjectEffect = ProjectVoice;
+
 export type ProjectSoundFont = {
 	path: string;
 	sha256?: string;
@@ -45,6 +48,8 @@ export type ProjectTrack = {
 	voice: ProjectVoice;
 	/** Runs over everything the track plays, in order. */
 	eq?: EqBand[];
+	/** Run in order, after the eq. */
+	effects?: ProjectEffect[];
 	pattern?: ProjectPattern;
 	placements?: ProjectClipPlacement[];
 	unknownNodes?: string[];

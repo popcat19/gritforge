@@ -19,12 +19,15 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/fm-voice.ts`: Purpose: two-operator FM voices, one with a fixed-Hz modulator and one with a pitch-following ratio and fading modulation.
 - `src/fm-voice.test.ts`: Purpose: FM voice output, modulation, and purity tests.
 - `src/modules/voice-module.ts`: Purpose: VoiceModule manifest, parameter normalization, and voice instantiation.
-- `src/modules/registry.ts`: Purpose: hold the voices a host has loaded. Reads no files, so browsers can fill it their own way.
-- `src/modules/find-voices.ts`: Purpose: find sound folders by their `voice.json`, and leave out broken or clashing ones with a reason.
+- `src/modules/registry.ts`: Purpose: hold the voices and effects a host has loaded. Reads no files, so browsers can fill it their own way.
+- `src/modules/find-voices.ts`: Purpose: find sound folders by their `voice.json` and effect folders by their `effect.json`, and leave out broken or clashing ones with a reason.
 - `src/modules/find-voices.test.ts`: Purpose: tests for found, broken and clashing sound folders.
-- `src/modules/load-voices.ts`: Purpose: fill the registry from the folders beside it. Import it once in every Bun entry point.
+- `src/modules/load-voices.ts`: Purpose: fill the registry from the sound folders beside it and the folders in `src/effects`. Import it once in every Bun entry point.
 - `src/modules/<folder>/voice.json`: name, description and knobs of one sound, readable without running code.
 - `src/modules/<folder>/voice.ts`: the sound itself. Exports `create` (TS and mono) or `patch` (wired parts for the Rust engine). `kick` and `fm4` have none, the engine plays them by name.
+- `src/effects/<folder>/effect.json`: name, description and knobs of one effect, readable without running code.
+- `src/effects/<folder>/effect.ts`: the effect itself. Exports `patch`, wired parts that start at a `sound` part.
+- `src/effects/effects.test.ts`: Purpose: check effect folders, the echo they start with, and its import from JukeBox.
 - `bunfig.toml`: Purpose: load the sound folders before any test runs.
 - `src/modules/jukebox/import.ts`: Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
 - `src/modules/jukebox/moves.ts`: Purpose: turn JukeBox note pins, held notes, pitch envelopes and vibrato into lines inside Gritforge notes.
@@ -90,6 +93,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `demo-chop.kdl`: Purpose: play the amen break, then rearrange its slices, then turn its knobs.
 - `dsp/src/moves.rs`: Purpose: pitch and volume that move while a note plays.
 - `dsp/src/eq.rs`: Purpose: a track's EQ, a row of fixed filters over everything the track plays.
+- `dsp/src/effect.rs`: Purpose: run a patch over everything a track plays, once per side.
 - `dsp/src/noise.rs`: Purpose: seeded random numbers, so noise plays the same way every time.
 - `dsp/src/filter.rs`: Purpose: a filter whose cutoff can move every sample without clicks or blowing up.
 - `dsp/src/wave.rs`: Purpose: run an oscillator through its cycles and draw the wave shapes.

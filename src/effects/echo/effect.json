@@ -1,0 +1,10 @@
+{
+	"id": "echo",
+	"description": "Repeats what the track plays, each time quieter and a little duller",
+	"params": [
+		{ "id": "beats", "label": "Beats between repeats", "min": 0.02, "max": 4, "default": 0.5 },
+		{ "id": "level", "label": "Loudness of the first repeat", "min": 0, "max": 1, "default": 0.4 },
+		{ "id": "repeat", "label": "How much each next repeat keeps", "min": 0, "max": 0.95, "default": 0.4 },
+		{ "id": "highs", "label": "Treble each repeat keeps", "min": 0, "max": 1, "default": 0.7 }
+	]
+}

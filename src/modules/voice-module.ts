@@ -20,6 +20,12 @@ export type VoiceModule = VoiceManifest & {
 	patch?: (values: Record<string, number>) => Patch;
 };
 
+/** An effect runs over everything a track plays. Described by an effect.json, like a voice. */
+export type EffectModule = VoiceManifest & {
+	/** `beatMs` is the length of a beat, for effects that follow the tempo. */
+	patch: (values: Record<string, number>, song: { beatMs: number }) => Patch;
+};
+
 export function defaults(m: VoiceManifest): Record<string, number> {
 	return Object.fromEntries(m.params.map((p) => [p.id, p.default]));
 }

@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { diagnostics } from "authoring-kit/diagnostics";
 import { cursorAt, positionAt } from "authoring-kit/source";
-import { voiceModules } from "./modules/registry.ts";
+import { effectModules, voiceModules } from "./modules/registry.ts";
 import { projectProvider } from "./project-authoring.ts";
 
 const header = "gritforge-project version=1 tempo=120\n";
@@ -23,10 +23,12 @@ const labels = (marked: string) => complete(marked).map((item) => item.label);
 test("follow the project hierarchy, including unclosed tracks and opaque extensions", () => {
 	expect(labels("gri|")).toEqual(["gritforge-project"]);
 	expect(labels(`${header}|`)).toEqual(["soundfont", "sample", "clip", "track"]);
-	expect(labels(`${header}track { |`)).toEqual(["voice", "eq", "pattern", "place"]);
+	expect(labels(`${header}track { |`)).toEqual(["voice", "eq", "effect", "pattern", "place"]);
 	expect(labels(`${header}track { eq { |`)).toEqual(["low-pass", "high-pass", "peak"]);
 	expect(labels(`${header}track { eq { peak |`)).toEqual(["hz", "db"]);
-	expect(labels(`${header}track { voice sine; place clip=a at=0; |`)).toEqual(["eq", "place"]);
+	expect(labels(`${header}track { voice sine; place clip=a at=0; |`)).toEqual(["eq", "effect", "place"]);
+	expect(labels(`${header}track { effect |`)).toEqual(effectModules.map((m) => m.id));
+	expect(labels(`${header}track { effect "echo" beats=1 |`)).toEqual(["level", "repeat", "highs"]);
 	expect(labels(`${header}track { pattern length=960 { no|`)).toEqual(["note"]);
 	expect(labels(`${header}clip riff length=960 { note pitch=60 |`)).toContain("attackMs");
 	expect(labels(`${header}clip riff length=960 { note pitch=60 |`)).not.toContain("pitch");

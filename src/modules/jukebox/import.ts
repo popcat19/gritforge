@@ -1,7 +1,7 @@
 // Purpose: convert JukeBox and Slarmoo's Box song JSON into a Gritforge project, listing everything left out.
 
 import { PPQ } from "../../kernel.ts";
-import type { EqBand, Project, ProjectNote, ProjectTrack } from "../../project.ts";
+import type { EqBand, Project, ProjectEffect, ProjectNote, ProjectTrack } from "../../project.ts";
 import { NOISES } from "../jukebox_noise/waves.ts";
 import { chipWave } from "../jukebox_chip/waves.ts";
 import { MOVES, SHAPES } from "./envelopes.ts";
@@ -306,8 +306,18 @@ const soundType = (instrument: Json) => (instrument.type === "chip" && chipWave(
 function otherSettings(instrument: Json, problem: (text: string) => void) {
 	const transition = name(instrument.transition ?? "normal");
 	const effects = Array.isArray(instrument.effects) ? instrument.effects.map(name) : [];
-	for (const effect of effects) if (!["panning", "pitch shift", "detune", "vibrato", "note filter"].includes(effect) && !(effect === "transition type" && transition !== "slide")) problem(`effect "${effect}" is ignored`);
+	for (const effect of effects) if (!["panning", "pitch shift", "detune", "vibrato", "note filter", "echo"].includes(effect) && !(effect === "transition type" && transition !== "slide")) problem(`effect "${effect}" is ignored`);
 	if (number(instrument.pan, 0) !== 0 && number(instrument.panDelay, 0) !== 0) problem("pan delay is ignored");
+}
+
+/** The source stores echo in steps: 8 of loudness and 24 of a twelfth of a beat. */
+function echo(instrument: Json): ProjectEffect[] {
+	if (!Array.isArray(instrument.effects) || !instrument.effects.includes("echo")) return [];
+	const loudness = clamp(Math.round((7 * Math.trunc(number(instrument.echoSustain, 0))) / 100), 0, 8);
+	const steps = clamp(Math.round(number(instrument.echoDelayBeats, 1) * 12 - 1), 0, 24) + 1;
+	if (loudness === 0) return [];
+	const keeps = Number((0.9 * (loudness / 8) ** 1.1).toFixed(4));
+	return [{ moduleId: "echo", params: { beats: Number((steps / 12).toFixed(5)), level: keeps, repeat: keeps, highs: 0.7071 } }];
 }
 
 /** What a pattern plays, each entry one note or chord, with ticks from the start of the bar. */
@@ -404,12 +414,14 @@ export function importJukebox(song: unknown): JukeboxImport {
 		const voicesGain = unison ? unisonGain(unison) : 1;
 		// Filters add up the same way on each track as on the whole song.
 		const eq = plays ? [...filter.eq, ...songEq.map(toBand)] : [];
+		const effects = plays ? echo(instrument) : [];
 		const track: ProjectTrack = {
 			name: label,
 			gain: filter.gain * (plays ? makeUpAll(songEq) : 1) * keyGain * voicesGain * LIMITER_GAIN * 2 ** (0.1428 * number(instrument.volume, 0)) * number(song.masterGain, 1) ** 2,
 			pan: clamp(number(instrument.pan, 0) / 100, -1, 1),
 			voice: voice(),
 			...(eq.length > 0 && { eq }),
+			...(effects.length > 0 && { effects }),
 			placements: [],
 		};
 		const patterns = objects(channel.patterns);

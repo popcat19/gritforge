@@ -39,7 +39,11 @@ export type Part =
 	/** `resonance` is Q, 0.707 is flat. `soft` is a gentle low pass that ignores it. */
 	| { type: "filter"; pass: "low" | "band" | "high" | "soft"; input: Input; hz: Input; resonance?: Input }
 	/** Holds each value for `ms`, then returns to value number `repeat` (0 is the first), or holds the last one. */
-	| { type: "steps"; values: number[]; ms: number; repeat?: number };
+	| { type: "steps"; values: number[]; ms: number; repeat?: number }
+	/** What comes into an effect. Silent in a sound. */
+	| { type: "sound" }
+	/** Its input from `ms` ago. It can be part of a loop without `previous`. */
+	| { type: "delay"; input: Input; ms: number };
 
 export type Patch = { parts: Record<string, Part>; output: string };
 
@@ -119,6 +123,10 @@ export function encodePatch({ parts, output }: Patch): number[] {
 				return [9, part.seed];
 			case "steps":
 				return [11, part.repeat === undefined ? 0 : part.repeat + 1, part.ms, part.values.length, ...part.values];
+			case "sound":
+				return [12];
+			case "delay":
+				return [13, part.ms, ...input(part.input)];
 			case "filter":
 				return [
 					10,
