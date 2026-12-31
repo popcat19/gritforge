@@ -170,6 +170,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/note-drag.ts`: Purpose: work out which note a click or drag makes, after JukeBox-Exp's piano roll.
 - `studio/song_viewer/note-drag.test.ts`: Purpose: check which note a click or drag makes, and that an edit shows everywhere its clip plays.
 - `studio/song_viewer/player.ts`: Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on.
+- `studio/song_viewer/steady-clock.ts`: Purpose: turn the browser's uneven song time into one that moves evenly from frame to frame.
+- `studio/song_viewer/steady-clock.test.ts`: Purpose: check that uneven song time is evened out, and that jumps and stalls still show.
 - `studio/song_viewer/scroll-bars.ts`: Purpose: show and drag which part of a panel is in view, with the place in the song marked.
 - `studio/song_viewer/gestures.ts`: Purpose: turn fingers, mouse and wheel on a panel into taps, scrolling, zooming and scrubbing.
 - `studio/song_viewer/viewer-browser.ts`: Purpose: use the viewer by keyboard, simulated gamepad and touch in Chromium.

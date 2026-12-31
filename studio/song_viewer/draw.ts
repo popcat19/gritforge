@@ -4,7 +4,7 @@ import tokens from "pmd-base16/tokens.json";
 import { heatColors, rampColors } from "./heat.ts";
 import { BANDS, FRAMES_PER_SECOND, KEY_COUNT, LOW_KEY, STEPS, bandAt } from "./loudness.ts";
 import { PPQ } from "../../src/kernel.ts";
-import { BAR, type Picture, type PictureNote, type PictureTrack } from "./picture.ts";
+import { BAR, notesBetween, type Picture, type PictureNote, type PictureTrack } from "./picture.ts";
 
 export const colors = Object.fromEntries(Object.entries(tokens["pmd/dark"]).map(([name, { $value }]) => [name, $value]));
 const { base00, base01, base02, base03, base04, base05, base06, base07 } = colors as Record<string, string>;
@@ -67,11 +67,17 @@ function drawBars(g: CanvasRenderingContext2D, span: Span, area: Area, height: n
 	}
 }
 
-export const pitchRange = (track: PictureTrack, least: number) => {
-	const pitches = track.notes.map((n) => n[2]);
-	const low = pitches.reduce((a, b) => Math.min(a, b), Infinity), high = pitches.reduce((a, b) => Math.max(a, b), -Infinity);
+const ranges = new WeakMap<PictureNote[], { low: number; high: number }>();
+export const pitchRange = ({ notes }: PictureTrack, least: number) => {
+	let range = ranges.get(notes);
+	if (!range) {
+		range = { low: Infinity, high: -Infinity };
+		for (const [, , pitch] of notes) range = { low: Math.min(range.low, pitch), high: Math.max(range.high, pitch) };
+		ranges.set(notes, range);
+	}
+	const { low, high } = range;
 	const spare = Math.max(0, least - 1 - (high - low)) / 2;
-	return pitches.length ? { low: Math.floor(low - spare), high: Math.ceil(high + spare) } : { low: 60, high: 60 + least };
+	return notes.length ? { low: Math.floor(low - spare), high: Math.ceil(high + spare) } : { low: 60, high: 60 + least };
 };
 
 export const songArea = (width: number): Area => {
@@ -80,7 +86,16 @@ export const songArea = (width: number): Area => {
 };
 export const rowHeight = (tracks: number, height: number) => Math.max(28, Math.min(80, (height - RULER) / Math.max(1, tracks)));
 
+/** What each Song canvas shows, because it stands still while the place moves over it. */
+const shown = new WeakMap<HTMLCanvasElement, unknown[]>();
+/** Letters drawn before their font came look wrong. */
+export const forgetSong = (canvas: HTMLCanvasElement) => shown.delete(canvas);
+
 export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, down: Down, chosen: number, spot: number) {
+	const shows = [picture, span.from, span.length, current, down.from, down.length, chosen, spot, canvas.clientWidth, canvas.clientHeight, canvas.getBoundingClientRect().width, devicePixelRatio, visualViewport?.scale];
+	const before = shown.get(canvas);
+	if (before && shows.every((value, i) => value === before[i])) return;
+	shown.set(canvas, shows);
 	const { g, width, height } = fitCanvas(canvas), area = songArea(width);
 	const content = (height - RULER) / down.length, scrollTop = down.from * content, row = content / Math.max(1, picture.tracks.length);
 	const edge = Math.min(2, row * 0.1), inset = Math.min(5, row * 0.15);
@@ -122,9 +137,9 @@ export function drawSong(canvas: HTMLCanvasElement, picture: Picture, span: Span
 		}
 		g.fillStyle = base00!;
 		const { low, high } = pitchRange(track, 5), step = (row - 2 * inset - label) / (high - low + 1);
-		for (const [start, length, pitch] of track.notes) {
-			const x = place(start, span, area);
-			if (x > width) break;
+		const [from, end] = notesBetween(track.notes, span.from, span.from + span.length);
+		for (let n = from; n < end; n++) {
+			const [start, length, pitch] = track.notes[n]!, x = place(start, span, area);
 			const w = Math.max(1.5, (length / span.length) * area.width - 0.5);
 			if (x + w >= area.left) g.fillRect(x, top + inset + label + (high - pitch) * step, w, Math.max(Math.min(2, row / 4), step - 0.5));
 		}
@@ -158,12 +173,16 @@ export type Pen = { step: number; note?: PictureNote };
 const KEYS = 44;
 export const noteArea = (width: number): Area => ({ left: KEYS, width: width - KEYS });
 
-export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, note: number, down: Down, chosen: number, ghosts: boolean, sound?: Loudness, seconds: (tick: number) => number = () => 0, pen?: Pen) {
+/** Notes that sound at `tick` are lit, in every track shown. */
+export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, tick: number, down: Down, chosen: number, ghosts: boolean, sound?: Loudness, seconds: (tick: number) => number = () => 0, pen?: Pen) {
 	const { g, width, height } = fitCanvas(canvas), area = noteArea(width);
 	const track = picture.tracks[current];
 	if (!track) return;
 	const { low, high } = noteRange(track), content = (height - RULER) / down.length, step = content / (high - low + 1);
 	const top = RULER - down.from * content;
+	const lit = ([start, length]: PictureNote) => tick >= start && tick < start + length;
+	const inView = (notes: PictureNote[]) => notesBetween(notes, span.from, span.from + span.length);
+	const sounding = new Set(track.notes.slice(...notesBetween(track.notes, tick, tick + 1)).filter(lit).map((n) => n[2]));
 	const label = Math.ceil(14 / step), sliced = track.sound === "slices";
 	for (let pitch = low; pitch <= high; pitch++) {
 		const y = top + (high - pitch) * step;
@@ -173,7 +192,7 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 			g.fillStyle = base01!;
 			g.fillRect(area.left, y, area.width, Math.max(1, step - 1));
 		}
-		const played = note >= 0 && track.notes[note]![2] === pitch;
+		const played = sounding.has(pitch);
 		g.fillStyle = sliced ? base02! : base06!;
 		g.fillRect(0, y, KEYS - 2, Math.max(1, step - 1));
 		if (black) {
@@ -213,28 +232,32 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 	if (ghosts) {
 		// Slim and faded like in JukeBox, so they never pass for notes of this track.
 		const size = Math.max(2, step * 0.38);
-		g.globalAlpha = 0.55;
 		picture.tracks.forEach((other, i) => {
 			if (i === current || other.kind !== track.kind) return;
-			g.fillStyle = trackColor(picture, i);
-			for (const [start, length, pitch] of other.notes) {
+			const color = trackColor(picture, i), [first, end] = inView(other.notes);
+			for (let n = first; n < end; n++) {
+				const [start, length, pitch] = other.notes[n]!, light = lit(other.notes[n]!);
+				g.fillStyle = light ? base07! : color;
+				g.globalAlpha = light ? 1 : 0.55;
 				const x = place(start, span, area), w = Math.max(3, (length / span.length) * area.width - 1), y = top + (high - pitch + 0.5) * step;
 				if (x <= width && x + w >= area.left && y + size > RULER && y - size < height) g.fillRect(x, y - size / 2, w, size);
 			}
 		});
 		g.globalAlpha = 1;
 	}
-	track.notes.forEach(([start, length, pitch], i) => {
+	const [first, end] = inView(track.notes);
+	for (let i = first; i < end; i++) {
+		const [start, length, pitch] = track.notes[i]!, light = lit(track.notes[i]!);
 		const x = place(start, span, area), w = Math.max(3, (length / span.length) * area.width - 1);
-		if (x > width || x + w < area.left) return;
-		g.fillStyle = i === note ? base07! : trackColor(picture, current);
+		if (x > width || x + w < area.left) continue;
+		g.fillStyle = light ? base07! : trackColor(picture, current);
 		g.beginPath();
 		const y = top + (high - pitch) * step;
 		// Notes above or below the view leave a mark on that edge.
 		if (y + step <= RULER) g.rect(x, RULER, w, 3);
 		else if (y >= height) g.rect(x, height - 3, w, 3);
 		else g.roundRect(x, y, w, Math.max(3, step - 1), Math.min(4, step / 3));
-		if (glowing && i !== note) {
+		if (glowing && !light) {
 			g.globalAlpha = 0.3;
 			g.fill();
 			g.globalAlpha = 1;
@@ -247,7 +270,7 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 			g.lineWidth = 3;
 			g.stroke();
 		}
-	});
+	}
 	if (pen?.note) {
 		const [start, length, pitch] = pen.note;
 		g.strokeStyle = base07!;

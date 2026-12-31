@@ -1,9 +1,18 @@
 import { expect, test } from "bun:test";
 import { parseProjectKdl } from "../../src/project-kdl.ts";
-import { makePicture } from "./picture.ts";
+import { makePicture, notesBetween, type PictureNote } from "./picture.ts";
 import { getRelativeLuminance, isInGamut, suggestElectronTick } from "pmd-base16";
 import { HEAT, heatColors } from "./heat.ts";
 import { BANDS, FRAMES_PER_SECOND, bandAt, loudness } from "./loudness.ts";
+
+test("a search between two ticks finds every note that sounds there", () => {
+	const notes = Array.from({ length: 200 }, (_, i): PictureNote => [i * 100, i === 3 ? 5000 : 80, 60, 0]);
+	for (const [from, to] of [[0, 1], [4000, 4500], [19_900, 30_000], [50_000, 50_001]] as const) {
+		const [first, end] = notesBetween(notes, from, to), sounds = (n: PictureNote) => n[0] < to && n[0] + n[1] > from;
+		expect(notes.slice(first, end).filter(sounds)).toEqual(notes.filter(sounds));
+	}
+	expect(notesBetween([], 0, 10)).toEqual([0, 0]);
+});
 
 const song = `gritforge-project version=1 tempo=120
 

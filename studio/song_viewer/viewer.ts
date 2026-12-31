@@ -1,14 +1,15 @@
 // Purpose: move through a song's panels and play it. Clips and notes can be edited when the server allows it. LLM-built.
 
 import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
-import { colors, drawNotes, drawSong, drawSpectrum, noteArea, noteRange, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Loudness, type Span } from "./draw.ts";
+import { colors, drawNotes, forgetSong, drawSong, drawSpectrum, noteArea, noteRange, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Loudness, type Span } from "./draw.ts";
 import { installGestures } from "./gestures.ts";
 import { type Command, type InputKind, installInput } from "./input.ts";
 import { installNodes } from "./node-canvas.ts";
 import { withNote } from "./note-drag.ts";
 import { installNoteTool } from "./note-tool.ts";
-import { BAR, type Picture } from "./picture.ts";
+import { BAR, notesBetween, type Picture } from "./picture.ts";
 import { createPlayer } from "./player.ts";
+import { createSteadyClock } from "./steady-clock.ts";
 import { installScrollBars } from "./scroll-bars.ts";
 import type { NoteEdit } from "../../src/note-edit.ts";
 import type { ClipEdit } from "../../src/song-edit.ts";
@@ -104,14 +105,14 @@ function keepInView(view: Span) {
 const FOLLOW_WAIT = 3000;
 let following = localStorage.getItem("follow") !== "off";
 let touchedAt = -FOLLOW_WAIT, followedAt = 0;
-/** Keeps the place in the middle, except near the ends of the song. Glides over a jump. */
+/** Keeps the place in the middle, except near the ends of the song. Glides over a short jump and cuts to a far one, like a loop back to the start. */
 function centre(view: Span, width: number, seconds: number) {
-	// First along with the song, so only a jump is left to glide over.
-	const before = view.from + Math.max(0, Math.min(view.length, tick - paintedTick));
-	view.from = tick - view.length / 2;
-	hold(view);
-	const away = view.from - before;
-	if ((Math.abs(away) / view.length) * width >= 4) view.from = before + away * Math.min(1, seconds * 10);
+	const middle = (at: number) => Math.max(0, Math.min(at - view.length / 2, picture.length - view.length));
+	const moved = tick - paintedTick, jumped = moved < 0 || moved > PPQ;
+	// How far off the view was, so a view that was right stays exactly right, also at the ends.
+	const off = view.from - middle(jumped ? tick : paintedTick);
+	view.from = middle(tick);
+	if (Math.abs(off) <= view.length && (Math.abs(off) / view.length) * width >= 1) view.from += off * (1 - Math.min(1, seconds * 10));
 }
 
 const KEY_HEIGHT = 16;
@@ -165,23 +166,25 @@ function zoomAt(p: Drawn, across: number, tall: number, x: number, y: number) {
 function noteAt(): number {
 	const notes = picture.tracks[track]?.notes ?? [];
 	let found = -1;
-	for (let i = 0; i < notes.length && notes[i]![0] <= tick; i++) if (tick < notes[i]![0] + notes[i]![1]) found = i;
+	const [first, end] = notesBetween(notes, tick, tick + 1);
+	for (let i = first; i < end; i++) if (tick < notes[i]![0] + notes[i]![1]) found = i;
 	return found;
 }
 
 let frame = 0;
 let paintedTick = 0;
 let notesWidth = 0;
+const clock = createSteadyClock();
 const draw = () => {
 	frame ||= requestAnimationFrame(paint);
 };
 
-function paint() {
+function paint(now: number) {
 	frame = 0;
 	if (!player.paused) {
-		tick = Math.min(picture.length, (player.time * picture.tempo * PPQ) / 60);
+		tick = Math.min(picture.length, (clock.at(player.time, now) * picture.tempo * PPQ) / 60);
 		draw();
-	}
+	} else clock.stop();
 	// A wider Notes panel shows more time, even past the end of a short song.
 	const wide = areaOf("notes").width;
 	if (wide > 0) {
@@ -189,7 +192,7 @@ function paint() {
 		notesWidth = wide;
 	}
 	// Follow the sound out of view, unless the view was already moved elsewhere.
-	const now = performance.now(), follows = following && !player.paused && now - touchedAt >= FOLLOW_WAIT;
+	const follows = following && !player.paused && now - touchedAt >= FOLLOW_WAIT;
 	for (const [p, view] of [["song", span.song], ["notes", span.near]] as const) {
 		if (follows) centre(view, areaOf(p).width, Math.min(0.1, (now - followedAt) / 1000));
 		else if (inView(view, paintedTick)) keepInView(view);
@@ -202,7 +205,7 @@ function paint() {
 	drawSong(canvasOf("song"), pulled ? withPull() : picture, span.song, track, downOf("song"), chosen.block, chosen.spot);
 	showEdits();
 	const { held } = noteTool, pen = noteTool.pen();
-	drawNotes(canvasOf("notes"), held ? withNote(picture, held) : picture, span.near, track, held ? -1 : note, downOf("notes"), chosen.note, ghosts, glowing ? sound : undefined, seconds, pen);
+	drawNotes(canvasOf("notes"), held ? withNote(picture, held) : picture, span.near, track, held ? -1 : tick, downOf("notes"), chosen.note, ghosts, glowing ? sound : undefined, seconds, pen);
 	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick, downOf("spectrum"));
 	for (const p of DRAWN) {
 		const area = areaOf(p), view = spanOf(p), head = section[p].querySelector<HTMLElement>(".playhead")!;
@@ -955,7 +958,10 @@ new ResizeObserver(() => {
 	show(panel, false);
 	draw();
 }).observe(strip);
-document.fonts.addEventListener("loadingdone", draw);
+document.fonts.addEventListener("loadingdone", () => {
+	forgetSong(canvasOf("song"));
+	draw();
+});
 
 const hasGamepads = installInput(run, (x, y) => {
 	if (panel === "songs" || overview) return;

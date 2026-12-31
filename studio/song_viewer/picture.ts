@@ -23,6 +23,23 @@ function kindOf({ voice: { moduleId, params }, sample }: ProjectTrack): string {
 	return drums ? "drums" : "keys";
 }
 
+const longest = new WeakMap<PictureNote[], number>();
+/** The first and last places of the notes that may sound between two ticks, so long songs need not be searched whole. */
+export function notesBetween(notes: PictureNote[], from: number, to: number): [first: number, end: number] {
+	let most = longest.get(notes);
+	if (most === undefined) longest.set(notes, (most = notes.reduce((a, n) => Math.max(a, n[1]), 0)));
+	const firstFrom = (tick: number) => {
+		let low = 0, high = notes.length;
+		while (low < high) {
+			const middle = (low + high) >> 1;
+			if (notes[middle]![0] < tick) low = middle + 1;
+			else high = middle;
+		}
+		return low;
+	};
+	return [firstFrom(from - most), firstFrom(to)];
+}
+
 /** `text` is the KDL that `project` was read from. */
 export function makePicture(project: Project, text: string): Picture {
 	const nodes = parse(text, { storeLocations: true }).findNodesByName("track");
