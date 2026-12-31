@@ -14,7 +14,7 @@ Purpose: living milestone tracker for gritforge. Minimal prose, hard WIP cap, lo
 
 | lane | milestone | active item | next proof |
 |------|-----------|-------------|------------|
-| Studio | M1 | Try the read-only song viewer with a real gamepad | Get around a real song with only the 8BitDo, always knowing where you are |
+| Studio | M1 | The JukeBox node canvas in the song viewer | The owner arranges a real song on a big monitor and keeps the canvas |
 | Core | M3 | Effects as folders | Echo approved. The owner hears reverb on a JukeBox song |
 
 ## Milestones
@@ -34,6 +34,9 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Viewer panels fill the width on every screen and snap, so no neighbour is cut off
 - [x] Sharper viewer spectrum: 3 steps per semitone, piano keys and hot colours on the PMD OKLCH ruler
 - [x] Tried and dropped `/board`, the whole song on one surface. The node canvas is now tried in JukeBox-Exp, branch `node-canvas`, with its own editor and sound
+- [x] Panels as nodes on one canvas on large screens, and song files opened by dropping them on the page
+- [ ] Try the canvas by hand on a big monitor
+- [ ] Try the viewer with a real gamepad
 - [ ] Try the viewer by hand, then keep or drop the scrolling layout
 - [ ] Penpot plugin reads `studio/modules.json` and builds component instances (draft recorded in tracker, reproducible plugin still open)
 
@@ -152,6 +155,7 @@ Ideas parked until their unlock trigger fires. Do not pull early.
 
 | date | change | why |
 |------|--------|-----|
+| 2026-12-31 | Replaced the fixed 3 panes with nodes on a canvas, taken from JukeBox-Exp, ahead of the gamepad trial | Owner finds a canvas easier to manage than one big pane on a big monitor |
 | 2026-11-25 | Created roadmap with M1 Studio wireframe lead + 1 Core / 1 Studio WIP cap | Ground progression in Gridforge seams and stop feature bloat |
 | 2026-11-27 | Pulled Rust/WASM DSP from Icebox as a measured Core slice, ahead of M2 voices | Owner wants resource-optimal and wasm-compatible core. TS hit 3.22 ms on a 2.667 ms block, wasm max 0.94 ms (`findings.md` Decision 12) |
 | 2026-11-27 | Pulled KDL from Icebox: canonical project file now, ahead of M2 voices (done as the Core slice) | Text-friendly composition is an intent. Switching with one demo file costs less than after real songs exist |

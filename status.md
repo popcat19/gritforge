@@ -26,7 +26,6 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 - A premature package manager, registry, lockfile, or capability stack (v0 failure mode).
 - Real-time or AOT neural instrument synthesis (fails latency/polyphony or breaks live loop-tweak editing).
 - Being only a JukeBox player. JukeBox is one way to write songs, not the only one.
-- A second node canvas here. That trial lives in JukeBox-Exp.
 
 ## Done when
 
@@ -41,7 +40,7 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | add your own | today |
 |---|---|
 | Sounds | yes: a folder in `src/modules/`, no engine edits if the existing patch parts are enough |
-| Song importers | partly: JukeBox, Furnace and MIDI work, wired by hand in `src/import-cli.ts` |
+| Song importers | partly: JukeBox, Furnace and MIDI work, wired by hand in `src/import-song.ts` |
 | Effects | yes: a folder in `src/effects/`, no engine edits if the existing patch parts are enough. Only `echo` so far |
 | Ways to write a song | no: only KDL text and imports |
 | Editor | no: a viewer that can edit clips with `--edit` |
@@ -71,7 +70,9 @@ Purpose: live state and intent of gritforge. Read first in any new session or de
 | Furnace import | `bun run import song.fur song.kdl` reads file versions 157 to 239 and prints everything it leaves out. Notes keep their time, pitch, side and level, one track per instrument and side. Two-operator OPL, OPL2 and OPL3 instruments play through the `opl` sound with their own settings. Everything else stays silent, for example `furnace-snes`. Slides, glides, vibrato, arpeggios and volume moves become `bend`, `vibrato` and `volume` lines. Levels are only known for OPL chips |
 | Docs | `roadmap.md`, `conventions.md`, `findings.md`, `studio/modules-spec.md`, `studio/workflow-intents.md`, `studio/mobile-ux-gates.md`, render pipeline page in `~/.agent/diagrams/` |
 | Song viewer | Prototype. Read only unless started with `--edit`, which lets anyone who can open the page move, copy, add and delete clips by whole bars, with undo. Edits change only that clip's text in the KDL. Notes and gamepad editing are not built. `bun run view <songs or folders> [--host <address>] [--port 3960]` shows Songs, Song with Notes below it, and Spectrum as a strip. A one-surface trial was dropped; the node canvas is tried in JukeBox-Exp instead (branch `node-canvas`, not pushed yet). It always stops on one panel at full width, with only a blank edge of the next one showing. Spectrum has 3 steps per semitone beside piano keys, in hot colours scaled to the song's loudest moment. A line between Song and Notes drags or taps to share the height. Notes shows the other tracks' notes slim and faded behind the current ones (`Ghost` or `G`, on by default), but never mixes drums, melodic tracks and slices of different recordings. On melodic tracks the loudness of the whole song glows behind the notes in one PMD hue (the wave button or `H`, on by default), and the notes turn see-through. Layout ideas come from FL Studio Mobile. On a phone held sideways Notes sits beside Song, and phones set to a small display size get everything scaled up. Songs loop until Loop is off, then the end returns to bar 1. A save redraws it, a broken save keeps the last good picture. Keys, touch and gamepad run the same commands. Drag scrolls both ways, pinch zooms width or height, a tap or a drag on the bar numbers moves the place. A tap on a block or note chooses it and leaves the place alone. Notes keep their size, so a bigger Notes panel shows more keys and bars. Checked in Chromium with a simulated gamepad (`bun run test:view`), a real one is not tried yet. Firefox hides gamepads on plain http. Sound is rendered on the server, so long songs take seconds after each save. Bars are always 4 beats. Uses PMD pinned to dev commit `238dfe6` |
-| Studio v1 | locked: JukeBox-first fixed 3 panes (Pattern Grid, Bar-Cell Arranger, Inspector) + Transport. Model A hybrid (PMD DOM controls + swappable GPU canvas + Rust/WASM playback) verified via `JukeBox-Exp` Probe A/B and `PMD` hardening. Wireframe at `~/.agent/diagrams/gritforge-studio-v1-ux.html`. Niri workspaces deferred |
+| Viewer canvas | From 900 px wide and 561 px tall the panels are nodes on one canvas, ported from JukeBox-Exp: move, resize, zoom, Focus (`F4`), Tidy (`T`), remembered per browser. `C` or the Canvas button switches to the scrolling panels, which phones keep. Touch screens start with panels. Not carried over: Follow and edge scroll |
+| Dropped files | `--drops <folder>` lets the page take `.kdl .json .fur .mid .midi .wav` by drag and drop or the Open a file button, up to 64 MB. Each is converted and saved in that folder under a free name. Anyone who can open the page can add files |
+| Studio v1 | Nodes on a canvas replace the fixed 3 panes (owner, 2026-12-31). Still planned: Pattern Grid, Bar-Cell Arranger, Inspector + Transport. Model A hybrid (PMD DOM controls + swappable GPU canvas + Rust/WASM playback) verified via `JukeBox-Exp` Probe A/B and `PMD` hardening. Wireframe at `~/.agent/diagrams/gritforge-studio-v1-ux.html`. Niri workspaces deferred |
 
 Verify with `bun test ./src` and `bunx --package typescript@5.9.3 tsc -p .`. DSP: `bun run build:dsp && bun run bench:dsp`. Check unpushed work with `git log origin/main..HEAD`.
 

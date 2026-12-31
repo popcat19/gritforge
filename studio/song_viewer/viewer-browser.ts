@@ -469,11 +469,117 @@ async function editKeys(page: Page) {
 	await saved("quick undo", text);
 }
 
+const boxOf = (page: Page, id: string) => page.locator(`#${id}`).evaluate((node) => {
+	const { x, y, width, height } = node.getBoundingClientRect();
+	return [x, y, width, height];
+});
+const near = (a: number[], b: number[], what: string, slack = 9) => assert(a.every((v, i) => Math.abs(v - b[i]!) <= slack), `${what}: ${a} is not ${b}`);
+async function dragBy(page: Page, x: number, y: number, dx: number, dy: number) {
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + dx, y + dy, { steps: 5 });
+	await page.mouse.up();
+}
+
+async function canvas(page: Page) {
+	const isOn = async () => (await page.locator("#strip").getAttribute("data-canvas")) !== null;
+	assert(await isOn(), "a large screen starts with the canvas");
+	const [x, y, width, height] = (await boxOf(page, "notes")) as [number, number, number, number];
+	for (const id of ["songs", "song", "notes", "spectrum"]) {
+		const [left, top, wide, tall] = (await boxOf(page, id)) as [number, number, number, number];
+		assert(left >= 0 && top >= 28 && left + wide <= 1280 && top + tall <= 720, `${id} is in view`);
+	}
+	await dragBy(page, x + width / 2, y - 14, 80, 40);
+	near(await boxOf(page, "notes"), [x + 80, y + 40, width, height], "the title bar moves a node");
+	await page.keyboard.down("Alt");
+	await dragBy(page, x + 280, y + 140, -80, -40);
+	await page.keyboard.up("Alt");
+	near(await boxOf(page, "notes"), [x, y, width, height], "Alt moves a node from anywhere");
+	await dragBy(page, x + width + 4, y + height + 4, -80, -48);
+	near(await boxOf(page, "notes"), [x, y, width - 80, height - 48], "the corner resizes a node");
+	await page.reload();
+	await placeHas(page, "Pluck fm-ratio");
+	near(await boxOf(page, "notes"), [x, y, width - 80, height - 48], "the arrangement is remembered");
+	await page.keyboard.press("t");
+	near(await boxOf(page, "notes"), [x, y, width, height], "Tidy puts nodes back", 1);
+
+	const song = (await boxOf(page, "song")) as [number, number, number, number];
+	await page.mouse.move(song[0] + 300, song[1] + 60);
+	await page.keyboard.down("Control");
+	await page.mouse.wheel(0, -200);
+	await page.keyboard.up("Control");
+	const zoomed = (await boxOf(page, "song")) as [number, number, number, number];
+	assert(zoomed[2] > song[2] * 1.4, "Ctrl and the wheel zoom the canvas");
+	// The last bar's ruler still answers where it is drawn.
+	const ruler = (await page.locator("#song canvas").boundingBox())!;
+	await page.keyboard.press("t");
+	assert(ruler.width > song[2]);
+	await page.keyboard.press("F4");
+	near([(await boxOf(page, "song"))[2]!], [1280 - 32], "focus fills the view", 1);
+	await page.keyboard.press("Escape");
+	near(await boxOf(page, "song"), song, "focus gives the arrangement back", 1);
+	await page.keyboard.press("e");
+	await panelIs(page, "notes");
+	await page.keyboard.press("c");
+	assert(!(await isOn()), "C goes back to panels");
+	await fills(page);
+	await page.keyboard.press("c");
+	near(await boxOf(page, "notes"), [x, y, width, height], "and to the same canvas", 1);
+	await page.setViewportSize({ width: 800, height: 720 });
+	await until("a small window shows panels", async () => !(await isOn()));
+	await fills(page);
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await until("a large one shows the canvas", isOn);
+}
+
+async function drops(page: Page) {
+	const drop = (names: string[], text: string) => page.evaluate(([names, text]) => {
+		const data = new DataTransfer();
+		for (const name of names as string[]) data.items.add(new File([text as string], name));
+		const fire = (type: string) => document.body.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }));
+		fire("dragover");
+		const shown = !document.querySelector<HTMLElement>("#drop")!.hidden;
+		return [shown, !fire("drop"), document.querySelector<HTMLElement>("#drop")!.hidden];
+	}, [names, text] as const);
+	const text = readFileSync(join(root, "demo-kick.kdl"), "utf8");
+	assert.deepEqual(await drop(["mine.kdl", "tune.xm"], text), [true, true, true], "the page says it takes files, and stays open");
+	await until("the song is open", async () => new URL(page.url()).hash === "#mine");
+	const problem = page.locator("#problem p");
+	await until("the other file is named", async () => (await problem.innerText()).includes("tune.xm: cannot open .xm"));
+	assert.equal(await page.locator("#song-list button").count(), 3);
+	assert.equal(readFileSync(join(dir, "in/mine.kdl"), "utf8"), text);
+	await page.locator("#file").setInputFiles({ name: "picked.kdl", mimeType: "", buffer: Buffer.from(text) });
+	await until("a picked file opens too", async () => new URL(page.url()).hash === "#picked");
+	await until("no old problem is left", () => page.locator("#problem").isHidden());
+}
+
+async function touchCanvas(page: Page) {
+	assert.equal(await page.locator("#strip").getAttribute("data-canvas"), null, "touch starts with panels");
+	await page.locator("#layout").tap();
+	const [x, y, width] = (await boxOf(page, "song")) as [number, number, number];
+	const session = await page.context().newCDPSession(page);
+	const touch = (type: string, points: number[][]) => session.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: points.map(([x, y], id) => ({ x: x!, y: y!, id })) });
+	const bar = y - 14, middle = x + width / 2;
+	await touch("touchStart", [[middle, bar]]);
+	for (let i = 1; i <= 5; i++) await touch("touchMove", [[middle + i * 8, bar + i * 8]]);
+	await touch("touchEnd", []);
+	near((await boxOf(page, "song")).slice(0, 2), [x + 40, y + 40], "a finger moves a node by its bar");
+	const empty = 30;
+	await touch("touchStart", [[middle + 40, bar + 40]]);
+	await touch("touchStart", [[middle + 40, bar + 40], [middle + 140, bar + 40]]);
+	for (let i = 1; i <= 5; i++) await touch("touchMove", [[middle + 40, bar + 40], [middle + 140 + i * empty, bar + 40]]);
+	await touch("touchEnd", []);
+	assert((await boxOf(page, "song"))[2]! > width * 1.5, "two fingers zoom the canvas");
+}
+
 type Size = { width: number; height: number };
 type Setup = [string, Size, (page: Page) => Promise<void>, Size?];
 const SETUPS: Setup[] = [
 	["keyboard and saving", { width: 1280, height: 720 }, async (page: Page) => { await keyboard(page); await ending(page); await saving(page); }],
 	["gamepad", { width: 1280, height: 720 }, gamepad],
+	["canvas", { width: 1280, height: 720 }, canvas],
+	["canvas drops", { width: 1280, height: 720 }, drops],
+	["touch canvas", { width: 1280, height: 800 }, touchCanvas],
 	["touch 360", { width: 360, height: 740 }, touch],
 	["touch 320", { width: 320, height: 640 }, touch],
 	["touch S23U", { width: 673, height: 1200 }, touch, { width: 673, height: 1443 }],
@@ -485,7 +591,7 @@ const SETUPS: Setup[] = [
 ];
 
 async function runOne([name, viewport, check, screen]: Setup) {
-	const server = serve([dir], "127.0.0.1", 0, name.includes("edit"));
+	const server = serve([dir], "127.0.0.1", 0, name.includes("edit"), name.includes("drops") ? join(dir, "in") : undefined);
 	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? Bun.which("chromium") ?? undefined });
 	try {
 		const hasTouch = name.startsWith("touch");
@@ -493,6 +599,8 @@ async function runOne([name, viewport, check, screen]: Setup) {
 		page.setDefaultTimeout(5000);
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
+		// The other setups check the panels themselves.
+		if (!name.includes("canvas")) await page.addInitScript(() => localStorage.setItem("layout", "panels"));
 		if (name === "gamepad") {
 			await page.addInitScript(() => {
 				const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));

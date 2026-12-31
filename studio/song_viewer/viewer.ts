@@ -4,9 +4,11 @@ import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
 import { colors, drawNotes, drawSong, drawSpectrum, noteArea, noteRange, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Loudness, type Span } from "./draw.ts";
 import { installGestures } from "./gestures.ts";
 import { type Command, type InputKind, installInput } from "./input.ts";
+import { installNodes } from "./node-canvas.ts";
 import { BAR, type Picture } from "./picture.ts";
 import type { ClipEdit } from "../../src/song-edit.ts";
-import type { EditAnswer, SongAnswer, SongName } from "./server.ts";
+import { installDrops } from "./file-drop.ts";
+import type { DropAnswer, EditAnswer, SongAnswer, SongName } from "./server.ts";
 
 for (const [name, value] of Object.entries(colors)) document.documentElement.style.setProperty(`--${name}`, value);
 
@@ -252,9 +254,10 @@ let swiped = false;
 function show(next: Panel, smooth = true) {
 	panel = next;
 	swiped = false;
+	if (nodes.on) nodes.show(next);
 	for (const p of PANELS) section[p].toggleAttribute("data-current", p === panel);
 	for (const tab of document.querySelectorAll<HTMLElement>("#tabs button")) tab.setAttribute("aria-pressed", String(tab.dataset.panel === tabOf(panel)));
-	if (!overview) {
+	if (!overview && !nodes.on) {
 		const { offsetLeft, offsetWidth } = frameOf(panel);
 		const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 		strip.scrollTo({ left: offsetLeft - (strip.clientWidth - offsetWidth) / 2, behavior: smooth && !calm ? "smooth" : "instant" });
@@ -269,6 +272,7 @@ let share = 0.5;
 const beside = matchMedia("(max-height: 560px)");
 const pairSize = () => Math.max(1, beside.matches ? pair.clientWidth - divider.offsetWidth : pair.clientHeight - divider.offsetHeight);
 function setShare(next: number) {
+	if (nodes.on) return;
 	// Each side keeps its names or bar numbers and a little more.
 	const least = Math.min(0.5, (beside.matches ? 140 : edits ? 88 : 52) / pairSize());
 	share = Math.max(least, Math.min(1 - least, next));
@@ -284,6 +288,32 @@ function setOverview(next: boolean) {
 	overview = next;
 	strip.toggleAttribute("data-overview", overview);
 	get("#overview").setAttribute("aria-pressed", String(overview));
+	show(panel, false);
+}
+
+/** The same panels as nodes on a canvas, for screens with room to spare. */
+const nodes = installNodes({
+	stage: strip,
+	sections: section,
+	titles: { songs: "Songs", song: "Song", notes: "Notes", spectrum: "Spectrum" },
+	tracks: () => picture.tracks.length,
+	pick: (next) => {
+		panel = next;
+		for (const p of PANELS) section[p].toggleAttribute("data-current", p === panel);
+		nodes.select(next);
+		showHints();
+	},
+	draw,
+});
+/** Matches viewer.css. */
+const roomy = matchMedia("(min-width: 900px) and (min-height: 561px)");
+let wantsCanvas = (localStorage.getItem("layout") ?? (matchMedia("(pointer: coarse)").matches ? "panels" : "canvas")) === "canvas";
+function setLayout() {
+	if (roomy.matches && wantsCanvas && overview) setOverview(false);
+	nodes.set(roomy.matches && wantsCanvas);
+	get("#layout").hidden = !roomy.matches;
+	get("#layout").setAttribute("aria-pressed", String(nodes.on));
+	setShare(share);
 	show(panel, false);
 }
 
@@ -369,14 +399,21 @@ const commands: Record<Command, () => void> = {
 		else if (panel === "song") show("notes");
 		else play();
 	},
-	back: () => (overview ? setOverview(false) : show(panel === "song" ? "songs" : "song")),
+	back: () => (overview ? setOverview(false) : nodes.focused ? nodes.toggleFocus() : show(panel === "song" ? "songs" : "song")),
 	previous: () => show(besides(-1)),
 	next: () => show(besides(1)),
 	less: () => zoom(0.5),
 	more: () => zoom(2),
 	shorter: () => zoom(1, 1 / 1.5),
 	taller: () => zoom(1, 1.5),
-	split: nextShare,
+	split: () => (nodes.on ? nodes.toggleFocus() : nextShare()),
+	canvas: () => {
+		if (!roomy.matches) return;
+		wantsCanvas = !wantsCanvas;
+		localStorage.setItem("layout", wantsCanvas ? "canvas" : "panels");
+		setLayout();
+	},
+	tidy: () => nodes.on && nodes.arrange(),
 	ghosts: () => setGhosts(!ghosts),
 	glow: () => setGlow(!glowing),
 	loop: () => setLoop(!audio.loop),
@@ -387,7 +424,7 @@ const commands: Record<Command, () => void> = {
 	delete: () => inTurn(deleteBlock),
 	undo: () => inTurn(() => save("undo"), true),
 	redo: () => inTurn(() => save("redo"), true),
-	overview: () => setOverview(!overview),
+	overview: () => (nodes.on ? nodes.all() : setOverview(!overview)),
 };
 
 const NAMES: Record<"keyboard" | "gamepad", string[]> = {
@@ -397,10 +434,11 @@ const NAMES: Record<"keyboard" | "gamepad", string[]> = {
 function showHints() {
 	const kind = document.documentElement.dataset.input === "gamepad" ? "gamepad" : "keyboard";
 	const main = overview || panel === "songs" ? "open" : panel === "song" ? "notes" : "play";
-	const does = [main, "back", "panels", "zoom", "height", "split", "loop", "play", overview ? "close all" : "see all"];
+	const does = [main, "back", "panels", "zoom", "height", nodes.on ? "focus" : "split", "loop", "play", overview ? "close all" : "see all"];
 	const editing = edits && kind === "keyboard" && panel === "song" && !overview ? [", . move", "D copy", "Del delete", "Ctrl Z undo"] : [];
 	const ghostly = kind === "keyboard" && panel === "notes" && !overview ? ["G ghosts", "H sound"] : [];
-	set(get("#hints"), [...editing, ...ghostly, ...NAMES[kind].map((name, i) => `${name} ${does[i]}`)].join(" · "));
+	const layout = kind === "keyboard" && roomy.matches ? [nodes.on ? "T tidy" : "", `C ${nodes.on ? "panels" : "canvas"}`].filter(Boolean) : [];
+	set(get("#hints"), [...editing, ...ghostly, ...NAMES[kind].map((name, i) => `${name} ${does[i]}`), ...layout].join(" · "));
 }
 
 function run(command: Command, from: InputKind) {
@@ -441,6 +479,8 @@ async function loadSound() {
 	draw();
 }
 
+/** What dropped songs lost on the way in. */
+const lost = new Map<string, string[]>();
 let hiddenProblem = "";
 function showProblem(text: string) {
 	if (text !== hiddenProblem) hiddenProblem = "";
@@ -462,7 +502,7 @@ function take(answer: SongAnswer): boolean {
 	if (answer.version < version) return false;
 	edits = answer.edits;
 	draw();
-	showProblem(answer.problems.slice(0, 3).join("\n"));
+	showProblem([...(lost.get(open) ?? []), ...answer.problems.slice(0, 3)].join("\n"));
 	if (!answer.picture || answer.version === version) return false;
 	const fresh = version === -1;
 	version = answer.version;
@@ -484,6 +524,7 @@ function take(answer: SongAnswer): boolean {
 	pickTrack(track, fresh);
 	if (fresh) {
 		setShare(share);
+		nodes.resized();
 		showHints();
 	}
 	return true;
@@ -660,6 +701,7 @@ for (const [p, title] of Object.entries(TABS) as [Panel, string][]) {
 }
 for (const p of PANELS) {
 	section[p].addEventListener("click", () => {
+		if (nodes.on) return;
 		if (!overview) return p !== panel && show(p);
 		panel = p;
 		setOverview(false);
@@ -767,10 +809,14 @@ get("#ghosts").addEventListener("click", commands.ghosts);
 setGhosts(ghosts);
 get("#glow").addEventListener("click", commands.glow);
 setGlow(glowing);
-get("#overview").addEventListener("click", () => setOverview(!overview));
+get("#overview").addEventListener("click", commands.overview);
+get("#layout").addEventListener("click", commands.canvas);
+roomy.addEventListener("change", setLayout);
+setLayout();
 for (const [text, name, command] of [["−", "Zoom out", "less"], ["+", "Zoom in", "more"]] as const) {
 	const made = button(text, () => commands[command]());
 	made.ariaLabel = name;
+	made.title = `${name} inside the panel`;
 	get("#zooms").append(made);
 }
 const swipe = ({ target }: Event) => {
@@ -790,6 +836,7 @@ for (const event of ["play", "pause", "seeked"]) audio.addEventListener(event, d
 // The last frame lands just short of the end, so Play would otherwise resume there.
 audio.addEventListener("ended", () => moveTo(0));
 new ResizeObserver(() => {
+	if (nodes.on) return nodes.resized();
 	setShare(share);
 	show(panel, false);
 	draw();
@@ -803,15 +850,41 @@ const hasGamepads = installInput(run, (x, y) => {
 });
 document.documentElement.dataset.input = matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard";
 
+function songItem({ id, name }: SongName) {
+	const item = document.createElement("li");
+	item.append(button(name, () => openSong(id)));
+	return item;
+}
+
+/** Opens the last file that could be read, and says what went wrong with the others. */
+async function dropFiles(files: File[]) {
+	const wrong: string[] = [];
+	let last: string | undefined;
+	for (const file of files) {
+		showProblem(`Opening ${file.name}`);
+		try {
+			const response = await fetch(`/songs?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+			if (!response.ok) throw new Error(response.status === 413 ? "larger than 64 MB" : await response.text());
+			const { song, problems }: DropAnswer = await response.json();
+			songs.push(song);
+			get("#song-list").append(songItem(song));
+			lost.set(song.id, problems.slice(0, 4).map((p) => `${file.name}: ${p}`));
+			last = song.id;
+		} catch (error) {
+			wrong.push(`${file.name}: ${(error as Error).message}`);
+		}
+	}
+	if (last) {
+		lost.set(last, [...wrong, ...lost.get(last)!]);
+		openSong(last);
+	} else showProblem(wrong.join("\n"));
+}
+
 async function start() {
-	songs = await (await fetch("/songs")).json();
-	get("#song-list").append(
-		...songs.map(({ id, name }) => {
-			const item = document.createElement("li");
-			item.append(button(name, () => openSong(id)));
-			return item;
-		}),
-	);
+	const list = await fetch("/songs");
+	songs = await list.json();
+	get("#song-list").append(...songs.map(songItem));
+	installDrops({ accepts: list.headers.get("accept-post") ?? "", send: dropFiles, refuse: showProblem });
 	if (!hasGamepads) {
 		const note = document.createElement("p");
 		note.className = "note";

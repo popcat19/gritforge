@@ -33,9 +33,12 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 	let movedAt = 0;
 	let glide = 0;
 
+	/** Screen pixels per pixel of the panel, which can be drawn larger or smaller. */
+	let zoomed = 1;
 	const at = (event: MouseEvent): Point => {
 		const box = canvas.getBoundingClientRect();
-		return { x: event.clientX - box.left, y: event.clientY - box.top };
+		zoomed = box.width / canvas.clientWidth || 1;
+		return { x: (event.clientX - box.left) / zoomed, y: (event.clientY - box.top) / zoomed };
 	};
 	const stop = () => {
 		cancelAnimationFrame(glide);
@@ -65,7 +68,7 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		if (!before) return;
 		const now = at(event);
 		if (mode === "tap") {
-			if (Math.hypot(now.x - start.x, now.y - start.y) < TAP_SLOP) return;
+			if (Math.hypot(now.x - start.x, now.y - start.y) * zoomed < TAP_SLOP) return;
 			mode = grabbed ? "drag" : "pan";
 		}
 		fingers.set(event.pointerId, now);

@@ -53,6 +53,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/modules/midi/import.test.ts`: Purpose: check that MIDI files become notes with the timing, level and bends a General MIDI synth would play.
 - `src/thin-points.ts`: Purpose: leave out points of a line that the ones around them already describe.
 - `src/thin-points.test.ts`: Purpose: check that thinned lines stay close to the original and keep their jumps.
+- `src/import-song.ts`: Purpose: turn a song file from another music tool into a project, picking the importer by file name.
 - `src/import-cli.ts`: Purpose: convert a song from another music tool to project KDL and print what was left out.
 - `src/break-import.ts`: Purpose: turn a drum loop into a song that plays its slices in order, ready to rearrange.
 - `src/modules/voice-module.test.ts`: Purpose: manifest contract tests.
@@ -148,8 +149,14 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/heat.ts`: Purpose: turn loudness into hot colours on the PMD OKLCH ruler.
 - `studio/song_viewer/picture.test.ts`: Purpose: check blocks, notes, line numbers and spectrum bands.
 - `studio/song_viewer/index.html`: Purpose: panels and bar of the song viewer.
-- `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as a strip that stops on one full panel at a time.
+- `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as a strip that stops on one full panel at a time, or as nodes on a canvas.
 - `studio/song_viewer/viewer.ts`: Purpose: move through a song's panels and play it. Clips can be edited when the server allows it.
+- `studio/song_viewer/node-view.ts`: Purpose: where the viewer's nodes sit on their canvas, and what a camera shows of them.
+- `studio/song_viewer/node-view.test.ts`: Purpose: check where nodes land, what the camera shows, and how a saved arrangement is read.
+- `studio/song_viewer/node-canvas.ts`: Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas.
+- `studio/song_viewer/file-drop.ts`: Purpose: take song files dropped on the page, or picked with a button.
+- `studio/song_viewer/drop-folder.ts`: Purpose: save a dropped song file, converted to project KDL, without replacing anything.
+- `studio/song_viewer/drop-folder.test.ts`: Purpose: check that dropped files become songs in their own folder, and nothing else is written.
 - `studio/song_viewer/draw.ts`: Purpose: draw the song, note and spectrum panels on canvases.
 - `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.
 - `studio/song_viewer/gestures.ts`: Purpose: turn fingers, mouse and wheel on a panel into taps, scrolling, zooming and scrubbing.

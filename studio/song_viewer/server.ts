@@ -1,11 +1,12 @@
 #!/usr/bin/env bun
 // Purpose: show songs in a browser, and again whenever their files are saved. Changes clips only when started with --edit. LLM-built.
 
-import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { editClips, readClipEdit } from "../../src/song-edit.ts";
 import { describeProblem, openSong } from "../../src/song-file.ts";
+import { DROPPABLE, saveDrop } from "./drop-folder.ts";
 import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
 import type { Sound, SoundAnswer, WorkerMessage } from "./sound-worker.ts";
@@ -13,21 +14,30 @@ import type { Sound, SoundAnswer, WorkerMessage } from "./sound-worker.ts";
 export type SongAnswer = { version: number; picture?: Picture; problems: string[]; edits?: { undo: number; redo: number } };
 export type EditAnswer = { answer: SongAnswer; place: number };
 export type SongName = { id: string; name: string };
+/** `problems` is what the song lost on the way in. */
+export type DropAnswer = { song: SongName; problems: string[] };
 
 type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; written?: string; answer: SongAnswer; sound?: { version: number; made: Promise<SoundAnswer> } };
 
 const SETTLE_MS = 30;
 
-function findSongs(paths: string[]): Entry[] {
+const MOST_DROPPED = 64 * 1024 * 1024;
+
+function findSongs(paths: string[]) {
 	const files = paths.flatMap((path) =>
 		statSync(path).isDirectory() ? readdirSync(path).filter((f) => f.endsWith(".kdl")).sort().map((f) => join(path, f)) : [path],
 	);
-	const used = new Map<string, number>();
-	return files.map((path) => {
-		const name = basename(path, ".kdl"), count = (used.get(name) ?? 0) + 1;
-		used.set(name, count);
-		return { id: count > 1 ? `${name}-${count}` : name, name, path: resolve(path), undo: [], redo: [], answer: { version: 0, problems: [] } };
-	});
+	const songs: Entry[] = [];
+	const add = (path: string): Entry => {
+		const name = basename(path, ".kdl"), taken = (id: string) => songs.some((s) => s.id === id);
+		let id = name;
+		for (let count = 2; taken(id); count++) id = `${name}-${count}`;
+		const song: Entry = { id, name, path: resolve(path), undo: [], redo: [], answer: { version: 0, problems: [] } };
+		songs.push(song);
+		return song;
+	};
+	for (const path of new Set(files.map((f) => resolve(f)))) add(path);
+	return { songs, add };
 }
 
 /** Keeps the last good picture when a save has mistakes. */
@@ -122,13 +132,14 @@ function soundOf(song: Entry): Promise<SoundAnswer> {
 	return song.sound.made;
 }
 
-export function serve(paths: string[], hostname: string, port: number, editable = false) {
-	const songs = findSongs(paths);
+export function serve(paths: string[], hostname: string, port: number, editable = false, drops?: string) {
+	if (drops) mkdirSync(drops, { recursive: true });
+	const { songs, add } = findSongs(drops ? [...paths, drops] : paths);
 	const listeners = new Set<ReadableStreamDefaultController<string>>();
 	const tell = (id: string) => {
 		for (const listener of listeners) listener.enqueue(`data: ${JSON.stringify(id)}\n\n`);
 	};
-	const watchers = [...new Set(songs.map((s) => dirname(s.path)))].map((dir) => {
+	const watchers = [...new Set([...songs.map((s) => dirname(s.path)), ...(drops ? [resolve(drops)] : [])])].map((dir) => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		return watch(dir, () => {
 			clearTimeout(timer);
@@ -143,6 +154,11 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		for (const listener of listeners) listener.enqueue(": still here\n\n");
 	}, 15000);
 
+	// Other websites open in the same browser must not reach the songs.
+	const own = (request: Request) => {
+		const origin = request.headers.get("origin");
+		return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
+	};
 	const missing = () => new Response("no such song", { status: 404 });
 	const answerOf = (song: Entry): SongAnswer => (editable ? { ...song.answer, edits: edits(song) } : song.answer);
 	const find = (id: string) => songs.find((s) => s.id === id);
@@ -160,9 +176,23 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		development: false,
 		// Rendering a long song takes longer than the default 10 seconds.
 		idleTimeout: 120,
+		maxRequestBodySize: MOST_DROPPED,
 		routes: {
 			"/": page,
-			"/songs": { GET: () => Response.json(songs.map(({ id, name }): SongName => ({ id, name }))) },
+			"/songs": {
+				GET: () => Response.json(songs.map(({ id, name }): SongName => ({ id, name })), { headers: drops ? { "accept-post": DROPPABLE.join(",") } : {} }),
+				POST: async (request) => {
+					if (!drops) return new Response("this server was started without --drops <folder>, so it takes no files", { status: 403 });
+					if (!own(request) || request.headers.get("content-type") !== "application/octet-stream") return new Response("not from this page", { status: 403 });
+					try {
+						const { path, problems } = saveDrop(drops, new URL(request.url).searchParams.get("name") ?? "", await request.bytes());
+						const { id, name } = add(path);
+						return Response.json({ song: { id, name }, problems } satisfies DropAnswer);
+					} catch (error) {
+						return new Response((error as Error).message, { status: 422 });
+					}
+				},
+			},
 			"/songs/:id": {
 				GET: ({ params }) => {
 					const song = find(params.id);
@@ -174,10 +204,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 			"/songs/:id/edits": {
 				POST: async (request) => {
 					if (!editable) return new Response("this server only shows songs", { status: 403 });
-					// Other websites open in the same browser must not reach the songs.
-					const origin = request.headers.get("origin");
-					const own = origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
-					if (!own || request.headers.get("content-type") !== "application/json") return new Response("not from this page", { status: 403 });
+					if (!own(request) || request.headers.get("content-type") !== "application/json") return new Response("not from this page", { status: 403 });
 					const song = find(request.params.id);
 					if (!song) return missing();
 					try {
@@ -222,7 +249,7 @@ if (import.meta.main) {
 	const { values, positionals } = parseArgs({
 		args: process.argv.slice(2),
 		allowPositionals: true,
-		options: { host: { type: "string", default: "127.0.0.1" }, port: { type: "string", default: "3960" }, edit: { type: "boolean", default: false } },
+		options: { host: { type: "string", default: "127.0.0.1" }, port: { type: "string", default: "3960" }, edit: { type: "boolean", default: false }, drops: { type: "string" } },
 	});
 	const paths = positionals.length ? positionals : ["."];
 	const wrong = paths.find((path) => !existsSync(path));
@@ -230,6 +257,6 @@ if (import.meta.main) {
 		console.error(`no such file: ${wrong}`);
 		process.exit(1);
 	}
-	const { url, count } = serve(paths, values.host, Number(values.port), values.edit);
-	console.log(`${count} songs at ${url}${values.edit ? ", anyone who opens it can edit them" : ""}`);
+	const { url, count } = serve(paths, values.host, Number(values.port), values.edit, values.drops);
+	console.log(`${count} songs at ${url}${values.edit ? ", anyone who opens it can edit them" : ""}${values.drops ? `, dropped files are saved in ${values.drops}` : ""}`);
 }

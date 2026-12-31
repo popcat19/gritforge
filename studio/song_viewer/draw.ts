@@ -26,8 +26,12 @@ export function pitchName(track: PictureTrack, pitch: number): string {
 	return `${NAMES[((key % 12) + 12) % 12]}${Math.floor(key / 12) - 1}`;
 }
 
+/** More pixels than this cost too much memory, so a far zoomed panel gets softer instead. */
+const MOST_PIXELS = 16e6;
+
 export function fitCanvas(canvas: HTMLCanvasElement) {
-	const { clientWidth: width, clientHeight: height } = canvas, scale = devicePixelRatio * (visualViewport?.scale ?? 1);
+	const { clientWidth: width, clientHeight: height } = canvas, zoomed = canvas.getBoundingClientRect().width / width || 1;
+	const scale = Math.min(devicePixelRatio * (visualViewport?.scale ?? 1) * zoomed, Math.sqrt(MOST_PIXELS / Math.max(1, width * height)));
 	const w = Math.round(width * scale), h = Math.round(height * scale);
 	if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
 	const g = canvas.getContext("2d")!;

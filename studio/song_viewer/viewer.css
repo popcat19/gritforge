@@ -73,6 +73,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #songs .stage { overflow-y: auto; background: none; }
 #song-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 4px; list-style: none; }
 #song-list .button { width: 100%; justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
+#add { width: 100%; margin-bottom: 8px; }
 #songs .note { padding: 12px 8px; color: var(--base04); }
 
 /* One bar on top: on a narrow phone the tabs get a row of their own. */
@@ -96,6 +97,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #zooms { grid-area: zooms; flex-wrap: nowrap; }
 #loop { grid-area: loop; }
 #overview { grid-area: overview; }
+#layout { grid-area: layout; }
 #full { display: none; }
 #hints { min-height: 18px; padding: 0 16px 8px; color: var(--base04); font-size: 12px; }
 :root[data-input="touch"] #hints { display: none; }
@@ -128,7 +130,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #strip[data-overview] #split { display: none; }
 
 @media (min-width: 640px) {
-	#bar { grid-template: "play where tabs zooms loop full overview" auto / auto minmax(0, 1fr) auto auto auto auto auto; }
+	#bar { grid-template: "play where tabs zooms loop full layout overview" auto / auto minmax(0, 1fr) auto auto auto auto auto auto; }
 }
 /* Tall enough too: a phone on its side can be over 1300px wide. */
 @media (min-width: 900px) and (min-height: 561px) {
@@ -148,3 +150,80 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 	#problem { margin-top: 4px; }
 	#problem p { max-height: 2.5em; }
 }
+
+/* Panels as nodes on one canvas. Placed by node-canvas.ts. */
+.node-dots, .node-dock, .node-edge, .node-corner { display: none; }
+body:has(#strip[data-canvas]) :is(#tabs, #overview) { display: none; }
+#strip[data-canvas] { position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
+#strip[data-canvas] :is(#pair) { display: contents; }
+#strip[data-canvas] #split { display: none; }
+#strip > .node-dots { width: auto; }
+#strip[data-canvas] .node-dots { display: block; position: absolute; inset: -80px; background: radial-gradient(circle, var(--base02) 1px, transparent 1.5px); }
+#strip[data-canvas] section {
+	--frame: var(--base02);
+	position: absolute;
+	inset: 0 auto auto 0;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	gap: 0;
+	padding: 0 2px 2px;
+	border-radius: 0 0 16px 16px;
+	outline: none;
+	background: var(--frame);
+	transform-origin: 0 0;
+	cursor: default;
+}
+#strip[data-canvas] section[data-current] { --frame: var(--base03); }
+#strip[data-canvas] section[data-current] header p { color: var(--base06); }
+:root[data-gamepad-active] #strip[data-canvas] section[data-current] { --frame: var(--base04); }
+#strip[data-canvas] section[data-away] { visibility: hidden; }
+#strip[data-canvas] #song:has(#edit:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+#strip[data-canvas] #edit { padding: 0 4px 4px; }
+/* The frame shows around the round stage, which gives the title bar its concave corners. */
+#strip[data-canvas] .stage { border-radius: 16px 16px 14px 14px; background: var(--base00); }
+#strip[data-canvas] #songs .stage { padding: 8px; }
+#strip[data-canvas] header {
+	position: absolute;
+	inset: auto 0 100%;
+	display: flex;
+	min-height: 0;
+	height: calc(28px * var(--keep));
+	padding: 0 calc(12px * var(--keep));
+	border-radius: 16px 16px 0 0;
+	background: var(--frame);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+#strip[data-canvas] :is(h2, header p) { font-size: calc(12px * var(--keep)); }
+/* Reaches out of the node and its title bar by 10 px on screen. */
+#strip[data-canvas] .node-edge { display: block; position: absolute; z-index: -1; inset: calc(-28px * var(--keep) - 10 * var(--unit)) calc(-10 * var(--unit)) calc(-10 * var(--unit)); touch-action: none; }
+#strip[data-canvas] .node-corner { display: block; position: absolute; right: calc(-10px * var(--keep)); bottom: calc(-10px * var(--keep)); width: calc(24px * var(--keep)); height: calc(24px * var(--keep)); cursor: nwse-resize; touch-action: none; }
+#strip[data-canvas] .node-corner::before { content: ""; position: absolute; right: calc(4px * var(--keep)); bottom: calc(4px * var(--keep)); width: calc(12px * var(--keep)); height: calc(12px * var(--keep)); border: solid var(--base04); border-width: 0 calc(3px * var(--keep)) calc(3px * var(--keep)) 0; border-radius: 0 0 calc(12px * var(--keep)) 0; }
+#strip[data-canvas] section[data-away] * { visibility: hidden !important; }
+#strip[data-alt] section, #strip[data-alt] section * { cursor: grab !important; }
+#strip[data-held], #strip[data-held] * { cursor: var(--held) !important; }
+/* While focused there is nothing to move or resize. */
+#strip[data-canvas]:has(section[data-away]) :is(.node-edge, .node-corner) { display: none; }
+#strip[data-canvas]:has(section[data-away]) header { cursor: default; }
+#strip[data-canvas] .node-dock {
+	display: flex;
+	position: absolute;
+	z-index: 90000;
+	bottom: 8px;
+	left: 50%;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 4px;
+	width: max-content;
+	max-width: calc(100% - 16px);
+	padding: 8px;
+	border-radius: 16px;
+	background: var(--base00);
+	box-shadow: 0 0 0 2px var(--base02);
+	transform: translateX(-50%);
+	cursor: default;
+}
+.node-percent { min-width: 60px; font-variant-numeric: tabular-nums; }
+
+/* Shown while a file is held over the page. */
+#drop { position: fixed; z-index: 100000; inset: 8px; display: grid; place-items: center; border-radius: 16px; outline: 2px solid var(--base06); outline-offset: -2px; background: color-mix(in srgb, var(--base00) 80%, transparent); color: var(--base06); font-size: 16px; font-weight: 600; pointer-events: none; }
