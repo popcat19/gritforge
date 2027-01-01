@@ -4,7 +4,7 @@
 
 :root {
 	/* How much of the next panel shows. Panels keep this much blank at their sides, so no content is ever cut. */
-	--edge: 8px;
+	--edge: var(--spacing-px-0md);
 	--left: env(safe-area-inset-left, 0px);
 	--right: env(safe-area-inset-right, 0px);
 	--gap: var(--spacing-px-0lg);
@@ -32,7 +32,7 @@ h2, p, ul { margin: 0; padding: 0; }
 	grid-row: 3;
 	display: flex;
 	gap: var(--gap);
-	padding: 8px var(--peek);
+	padding: var(--spacing-px-0md) var(--peek);
 	overflow-x: auto;
 	scroll-snap-type: x mandatory;
 	scrollbar-width: none;
@@ -41,36 +41,35 @@ h2, p, ul { margin: 0; padding: 0; }
 section {
 	display: grid;
 	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-	gap: 8px;
+	gap: var(--spacing-px-0md);
 	min-width: 0;
-	padding: 8px var(--edge);
+	padding: var(--spacing-px-0md) var(--edge);
 	background: var(--base01);
-	border-radius: 16px;
+	border-radius: var(--radius-px-0xl);
 	outline: 2px solid transparent;
 	outline-offset: -2px;
 }
 section[data-current] { outline-color: var(--base06); }
-section:not([data-current]) header { color: var(--base04); }
-header { display: flex; align-items: center; gap: 8px; min-height: var(--sizing-px-1sm); padding-left: 8px; }
-h2 { font-size: 16px; font-weight: 600; }
-section[data-current] h2 { color: var(--base06); }
-header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
-.stage { position: relative; min-height: 0; overflow: hidden; background: var(--base00); border-radius: 8px; }
+header { display: flex; align-items: center; gap: var(--spacing-px-0md); min-height: var(--sizing-px-1sm); padding-left: var(--spacing-px-0md); }
+h2 { color: var(--base06); font-size: var(--font-px-0xl); font-weight: 600; }
+header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: var(--font-px-0lg); }
+.stage { position: relative; min-height: 0; overflow: hidden; background: var(--base00); border-radius: var(--radius-px-0md); }
 /* One bar on top: on a narrow phone the tabs get a row of their own. */
 #bar {
 	display: grid;
 	grid-template: "play where where zooms zooms" auto "tabs tabs loop overview keys" auto / auto minmax(0, 1fr) auto auto auto;
 	align-items: center;
-	gap: 4px 8px;
-	padding: max(8px, env(safe-area-inset-top)) 8px 0;
+	gap: var(--spacing-px-0sm) var(--spacing-px-0md);
+	padding: max(var(--spacing-px-0md), env(safe-area-inset-top)) var(--spacing-px-0md) 0;
 }
-#play { grid-area: play; display: grid; place-items: center; width: var(--sizing-px-1sm); height: var(--sizing-px-1sm); padding: 0; border-radius: 50%; background: var(--base06); }
-#play::before { content: ""; width: 12px; height: 12px; background: var(--base00); clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
-#play[aria-label="Stop"]::before { clip-path: none; border-radius: 2px; }
+#play { grid-area: play; }
+/* PMD has no stop icon. */
+#play[aria-label="Stop"] .icon { display: none; }
+#play[aria-label="Stop"]::before { content: ""; width: var(--sizing-px-0lg); height: var(--sizing-px-0lg); border-radius: 2px; background: currentColor; }
 #play[aria-label="Wait"] { opacity: 0.5; }
 #where { grid-area: where; }
 #where p, #hints { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#title { min-height: 15px; color: var(--base04); font-size: 12px; }
+#title { min-height: 15px; color: var(--base04); font-size: var(--font-px-0lg); }
 #place { min-height: 18px; color: var(--base06); font-variant-numeric: tabular-nums; }
 #tabs { grid-area: tabs; flex-wrap: nowrap; }
 #tabs .button { flex: 1 1 auto; }
@@ -83,15 +82,15 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 /* Fingers have no keys, and a narrow bar no room. */
 @media (pointer: coarse) { #keys-button { display: none; } }
 #full { display: none; }
-#hints { min-height: 18px; padding: 0 16px 8px; color: var(--base04); font-size: 12px; }
+#hints { min-height: 18px; padding: 0 var(--spacing-px-0xl) var(--spacing-px-0md); color: var(--base04); font-size: var(--font-px-0lg); }
 :root[data-input="touch"] #hints { display: none; }
-#problem { display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; padding-left: 8px; border-radius: 8px; background: var(--base01); color: var(--base07); outline: 2px solid var(--base07); outline-offset: -2px; }
+#problem { display: flex; align-items: center; gap: var(--spacing-px-0md); margin: var(--spacing-px-0md) var(--spacing-px-0md) 0; padding-left: var(--spacing-px-0md); border-radius: var(--radius-px-0md); background: var(--base01); color: var(--base07); outline: 2px solid var(--base07); outline-offset: -2px; }
 #problem p { flex: 1; max-height: 3.75em; overflow: auto; overflow-wrap: anywhere; }
 
 #pair { display: grid; grid-template-rows: var(--shares); }
 #pair section { width: auto; min-height: 0; padding-block: 4px; }
 /* The line is thin, and its handle reaches up into Song so a finger can hold it. */
-#split { position: relative; z-index: 1; height: 12px; cursor: row-resize; touch-action: none; }
+#split { position: relative; z-index: 1; height: var(--sizing-px-0lg); cursor: row-resize; touch-action: none; }
 #split::before { content: ""; position: absolute; inset: 4px calc(50% - 32px); border-radius: 2px; background: var(--base04); }
 #split::after { content: ""; position: absolute; inset: -12px calc(50% - 48px) -4px; }
 
@@ -102,7 +101,7 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 #strip:not([data-overview]) section { grid-template-rows: minmax(0, 1fr); }
 #strip:not([data-overview]) section:has(> .node-bar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
 /* Zoomed out: every panel at once. */
-#strip[data-overview] { display: grid; padding-inline: 8px; scroll-snap-type: none; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+#strip[data-overview] { display: grid; padding-inline: var(--spacing-px-0md); scroll-snap-type: none; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
 #strip[data-overview] section { width: auto; min-height: 0; }
 #strip[data-overview] #pair { display: contents; }
 #strip[data-overview] #split { display: none; }
@@ -112,14 +111,14 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 }
 /* Tall enough too: a phone on its side can be over 1300px wide. */
 @media (min-width: 900px) and (min-height: 561px) {
-	:root { --edge: 16px; }
+	:root { --edge: var(--spacing-px-0xl); }
 }
 /* A phone on its side has little height to spare. */
 @media (max-height: 560px) {
 	#bar { padding-top: 4px; }
 	#full { grid-area: full; display: grid; place-items: center; }
 	#pair { grid-template: minmax(0, 1fr) / var(--shares); }
-	#split { width: 12px; height: auto; cursor: col-resize; }
+	#split { width: var(--sizing-px-0lg); height: auto; cursor: col-resize; }
 	#split::before { inset: calc(50% - 32px) 4px; }
 	/* Reaches over the piano keys, which do nothing when touched. */
 	#split::after { inset: calc(50% - 48px) -12px calc(50% - 48px) -4px; }
@@ -135,9 +134,9 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 :root:not([data-input="gamepad"]) body:has(#strip[data-canvas]) #hints { display: none; }
 .node-tools, .node-views { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
 /* Always as wide, so the buttons beside it stay where they are. */
-.node-tools #where { width: 220px; padding-inline: 4px 8px; }
-.node-tools :is(#zooms, #loop, #keys-button, .node-tool-first) { margin-left: 8px; }
-#strip[data-canvas] { --pad: 8px; position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
+.node-tools #where { width: 220px; padding-inline: var(--spacing-px-0sm) var(--spacing-px-0md); }
+.node-tools :is(#zooms, #loop, #keys-button, .node-tool-first) { margin-left: var(--spacing-px-0md); }
+#strip[data-canvas] { --pad: var(--spacing-px-0md); position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
 #strip[data-canvas] :is(#pair) { display: contents; }
 #strip[data-canvas] #split { display: none; }
 #strip > .node-dots { width: auto; }
@@ -149,7 +148,7 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	gap: 0;
 	padding: 0 2px 2px;
-	border-radius: 0 0 16px 16px;
+	border-radius: 0 0 var(--radius-px-0xl) var(--radius-px-0xl);
 	outline: none;
 	background: var(--frame);
 	transform-origin: 0 0;
@@ -162,25 +161,25 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 #strip[data-canvas] section:has(> .node-bar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
 #strip[data-canvas] .node-bar { padding: 0 4px 4px; }
 /* The frame shows around the round stage, which gives the title bar its concave corners. */
-#strip[data-canvas] .stage { border-radius: 16px 16px 14px 14px; background: var(--base00); }
+#strip[data-canvas] .stage { border-radius: var(--radius-px-0xl) var(--radius-px-0xl) 14px 14px; background: var(--base00); }
 #strip[data-canvas] header {
 	position: absolute;
 	inset: auto 0 100%;
 	display: flex;
 	min-height: 0;
 	height: calc(28px * var(--keep));
-	padding: 0 calc(12px * var(--keep));
-	border-radius: 16px 16px 0 0;
+	padding: 0 calc(var(--spacing-px-0lg) * var(--keep));
+	border-radius: var(--radius-px-0xl) var(--radius-px-0xl) 0 0;
 	background: var(--frame);
 	cursor: grab;
 	touch-action: none;
 	user-select: none;
 }
-#strip[data-canvas] :is(h2, header p) { font-size: calc(12px * var(--keep)); }
+#strip[data-canvas] :is(h2, header p) { font-size: calc(var(--font-px-0lg) * var(--keep)); }
 /* Reaches out of the node and its title bar by 10 px on screen. */
 #strip[data-canvas] .node-edge { display: block; position: absolute; z-index: -1; inset: calc(-28px * var(--keep) - 10 * var(--unit)) calc(-10 * var(--unit)) calc(-10 * var(--unit)); touch-action: none; }
 #strip[data-canvas] .node-corner { display: block; position: absolute; right: calc(-10px * var(--keep)); bottom: calc(-10px * var(--keep)); width: calc(24px * var(--keep)); height: calc(24px * var(--keep)); cursor: nwse-resize; touch-action: none; }
-#strip[data-canvas] .node-corner::before { content: ""; position: absolute; right: calc(4px * var(--keep)); bottom: calc(4px * var(--keep)); width: calc(12px * var(--keep)); height: calc(12px * var(--keep)); border: solid var(--base04); border-width: 0 calc(3px * var(--keep)) calc(3px * var(--keep)) 0; border-radius: 0 0 calc(12px * var(--keep)) 0; }
+#strip[data-canvas] .node-corner::before { content: ""; position: absolute; right: calc(var(--spacing-px-0sm) * var(--keep)); bottom: calc(var(--spacing-px-0sm) * var(--keep)); width: calc(var(--sizing-px-0lg) * var(--keep)); height: calc(var(--sizing-px-0lg) * var(--keep)); border: solid var(--base04); border-width: 0 calc(var(--stroke-px-0sm) * var(--keep)) calc(var(--stroke-px-0sm) * var(--keep)) 0; border-radius: 0 0 calc(var(--radius-px-0lg) * var(--keep)) 0; }
 #strip[data-canvas] section[data-away] * { visibility: hidden !important; }
 #strip[data-alt] section, #strip[data-alt] section * { cursor: grab !important; }
 #strip[data-held], #strip[data-held] * { cursor: var(--held) !important; }
@@ -191,13 +190,13 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 	display: grid;
 	position: absolute;
 	z-index: 90000;
-	bottom: 8px;
+	bottom: var(--spacing-px-0md);
 	left: 50%;
-	gap: 8px;
+	gap: var(--spacing-px-0md);
 	width: max-content;
 	max-width: calc(100% - 16px);
-	padding: 8px;
-	border-radius: 16px;
+	padding: var(--spacing-px-0md);
+	border-radius: var(--radius-px-0xl);
 	background: var(--base00);
 	box-shadow: 0 0 0 2px var(--base02);
 	transform: translateX(-50%);
@@ -206,14 +205,16 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 .node-percent { min-width: 60px; font-variant-numeric: tabular-nums; }
 
 /* Shown while a file is held over the page. */
-#drop { position: fixed; z-index: 100000; inset: 8px; display: grid; place-items: center; border-radius: 16px; outline: 2px solid var(--base06); outline-offset: -2px; background: color-mix(in srgb, var(--base00) 80%, transparent); color: var(--base06); font-size: 16px; font-weight: 600; pointer-events: none; }
+#drop { position: fixed; z-index: 100000; inset: var(--spacing-px-0md); display: grid; place-items: center; border-radius: var(--radius-px-0xl); outline: 2px solid var(--base06); outline-offset: -2px; background: color-mix(in srgb, var(--base00) 80%, transparent); color: var(--base06); font-size: var(--font-px-0xl); font-weight: 600; pointer-events: none; }
 
-#keys { width: min(880px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 16px; overflow: auto; border: 2px solid var(--base03); border-radius: 16px; background: var(--base00); color: var(--base05); }
-#keys::backdrop { background: color-mix(in srgb, var(--base00) 60%, transparent); }
-#keys > h2 { margin-bottom: 8px; color: var(--base06); }
-#keys > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-bottom: 8px; }
-#keys section { display: block; padding: 12px; }
-#keys h3 { margin: 0 0 8px; color: var(--base06); font-size: 14px; font-weight: 600; }
-#keys dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 12px; }
+#keys { width: min(880px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: var(--spacing-px-0xl); overflow: auto; border: 0; border-radius: var(--radius-px-0xl); outline: 2px solid transparent; outline-offset: -2px; background: var(--base01); color: var(--base05); }
+#keys:focus-within { outline-color: var(--base06); }
+#keys::backdrop { background: none; }
+@media (max-width: 720px) { #keys::backdrop { background: color-mix(in srgb, var(--base00) 88%, transparent); } }
+#keys > h2 { margin-bottom: var(--spacing-px-0md); }
+#keys > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--spacing-px-0md); margin-bottom: var(--spacing-px-0md); }
+#keys section { display: block; padding: var(--spacing-px-0lg); background: var(--base00); }
+#keys h3 { margin: 0 0 var(--spacing-px-0md); color: var(--base06); font-size: var(--font-px-0lg); font-weight: 600; }
+#keys dl { display: grid; grid-template-columns: auto 1fr; gap: var(--spacing-px-0sm) var(--spacing-px-0lg); margin: 0; font-size: var(--font-px-0lg); }
 #keys dt { color: var(--base07); white-space: nowrap; }
 #keys dd { margin: 0; }

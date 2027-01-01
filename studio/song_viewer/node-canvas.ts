@@ -1,5 +1,6 @@
 // Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas. Ported from JukeBox-Exp's node canvas. LLM-built.
 
+import { button, icon, iconButton } from "./node_kit/button.ts";
 import { type Boxes, bounds, type Camera, fill, frame, inside, type Place, readSaved, resize, type Sides, tidy, zoomAt } from "./node-view.ts";
 
 const STORED = "nodes", FOCUSED = "focused";
@@ -38,27 +39,29 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	const pointers = new Map<number, Point>();
 
 	const make = (tag: string, className: string) => Object.assign(document.createElement(tag), { className });
-	const dots = make("div", "node-dots"), dock = make("div", "node-dock"), tools = make("div", "node-tools"), views = make("div", "node-views");
+	const dots = make("div", "node-dots"), dock = make("div", "node-dock"), tools = make("div", "node-tools"), views = make("div", "node-views"), tabs = make("div", "joined");
 	dock.append(tools, views);
 	dock.role = "toolbar";
 	dock.ariaLabel = "Controls";
-	const press = (text: string, title: string, act: () => void) => {
-		const made = Object.assign(document.createElement("button"), { className: "button", type: "button", textContent: text, title });
-		made.addEventListener("click", act);
-		views.append(made);
+	tabs.role = "group";
+	tabs.ariaLabel = "Nodes";
+	views.append(tabs);
+	const add = (made: HTMLButtonElement, to = views) => {
+		to.append(made);
 		return made;
 	};
-	const goTo = Object.fromEntries(NODES.map((id) => [id, press(titles[id], `Go to ${titles[id]}`, () => {
+	const press = (text: string, title: string, act: () => void) => add(button(text, act, undefined, title));
+	const goTo = Object.fromEntries(NODES.map((id) => [id, add(button(titles[id]!, () => {
 		pick(id);
 		if (focused) focus(id);
 		else look(frame(boxes[id]!, view(), 2));
-	})])) as Record<string, HTMLButtonElement>;
+	}, undefined, `Go to ${titles[id]}`), tabs)])) as Record<string, HTMLButtonElement>;
 	press("All", "Show every node (O)", () => all());
 	const centre = (factor: number) => zoomBy(factor, view().width / 2, view().height / 2);
-	press("−", "Zoom the canvas out", () => centre(1 / 1.25)).ariaLabel = "Zoom the canvas out";
+	add(iconButton(icon("minus"), () => centre(1 / 1.25), "Zoom the canvas out", "Zoom the canvas out"));
 	const percent = press("100 %", "Back to 100 %", () => centre(1 / camera.scale));
 	percent.classList.add("node-percent");
-	press("+", "Zoom the canvas in", () => centre(1.25)).ariaLabel = "Zoom the canvas in";
+	add(iconButton(icon("plus"), () => centre(1.25), "Zoom the canvas in", "Zoom the canvas in"));
 	const focusButton = press("Focus", "Let one node fill the view (F4)", () => focus(focused ? undefined : current));
 	press("Tidy", "Put every node back in its place (T)", () => arrange());
 	stage.prepend(dots);
@@ -98,6 +101,8 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	};
 	function changed() {
 		place();
+		// Nodes move under an open menu as if the stage had scrolled, and PMD closes menus on that.
+		stage.dispatchEvent(new Event("scroll"));
 		clearTimeout(resting);
 		resting = window.setTimeout(draw, REST_MS);
 		clearTimeout(saving);
@@ -307,6 +312,8 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 			if (!next) focus(undefined);
 			on = next;
 			stage.toggleAttribute("data-canvas", on);
+			// The frame has the fill that buttons have elsewhere.
+			for (const id of NODES) sections[id]!.querySelector(":scope > .node-bar")?.classList.toggle("on-surface", on);
 			if (on) {
 				stage.scrollLeft = 0;
 				this.resized();

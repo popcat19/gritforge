@@ -1,6 +1,7 @@
 // Purpose: the Song node, which shows every track and moves, copies, adds and deletes clips. LLM-built.
 
-import { button } from "../../node_kit/button.ts";
+import { dropdown } from "pmd-base16/controls";
+import { button, icon, iconButton } from "../../node_kit/button.ts";
 import type { NodeModule } from "../../node_kit/node.ts";
 import { barBeat } from "../../node_kit/paint.ts";
 import { createTimeline } from "../../node_kit/timeline.ts";
@@ -111,23 +112,36 @@ export const song: NodeModule = {
 			},
 		});
 
-		const bar = document.createElement("div"), hint = document.createElement("p"), adder = document.createElement("select"), history = document.createElement("div");
+		const bar = document.createElement("div"), hint = document.createElement("p"), history = document.createElement("div");
 		bar.className = "song-edit";
 		bar.role = "group";
 		bar.ariaLabel = "Edit clips";
 		history.className = "song-history";
-		adder.className = "button";
-		adder.ariaLabel = "Add clip";
-		adder.addEventListener("change", () => {
-			const clip = adder.value, at = state.chosen.spot;
-			adder.selectedIndex = 0;
-			if (clip && at >= 0) host.save({ kind: "add", track: state.track, clip, at });
-		});
+		let clips: readonly string[] = [];
+		const makeAdder = () => {
+			const made = dropdown({
+				kind: "menu",
+				label: "Add clip",
+				items: clips.map((name) => ({ value: name, label: name })),
+				onSelect({ value: clip }) {
+					const at = state.chosen.spot;
+					if (at >= 0) host.save({ kind: "add", track: state.track, clip, at });
+				},
+			});
+			// Keys the menu uses would also run commands of the page.
+			made.root.addEventListener("keydown", (event) => {
+				if (event.defaultPrevented || !made.menu.hidden) event.stopPropagation();
+			});
+			return made;
+		};
+		let adder = makeAdder();
 		const make = (text: string, name: string, command: string, key: string) => button(text, () => host.run(command), name, `${name} (${key})`);
-		const clipButtons = [make("←", "Move earlier", "earlier", ","), make("→", "Move later", "later", "."), make("Copy", "Copy clip", "copy", "D"), make("Delete", "Delete clip", "delete", "Delete")];
+		const nudge = (glyph: "arrowLeft" | "arrow", name: string, command: string, key: string) => iconButton(icon(glyph), () => host.run(command), name, `${name} (${key})`);
+		const clipButtons = [nudge("arrowLeft", "Move earlier", "earlier", ","), nudge("arrow", "Move later", "later", "."), make("Copy", "Copy clip", "copy", "D"), make("Delete", "Delete clip", "delete", "Delete")];
+		clipButtons.at(-1)!.classList.add("danger");
 		const undo = make("↶", "Undo", "undo", "Ctrl+Z"), redo = make("↷", "Redo", "redo", "Ctrl+Y");
 		history.append(undo, redo);
-		bar.append(hint, adder, history, ...clipButtons);
+		bar.append(hint, adder.root, history, ...clipButtons);
 		function showEdits() {
 			const { edits, saving, chosen, picture } = state;
 			bar.hidden = history.hidden = !edits;
@@ -137,10 +151,16 @@ export const song: NodeModule = {
 			// While saving, the count is about to change, so the press waits for it.
 			undo.disabled = !saving && edits.undo === 0;
 			redo.disabled = !saving && edits.redo === 0;
-			adder.hidden = !adding;
-			adder.disabled = saving;
-			const options = ["Add clip", ...picture.clips];
-			if (adding && options.join("\n") !== [...adder.options].map((o) => o.text).join("\n")) adder.replaceChildren(...options.map((name, i) => new Option(name, i ? name : "")));
+			if (adding && picture.clips.join("\n") !== clips.join("\n")) {
+				clips = picture.clips;
+				const before = adder;
+				adder = makeAdder();
+				before.destroy();
+				before.root.replaceWith(adder.root);
+			}
+			if (!adding || saving) adder.close(false);
+			adder.root.hidden = !adding;
+			adder.trigger.disabled = saving;
 			hint.hidden = block || adding;
 			const text = inline ? "This track has notes but no clips" : "Tap a clip or a gap";
 			if (hint.textContent !== text) hint.textContent = text;

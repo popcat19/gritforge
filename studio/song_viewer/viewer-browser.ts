@@ -430,8 +430,11 @@ async function editing(page: Page) {
 	await press("Delete clip");
 	await saved("delete", text);
 	await title("empty at bar 3.1");
-	await until("the menu is ready", () => page.locator(".song-edit select").isEnabled());
-	await page.locator(".song-edit select").selectOption("pluck-plain");
+	const add = page.getByRole("button", { name: "Add clip" });
+	await until("the menu is ready", () => add.isEnabled());
+	await add.tap();
+	if (shots) await page.screenshot({ path: `${shots}/add-${page.viewportSize()!.width}.png` });
+	await page.getByRole("menuitem", { name: "pluck-plain", exact: true }).tap();
 	await saved("add", text.replace(line, `${line}    place clip="pluck-plain" at=7680\n`));
 	await title("pluck-plain at bar 3.1");
 

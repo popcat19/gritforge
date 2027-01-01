@@ -8,7 +8,7 @@ import { type InputKind, installInput } from "./input.ts";
 import { installKeysList } from "./keys-list.ts";
 import { FRAMES_PER_SECOND, SOUND_FACTS } from "./loudness.ts";
 import { installNodes } from "./node-canvas.ts";
-import { button } from "./node_kit/button.ts";
+import { button, filledIcon, icon, iconButton } from "./node_kit/button.ts";
 import { withNote } from "./node_kit/draft-note.ts";
 import type { Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState } from "./node_kit/node.ts";
 import { barBeat, colors, pitchName, type Span } from "./node_kit/paint.ts";
@@ -709,6 +709,7 @@ for (const { id, section } of panels) section.addEventListener("click", () => {
 	panel = id;
 	setOverview(false);
 });
+get("#play").append(filledIcon("play"));
 get("#play").addEventListener("click", () => play());
 get("#problem button").addEventListener("click", () => {
 	hiddenProblem = get("#problem p").textContent!;
@@ -758,7 +759,8 @@ get("#keys-button").addEventListener("click", commands.keys!);
 get("#layout").addEventListener("click", commands.canvas!);
 roomy.addEventListener("change", setLayout);
 setLayout();
-for (const [text, name, command, key] of [["−", "Zoom out", "less", "-"], ["+", "Zoom in", "more", "+"], ["Fit", "Fit the rows in use, then all, then back", "fit", "K"]] as const) get("#zooms").append(button(text, () => commandNamed(command)?.(), name, `${name} (${key})`));
+for (const [glyph, name, command, key] of [["minus", "Zoom out", "less", "-"], ["plus", "Zoom in", "more", "+"]] as const) get("#zooms").append(iconButton(icon(glyph), () => commandNamed(command)?.(), name, `${name} (${key})`));
+get("#zooms").append(button("Fit", () => commandNamed("fit")?.(), "Fit the rows in use, then all, then back", "Fit the rows in use, then all, then back (K)"));
 const swipe = ({ target }: Event) => {
 	swiped ||= !(target instanceof HTMLCanvasElement) && target !== divider;
 };

@@ -6,4 +6,3 @@
 .button:is(.notes-glow, .notes-draw):not([hidden]) { display: grid; place-items: center; width: 28px; padding: 0; }
 .stage > .button.notes-glow { position: absolute; inset: 28px auto auto 0; }
 .stage > .button.notes-draw { position: absolute; inset: 56px auto auto 0; }
-:is(.notes-glow, .notes-draw) svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
