@@ -1,10 +1,22 @@
 // Purpose: move files out of the drop folder in batches, and back again. Nothing is ever deleted. LLM-built.
 
-import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 /** Inside the drop folder, with a folder for each batch. Songs are only looked for outside of it. */
 export const REMOVED = "removed";
+
+/** Songs from other folders that are off the list, each with its batch. Their files stay where they are. */
+const hiddenFile = (folder: string) => join(folder, REMOVED, "hidden.json");
+export function readHidden(folder: string): Map<string, string> {
+	const file = hiddenFile(folder);
+	return new Map(existsSync(file) ? Object.entries(JSON.parse(readFileSync(file, "utf8")) as Record<string, string>) : []);
+}
+export function writeHidden(folder: string, hidden: ReadonlyMap<string, string>) {
+	const file = hiddenFile(folder), draft = `${file}.tmp`;
+	writeFileSync(draft, `${JSON.stringify(Object.fromEntries(hidden), null, "\t")}\n`);
+	renameSync(draft, file);
+}
 
 /** The name of every file a song's text mentions. Comments count too, so a file is rather kept than lost. */
 export function namedIn(text: string): Set<string> {

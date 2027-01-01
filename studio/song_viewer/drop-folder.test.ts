@@ -78,10 +78,9 @@ test("songs, their recordings and unused SoundFonts leave in one batch, and come
 	const ask = (body: object, headers: Record<string, string> = {}) => fetch(`${open.url}files`, { method: "POST", headers: { "content-type": "application/json", origin: new URL(open.url).origin, ...headers }, body: JSON.stringify(body) });
 	const ids = async () => ((await (await fetch(`${open.url}songs`)).json()) as SongName[]).map((s) => s.id), before = files(), known = await ids();
 	const listed = (await (await fetch(`${open.url}files`)).json()) as FilesAnswer;
-	expect(listed.songs).not.toContain("demo-fm4");
 	expect(listed.fonts["tiny.sf2"]).toEqual(["note"]);
 	expect((await ask({ songs: ["loop"] }, { origin: "http://evil.example" })).status).toBe(403);
-	expect((await ask({ songs: ["demo-fm4"] })).status).toBe(409);
+	expect((await ask({ songs: ["nobody"] })).status).toBe(409);
 	expect((await ask({ fonts: ["tiny.sf2"] })).status).toBe(409);
 	expect((await ask({ songs: ["note"], fonts: ["../in/tiny.sf2"] })).status).toBe(409);
 	expect((await ask({ back: "../.." })).status).toBe(409);
@@ -105,4 +104,21 @@ test("a batch does not come back over a newer file", async () => {
 	await send("Tune é.kdl", `${text}\n`);
 	expect((await ask({ back: batch })).status).toBe(409);
 	expect(readFileSync(join(folder, "Tune é.kdl"), "utf8")).toBe(`${text}\n`);
+});
+
+test("a bundled song leaves the list but keeps its file, also after a restart", async () => {
+	const ask = (body: object) => fetch(`${open.url}files`, { method: "POST", headers: { "content-type": "application/json", origin: new URL(open.url).origin }, body: JSON.stringify(body) });
+	const ids = async (url = open.url) => ((await (await fetch(`${url}songs`)).json()) as SongName[]).map((s) => s.id);
+	const { batch } = (await (await ask({ songs: ["demo-fm4"] })).json()) as CleanAnswer;
+	expect(await ids()).not.toContain("demo-fm4");
+	expect(readFileSync(demo, "utf8")).toBe(text);
+	const again = serve([demo], "127.0.0.1", 0, false, folder);
+	try {
+		expect(await ids(again.url)).not.toContain("demo-fm4");
+	} finally {
+		await again.stop();
+	}
+	expect((await ask({ back: batch })).status).toBe(200);
+	expect(await ids()).toContain("demo-fm4");
+	expect(((await (await fetch(`${open.url}songs/demo-fm4`)).json()) as SongAnswer).picture!.tracks.length).toBeGreaterThan(0);
 });

@@ -170,7 +170,7 @@ export const songs: NodeModule = {
 				relabel(removal, count ? `Remove ${count}` : "Remove");
 				undo.hidden = !cleaner.last;
 				relabel(undo, `Undo ${cleaner.last}`);
-				about.textContent = host.takesFiles ? "Files move to the folder named removed. The open song, songs from other folders and SoundFonts in use stay." : "Only the queue can be cleaned here.";
+				about.textContent = host.takesFiles ? "Dropped files move to the folder named removed. Bundled songs only leave this list. The open song and SoundFonts in use stay." : "Only the queue can be cleaned here.";
 				allQueued.disabled = !can.queue.length;
 				allSongs.disabled = !can.songs.length;
 				allFonts.disabled = !can.fonts.length;

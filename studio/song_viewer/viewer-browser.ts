@@ -1049,7 +1049,6 @@ async function cleanUp(page: Page) {
 	await press("Clean up");
 	await until("each SoundFont says who needs it", async () => (await fontRow("used").innerText()).includes("in 1 song"));
 	assert(await songRow("b").isDisabled(), "the open song stays");
-	assert(await songRow("demo-kick").isDisabled(), "so does one from another folder");
 	assert(await fontRow("used").isDisabled(), "and a SoundFont that is needed");
 	await songRow("a").click();
 	await until("unless its songs go too", async () => await fontRow("used").isEnabled());
@@ -1062,6 +1061,12 @@ async function cleanUp(page: Page) {
 	assert.equal(hash(), "#b");
 	await press("Undo 1 song, 1 SoundFont");
 	await until("undo brings them back", async () => files() === before && (await songRow("a").count()) === 1 && (await lined()).join() === order);
+	await songRow("demo-kick").click();
+	await press("Remove 1");
+	await until("a bundled song can go too", async () => (await songRow("demo-kick").count()) === 0 && (await lined()).length === 3);
+	assert(readdirSync(dir).includes("demo-kick.kdl"), "but its file stays");
+	await press("Undo 1 song");
+	await until("and comes back", async () => (await songRow("demo-kick").count()) === 1 && (await lined()).join() === order);
 	await press("Tick all in the queue");
 	await press("Remove 4");
 	await until("the queue is empty", async () => (await lined()).length === 0);
