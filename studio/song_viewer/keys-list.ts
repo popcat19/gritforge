@@ -1,5 +1,6 @@
 // Purpose: show every key and mouse action in one list, opened with ? or the Keys button. LLM-built.
 
+import { button } from "./node_kit/button.ts";
 import type { KeyGroup } from "./node_kit/node.ts";
 
 export function installKeysList(groups: KeyGroup[]) {
@@ -19,9 +20,7 @@ export function installKeysList(groups: KeyGroup[]) {
 		part.append(name, table);
 		list.append(part);
 	}
-	const close = Object.assign(document.createElement("button"), { className: "button", type: "button", textContent: "Close" });
-	close.addEventListener("click", () => dialog.close());
-	dialog.append(heading, list, close);
+	dialog.append(heading, list, button("Close", () => dialog.close()));
 	dialog.addEventListener("click", (event) => event.target === dialog && dialog.close());
 	dialog.addEventListener("keydown", (event) => {
 		event.stopPropagation();

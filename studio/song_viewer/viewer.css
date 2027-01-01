@@ -63,10 +63,6 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 	padding: max(var(--spacing-px-0md), env(safe-area-inset-top)) var(--spacing-px-0md) 0;
 }
 #play { grid-area: play; }
-/* PMD has no stop icon. */
-#play[aria-label="Stop"] .icon { display: none; }
-#play[aria-label="Stop"]::before { content: ""; width: var(--sizing-px-0lg); height: var(--sizing-px-0lg); border-radius: 2px; background: currentColor; }
-#play[aria-label="Wait"] { opacity: 0.5; }
 #where { grid-area: where; }
 #where p, #hints { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #title { min-height: 15px; color: var(--base04); font-size: var(--font-px-0lg); }
@@ -76,16 +72,11 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 /* The bar stands still while the minutes count up. */
 #now, #total { flex: none; min-width: 4ch; }
 #now { text-align: right; }
-#scrub { appearance: none; flex: 1; min-width: 0; height: 28px; margin: 0; background: none; cursor: ew-resize; touch-action: none; }
-#scrub::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--base06) calc(var(--done, 0) * 100%), var(--base02) 0); }
-#scrub::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--base06) calc(var(--done, 0) * 100%), var(--base02) 0); }
-#scrub::-webkit-slider-thumb { appearance: none; width: 4px; height: 20px; margin-top: -6px; border: 0; border-radius: 2px; background: var(--base07); }
-#scrub::-moz-range-thumb { width: 4px; height: 20px; border: 0; border-radius: 2px; background: var(--base07); }
-#scrub:focus-visible { outline: 2px solid var(--base07); outline-offset: -2px; border-radius: 8px; }
-#tabs { grid-area: tabs; flex-wrap: nowrap; }
+#scrub { flex: 1; }
+#tabs { grid-area: tabs; }
 #tabs .button { flex: 1 1 auto; }
-#zooms { grid-area: zooms; flex-wrap: nowrap; }
-#loop { grid-area: loop; }
+#zooms { grid-area: zooms; width: max-content; }
+#loop { grid-area: loop; justify-self: start; }
 #overview { grid-area: overview; }
 #layout { grid-area: layout; }
 #follow { grid-area: follow; }
@@ -117,8 +108,8 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 #strip[data-overview] #pair { display: contents; }
 #strip[data-overview] #split { display: none; }
 
-@media (max-width: 359px) {
-	#bar { grid-template: "play where zooms zooms zooms" auto "progress progress progress progress progress" auto "tabs tabs tabs tabs tabs" auto "loop . follow overview keys" auto / auto minmax(0, 1fr) auto auto auto; }
+@media (max-width: 479px) {
+	#bar { grid-template: "play where zooms zooms zooms" auto "progress progress progress progress progress" auto "tabs tabs tabs tabs tabs" auto "loop loop follow overview keys" auto / auto minmax(0, 1fr) auto auto auto; }
 }
 @media (min-width: 640px) {
 	#bar { grid-template: "play where tabs zooms loop follow full layout overview keys" auto "progress progress progress progress progress progress progress progress progress progress" auto / auto minmax(0, 1fr) auto auto auto auto auto auto auto auto; }
@@ -130,7 +121,7 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 /* A phone on its side has little height to spare. */
 @media (max-height: 560px) {
 	#bar { padding-top: 4px; }
-	#full { grid-area: full; display: grid; place-items: center; }
+	#full { grid-area: full; display: inline-flex; }
 	#pair { grid-template: minmax(0, 1fr) / var(--shares); }
 	#split { width: var(--sizing-px-0lg); height: auto; cursor: col-resize; }
 	#split::before { inset: calc(50% - 32px) 4px; }
@@ -143,7 +134,7 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 }
 
 /* Panels as nodes on one canvas. Placed by node-canvas.ts. */
-.node-dots, .node-dock, .node-edge, .node-corner, .node-own, .node-close { display: none; }
+.node-dots, .node-dock, .node-edge, .node-corner, .node-own, .node-shut { display: none; }
 body:has(#strip[data-canvas]) #bar { display: none; }
 :root:not([data-input="gamepad"]) body:has(#strip[data-canvas]) #hints { display: none; }
 .node-tools { display: flex; align-items: center; gap: 4px; }
@@ -184,7 +175,7 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 #strip[data-canvas] section[data-closed] { display: none; }
 /* Only on the node in use, and as large as its title. */
 #strip[data-canvas] section[data-current] .node-own { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; zoom: var(--keep); cursor: default; }
-#strip[data-canvas] .node-close { display: grid; flex: none; place-items: center; zoom: var(--keep); margin-right: -8px; background: transparent; }
+#strip[data-canvas] .node-shut { display: flex; flex: none; zoom: var(--keep); margin-right: -12px; }
 #strip[data-canvas] .node-own > * { flex: none; }
 /* One row for all: what is edited gives way to the rest when it is narrow. */
 #strip[data-canvas] .node-own > .node-bar { flex: 0 1 auto; }

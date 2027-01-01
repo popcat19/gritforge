@@ -1,8 +1,9 @@
 // Purpose: the Sound node, which turns the knobs of the current track: its volume, its sound and each effect in order. LLM-built.
 
-import { sliderPair } from "pmd-base16/controls";
+import { disclosure, numberSlider } from "pmd-base16/controls";
 import type { KnobEdit } from "../../../../src/knob-edit.ts";
 import type { Knob, KnobGroup } from "../../../../src/knobs.ts";
+import { tip, tips } from "../../node_kit/button.ts";
 import type { NodeModule } from "../../node_kit/node.ts";
 import { stepOf } from "./knob-step.ts";
 import "./sound.css";
@@ -12,26 +13,29 @@ const TOGETHER_MS = 250;
 /** Presses from one end of a knob to the other. */
 const PRESSES = 50;
 
-type Row = { group: KnobGroup; knob: Knob; pair: ReturnType<typeof sliderPair>; value: number };
+/** ModIndex is Mod Index, so a narrow node breaks it between words. */
+const spaced = (label: string) => label.replace(/([a-z])([A-Z])/g, "$1 $2");
+
+type Row = { group: KnobGroup; knob: Knob; pair: ReturnType<typeof numberSlider>; unfold(): void; value: number };
 
 export const sound: NodeModule = {
 	id: "sound",
 	title: "Sound",
 	slot: "end",
-	least: { width: 240, height: 120 },
+	least: { width: 280, height: 120 },
 	keys: {
 		title: "Sound",
 		rows: [
 			{ keys: "↑ ↓", does: "Pick a knob" },
 			{ keys: "← →", does: "Turn it" },
 			{ keys: "[ ]", does: "Turn it a little" },
-			{ keys: "Double-click a slider", does: "Back to its usual value" },
+			{ keys: "Double-click a number", does: "Back to its usual value" },
 		],
 	},
 	mount(host) {
 		const { song } = host, stage = document.createElement("div");
 		stage.className = "sound-stage";
-		let rows: Row[] = [], shape = "", picked = -1, shown: readonly KnobGroup[] | undefined;
+		let rows: Row[] = [], untips: (() => void)[] = [], shape = "", picked = -1, shown: readonly KnobGroup[] | undefined;
 		let draft: { song: string; edit: KnobEdit } | undefined, timer = 0, press = Math.random();
 
 		function flush() {
@@ -50,33 +54,37 @@ export const sound: NodeModule = {
 		}
 		function build(groups: KnobGroup[]) {
 			for (const { pair } of rows) pair.destroy();
-			rows = [];
+			for (const untip of untips) untip();
+			[rows, untips] = [[], []];
 			stage.replaceChildren(...groups.map((group) => {
-				const made = document.createElement("details"), name = document.createElement("summary"), list = document.createElement("div");
+				const card = document.createElement("div"), list = document.createElement("div");
 				const open = host.setting(`sound-${group.part === "track" ? "track" : group.name}`, true);
-				made.open = open.value;
-				made.addEventListener("toggle", () => (open.value = made.open));
-				name.textContent = group.name;
-				if (group.about) name.title = group.about;
-				list.className = "settings-rows";
+				const fold = disclosure(group.name, list, { open: open.value, onToggle: (next) => (open.value = next) });
+				const unfold = () => fold.setOpen((open.value = true));
+				if (group.about) untips.push(tip(fold.header, group.about));
+				card.className = "card-panel-card";
+				list.classList.add("settings-rows");
 				for (const knob of group.knobs) {
-					const row: Row = { group, knob, value: knob.value, pair: sliderPair(knob.label, { ...knob, step: stepOf(knob) }, { bipolar: knob.min < 0, disabled: !song.edits, onValue: (value) => turned(row, value) }) };
+					const row: Row = { group, knob, unfold, value: knob.value, pair: numberSlider(spaced(knob.label), { ...knob, step: stepOf(knob) }, { bipolar: knob.min < 0, disabled: !song.edits, tooltip: tips(), onValue: (value) => turned(row, value) }) };
 					row.pair.setSilent(knob.value);
+					// PMD outlines a row of settings around what is picked in it.
+					row.pair.root.classList.add("control-row");
 					rows.push(row);
 					list.append(row.pair.root);
 				}
 				if (!group.knobs.length) list.append(Object.assign(document.createElement("p"), { textContent: song.picture.tracks[song.track]?.silent ? "Not installed here, so this track is silent" : "No knobs" }));
-				made.append(name, list);
-				return made;
+				card.append(fold.header, list);
+				return card;
 			}));
 		}
 		function pick(next: number) {
-			rows[picked]?.pair.root.removeAttribute("data-gamepad-focus");
+			rows[picked]?.pair.box.removeAttribute("data-gamepad-focus");
 			picked = Math.max(0, Math.min(rows.length - 1, next));
-			const root = rows[picked]?.pair.root, fold = root?.closest("details");
-			if (!root || !fold) return;
-			fold.open = true;
-			root.toggleAttribute("data-gamepad-focus", true);
+			const row = rows[picked];
+			if (!row) return;
+			const { root, box } = row.pair;
+			row.unfold();
+			box.toggleAttribute("data-gamepad-focus", true);
 			// scrollIntoView would drag the page along too.
 			const scale = stage.getBoundingClientRect().width / stage.offsetWidth || 1, top = (root.getBoundingClientRect().top - stage.getBoundingClientRect().top) / scale;
 			if (top < 0) stage.scrollTop += top;
@@ -121,7 +129,7 @@ export const sound: NodeModule = {
 				const values = groups.flatMap((group) => group.knobs.map((knob) => knob.value));
 				rows.forEach((row, i) => {
 					// What is being turned is ahead of what is saved.
-					if (row.pair.rail.dataset.dragging || (draft?.edit.id === row.knob.id && draft.edit.part === row.group.part)) return;
+					if (row.pair.root.dataset.dragging || (draft?.edit.id === row.knob.id && draft.edit.part === row.group.part)) return;
 					row.pair.setSilent((row.value = values[i]!));
 				});
 			},

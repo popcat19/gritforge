@@ -9,7 +9,7 @@ import { type InputKind, installInput } from "./input.ts";
 import { installKeysList } from "./keys-list.ts";
 import { FRAMES_PER_SECOND, SOUND_FACTS } from "./loudness.ts";
 import { installNodes } from "./node-canvas.ts";
-import { button, filledIcon, icon, iconButton } from "./node_kit/button.ts";
+import { button, filledIcon, glyph, icon, iconButton, relabel, tip } from "./node_kit/button.ts";
 import { withNote } from "./node_kit/draft-note.ts";
 import type { Choice, Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState, SoundFonts } from "./node_kit/node.ts";
 import { barBeat, colors, pitchName, type Span } from "./node_kit/paint.ts";
@@ -164,7 +164,11 @@ function paint(now: number) {
 	];
 	set(get("#place"), parts.filter(Boolean).join(" · "));
 	set(get("#title"), soundProblem || [said ?? state.id, line && `line ${line}`, heard >= 0 && heard !== version && "making the new sound"].filter(Boolean).join(" · "));
-	get("#play").ariaLabel = playWhenReady ? "Wait" : player.paused ? "Play" : "Stop";
+	const act = playWhenReady ? "Wait" : player.paused ? "Play" : "Pause", made = get("#play");
+	if (made.ariaLabel !== act || !made.firstChild) {
+		made.ariaLabel = act;
+		made.replaceChildren(filledIcon(act === "Play" ? "play" : "pause"));
+	}
 }
 
 function set(element: Element, text: string) {
@@ -232,7 +236,7 @@ function showLoop() {
 	const { value } = looping;
 	// A queue with nothing else in it goes round like a song, without a gap.
 	player.loop = value === "on" || (value === "queue" && queue.songs.every((id) => id === open));
-	set(get("#loop"), `Loop ${value}`);
+	relabel(get("#loop"), `Loop ${value}`);
 	get("#loop").ariaPressed = String(value !== "off");
 	get<HTMLButtonElement>("#skip").disabled = !step(queue, value !== "off");
 }
@@ -491,7 +495,7 @@ async function play(on = false) {
 /** Says what Fit does in the current node now. */
 function showFit() {
 	const fit = panelOf(panel).node.fit?.(), made = get<HTMLButtonElement>("#zooms .fit");
-	set(made, `Fit ${fit ?? "off"}`);
+	relabel(made, `Fit ${fit ?? "off"}`);
 	made.ariaPressed = String(!!fit && fit !== "off");
 	made.disabled = !fit;
 }
@@ -833,7 +837,12 @@ for (const { id, section } of panels) section.addEventListener("click", () => {
 	panel = id;
 	setOverview(false);
 });
-get("#play").append(filledIcon("play"));
+tip(get("#play"), "Play or pause (Space)");
+tip(get("#skip"), "Next song in the queue (N)");
+tip(get("#loop"), "Loop the song, nothing or the queue (L)");
+tip(get("#follow"), "Keep the place in the middle while playing (F).");
+tip(get("#layout"), "Panels as nodes on one canvas (C)");
+tip(get("#keys-button"), "Every key and mouse action (?)");
 get("#play").addEventListener("click", () => play());
 get("#problem button").addEventListener("click", () => {
 	hiddenProblem = get("#problem p").textContent!;
@@ -876,7 +885,7 @@ get("#full").addEventListener("click", () => {
 document.addEventListener("fullscreenchange", () => get("#full").setAttribute("aria-pressed", String(!!document.fullscreenElement)));
 get("#loop").addEventListener("click", commands.loop!);
 showLoop();
-get("#skip").append(iconButton("M3 3l7 5-7 5zM13 3v10", () => {}, "", "").firstChild!);
+get("#skip").append(glyph("skip"));
 get("#skip").addEventListener("click", skip);
 get("#follow").addEventListener("click", commands.follow!);
 setFollow(following);
@@ -885,7 +894,7 @@ get("#keys-button").addEventListener("click", commands.keys!);
 get("#layout").addEventListener("click", commands.canvas!);
 roomy.addEventListener("change", setLayout);
 setLayout();
-for (const [glyph, name, command, key] of [["minus", "Zoom out", "less", "-"], ["plus", "Zoom in", "more", "+"]] as const) get("#zooms").append(iconButton(icon(glyph), () => commandNamed(command)?.(), name, `${name} (${key})`));
+for (const [sign, name, command, key] of [["minus", "Zoom out", "less", "-"], ["plus", "Zoom in", "more", "+"]] as const) get("#zooms").append(iconButton(icon(sign), () => commandNamed(command)?.(), name, `${name} (${key})`));
 {
 	const fit = button("Fit off", () => commandNamed("fit")?.(), undefined, "Keeps the rows in use in view, then all of them, then neither (K)\nRemembered. Zooming the rows yourself turns it off.");
 	fit.classList.add("fit");

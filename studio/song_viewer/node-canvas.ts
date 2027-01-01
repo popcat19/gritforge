@@ -1,6 +1,6 @@
 // Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas. Ported from JukeBox-Exp's node canvas. LLM-built.
 
-import { button, iconButton } from "./node_kit/button.ts";
+import { button, glyph, icon, iconButton, tip } from "./node_kit/button.ts";
 import { beside, type Boxes, bounds, type Camera, fill, frame, inside, type Place, readSaved, resize, type Scales, scaleNode, type Sides, tidy, zoomAt } from "./node-view.ts";
 
 const STORED = "arrangement", FOCUSED = "focused", OPEN = "open-nodes";
@@ -60,8 +60,8 @@ export function installNodes({ stage, sections, titles, places: everyPlace, extr
 	refreshNodes();
 	const views = make("div", "node-views");
 	views.append(
-		iconButton("M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4", () => all(), "Show every node", "Show every node (O)"),
-		iconButton("M2 2h7v7H2zM2 12h7v2H2zM12 2h2v12h-2z", () => arrange(), "Tidy", "Tidy: put every node back in its place (T)"),
+		iconButton(icon("maximize"), () => all(), "Show every node", "Show every node (O)"),
+		iconButton(glyph("tidy"), () => arrange(), "Tidy", "Tidy: put every node back in its place (T)"),
 		...extras,
 	);
 	dock.append(switches, views);
@@ -70,12 +70,14 @@ export function installNodes({ stage, sections, titles, places: everyPlace, extr
 	/** Where each node's own controls go. */
 	const own: Record<string, HTMLElement> = {};
 	for (const id of NODES) {
-		const header = sections[id]!.querySelector("header")!, shut = iconButton("M4 4l8 8M12 4l-8 8", () => close(id), `Close ${titles[id]}`, `Close. ${titles[id]} in the dock brings it back.`);
-		header.title = "Drag to move. Double-click to go there.\nAlt+drag anywhere on a node moves it, Alt+right-drag resizes it.";
+		const header = sections[id]!.querySelector("header")!, shut = make("div", "node-shut on-surface"), corner = make("div", "node-corner");
+		// Only after a rest, because the pointer crosses title bars all the time.
+		tip(header, "\nDrag to move\nDouble-click to go there\nAlt+drag anywhere moves\nAlt+right-drag resizes");
+		tip(corner, "\nDrag to resize");
 		own[id] = make("div", "node-own on-surface");
-		shut.classList.add("node-close");
+		shut.append(iconButton(icon("close"), () => close(id), `Close ${titles[id]}`, `Close\n${titles[id]} in the dock brings it back`));
 		header.append(own[id], shut);
-		sections[id]!.append(make("div", "node-edge"), Object.assign(make("div", "node-corner"), { title: "Drag to resize" }));
+		sections[id]!.append(make("div", "node-edge"), corner);
 	}
 
 	const view = () => ({ width: stage.clientWidth, height: Math.max(1, dock.offsetTop) });

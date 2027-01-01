@@ -1,8 +1,9 @@
 // Purpose: show the picked note and bend point as numbers that can be typed, next to what a drag does. LLM-built.
 
+import { field as pmdField } from "pmd-base16/controls";
 import { PPQ } from "../../../../src/kernel.ts";
 import type { Tone } from "../../../../src/tone.ts";
-import { button } from "../../node_kit/button.ts";
+import { button, tip } from "../../node_kit/button.ts";
 import { bendStep, movePoint, toneStep } from "./bend-drag.ts";
 import { stepOf } from "./note-drag.ts";
 import type { Picked } from "./note-pick.ts";
@@ -43,11 +44,11 @@ export function createNoteFields({ now, change, nameOf, idle, addBend, remove }:
 	bar.ariaLabel = "Picked note";
 
 	function field(label: string, title: string, show: (picked: Picked) => string, read: (text: string) => number | undefined, value: (picked: Picked) => number, step: number, set: (picked: Picked, value: number) => void): Field {
-		const shell = document.createElement("label"), name = document.createElement("span"), input = document.createElement("input");
-		shell.className = "input-shell numeric";
-		shell.title = `${title}\nEnter to set, ↑ ↓ to step`;
-		name.textContent = label;
-		Object.assign(input, { type: "text", autocomplete: "off", spellcheck: false });
+		const shell = document.createElement("div"), { input, label: name, shell: box } = pmdField(label, "text", "");
+		shell.className = "note-field";
+		box.classList.add("numeric");
+		tip(shell, `${title}\nEnter to set\n↑ ↓ to step`);
+		Object.assign(input, { autocomplete: "off", spellcheck: false });
 		const reset = () => {
 			const picked = now();
 			delete input.dataset.typed;
@@ -75,7 +76,7 @@ export function createNoteFields({ now, change, nameOf, idle, addBend, remove }:
 				input.blur();
 			}
 		});
-		shell.append(name, input);
+		shell.append(name, box);
 		return { shell, input, show };
 	}
 	const bend = (picked: Picked, at: number, to: number) => change(picked.tone, movePoint(picked.points, picked.tone.length, picked.point, { at, to }, picked.tone.pitch));

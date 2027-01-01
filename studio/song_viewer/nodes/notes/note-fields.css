@@ -1,8 +1,6 @@
-/* Purpose: Lay out the numbers of the picked note. LLM-built. */
+/* Purpose: Place the numbers of the picked note in one row. LLM-built. */
 
-.note-fields { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 28px; overflow-x: auto; scrollbar-width: none; }
+.note-fields { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; overflow-x: auto; scrollbar-width: none; }
 .note-fields > * { flex: none; }
+.note-field { display: flex; align-items: center; gap: 4px; }
 .note-fields p { padding-left: 8px; color: var(--base04); font-size: 12px; white-space: nowrap; }
-.note-fields .input-shell { gap: 0; min-width: 0; min-height: 28px; padding-block: 0; font-size: 12px; }
-.note-fields .input-shell span { padding-left: 4px; color: var(--base04); }
-.note-fields .input-shell input { width: 48px; field-sizing: fixed; }

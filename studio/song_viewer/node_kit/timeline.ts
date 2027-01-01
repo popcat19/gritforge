@@ -2,7 +2,7 @@
 
 import { PPQ } from "../../../src/kernel.ts";
 import { BAR } from "../picture.ts";
-import { button } from "./button.ts";
+import { button, relabel } from "./button.ts";
 import { type Gestures, installGestures } from "./gestures.ts";
 import { type Commands, type Fit, FITS, type Host } from "./node.ts";
 import { type Area, type Down, RULER, type Span } from "./paint.ts";
@@ -111,7 +111,7 @@ export function createTimeline(host: Host, { name, span, area: areaFor, rows, sh
 			host.redraw();
 		},
 	});
-	const here = button("", () => host.bringBack(span));
+	const here = button("bar 1", () => host.bringBack(span));
 	here.classList.add("here");
 	stage.append(here);
 
@@ -181,7 +181,7 @@ export function createTimeline(host: Host, { name, span, area: areaFor, rows, sh
 			here.hidden = shown || host.small;
 			here.toggleAttribute("data-before", before);
 			const bar = `bar ${Math.floor(song.tick / BAR) + 1}`, text = before ? `← ${bar}` : `${bar} →`;
-			if (here.textContent !== text) here.textContent = text;
+			relabel(here, text);
 		},
 	};
 }

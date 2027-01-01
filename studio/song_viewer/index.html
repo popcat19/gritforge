@@ -23,24 +23,23 @@
 </head>
 <body>
 	<nav id="bar" aria-label="Playback and panels">
-		<button class="button icon-only primary" id="play" type="button" aria-label="Play" title="Play or pause (Space)"></button>
+		<button class="button icon-only primary" id="play" type="button" aria-label="Play"></button>
 		<div id="where"><p id="title"></p><p id="place" role="status"></p></div>
 		<div id="progress" role="group" aria-label="Time in the song">
 			<span id="now">0:00</span>
-			<input id="scrub" type="range" min="0" max="1" value="0" step="1" aria-label="Place in the song">
 			<span id="total">0:00</span>
-			<button class="button icon-only" id="skip" type="button" aria-label="Next song" title="Next song in the queue (N)"></button>
+			<button class="button icon-only" id="skip" type="button" aria-label="Next song"></button>
 		</div>
 		<div class="joined" id="tabs"></div>
 		<div class="joined" id="zooms"></div>
-		<button class="button" id="loop" type="button" title="Loop the song, nothing or the queue (L)">Loop on</button>
-		<button class="button" id="follow" type="button" title="Keep the place in the middle while playing (F).">Follow</button>
-		<button class="button" id="full" type="button" hidden>Full</button>
-		<button class="button" id="layout" type="button" title="Panels as nodes on one canvas (C)" hidden>Canvas</button>
-		<button class="button" id="overview" type="button">All</button>
-		<button class="button" id="keys-button" type="button" title="Every key and mouse action (?)">Keys</button>
+		<button class="button" id="loop" type="button"><span class="button-label">Loop on</span></button>
+		<button class="button" id="follow" type="button"><span class="button-label">Follow</span></button>
+		<button class="button" id="full" type="button" hidden><span class="button-label">Full</span></button>
+		<button class="button" id="layout" type="button" hidden><span class="button-label">Canvas</span></button>
+		<button class="button" id="overview" type="button"><span class="button-label">All</span></button>
+		<button class="button" id="keys-button" type="button"><span class="button-label">Keys</span></button>
 	</nav>
-	<div id="problem" role="alert" hidden><p></p><button class="button" type="button">Hide</button></div>
+	<div id="problem" role="alert" hidden><p></p><button class="button" type="button"><span class="button-label">Hide</span></button></div>
 	<main id="strip"></main>
 	<p id="hints"></p>
 	<div id="drop" hidden><p>Drop to open</p></div>

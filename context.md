@@ -168,7 +168,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/index.html`: Purpose: panels and bar of the song viewer.
 - `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as a strip that stops on one full panel at a time, or as nodes on a canvas.
 - `studio/song_viewer/viewer.ts`: Purpose: hold the open song, play it, save its edits, and give every node in nodes/ what it asks for.
-- `studio/song_viewer/node_kit/button.ts`: Purpose: make a button of the page's look.
+- `studio/song_viewer/node_kit/button.ts`: Purpose: make PMD buttons, icons and tooltips, so no node styles its own.
 - `studio/song_viewer/node_kit/draft-note.test.ts`: Purpose: check that a note edit shows everywhere its clip plays.
 - `studio/song_viewer/node_kit/draft-note.ts`: Purpose: show a note edit in a picture of the song before the server has saved it.
 - `studio/song_viewer/node_kit/gestures.ts`: Purpose: turn fingers, mouse and wheel on a panel into taps, scrolling, zooming and scrubbing.
@@ -216,7 +216,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.
 - `studio/song_viewer/player.ts`: Purpose: play a song's sound, let it ring out over its end, and on pause stop it and let a reverb of its last moments ring on.
 - `studio/song_viewer/player.test.ts`: Purpose: check when a song's ending is heard and when it is taken back, with a pretend sound card that only keeps time.
-- `studio/song_viewer/progress.ts`: Purpose: show the time in the song and let a bar move it.
+- `studio/song_viewer/progress.ts`: Purpose: show the time in the song and let a PMD slider move it.
 - `studio/song_viewer/progress.test.ts`: Purpose: check how a time in a song is written.
 - `studio/song_viewer/song-queue.ts`: Purpose: the songs to play after this one, in the order they were added or mixed.
 - `studio/song_viewer/song-queue.test.ts`: Purpose: check the order in which queued songs play.

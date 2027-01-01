@@ -1,13 +1,4 @@
-/* Purpose: Lay out the knobs of the Sound node. LLM-built. */
+/* Purpose: Stack the cards of the Sound node. LLM-built. */
 
-.stage.sound-stage { display: grid; align-content: start; gap: 8px; padding: var(--pad, 0); overflow: hidden auto; background: none; }
-.sound-stage details { min-width: 0; padding: 4px; border-radius: 16px; outline: 2px solid var(--base02); outline-offset: -2px; }
-.sound-stage summary { min-height: 28px; padding: 4px 12px; color: var(--base06); font-size: 12px; font-weight: 600; line-height: 20px; cursor: pointer; }
-.sound-stage .settings-rows { --settings-control-width: 150px; }
-.sound-stage p { padding: 4px 12px 8px; color: var(--base04); font-size: 12px; }
-/* Too narrow for a name beside its slider, so the name goes above it. */
-.sound-stage { container-type: inline-size; }
-@container (max-width: 259px) {
-	.sound-stage .settings-rows > .slider-pair > .field { flex-wrap: wrap; row-gap: 0; }
-	.sound-stage .settings-rows > .slider-pair .slider-caption { flex: 1 0 100%; }
-}
+.sound-stage { display: grid; align-content: start; gap: 8px; padding: var(--pad, 0); overflow: hidden auto; }
+.sound-stage p { padding: 4px; color: var(--base04); }

@@ -1,16 +1,12 @@
-/* Purpose: Lay out the queue and the list of songs. LLM-built. */
+/* Purpose: Place the queue and the lists of songs and SoundFonts. LLM-built. */
 
-.stage.songs-stage { padding: var(--pad, 0); overflow-y: auto; background: none; }
+.songs-stage { display: grid; align-content: start; gap: 8px; padding: var(--pad, 0); overflow: hidden auto; }
 .songs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .songs-row > .button { flex: 1 1 auto; }
-.songs-row h3 { flex: 1 1 100%; margin: 0; padding: 4px 8px; color: var(--base06); font-size: 12px; font-weight: 600; }
-.songs-queue { margin-block: 8px; padding: 4px; border-radius: 16px; outline: 2px solid var(--base02); outline-offset: -2px; }
+.songs-row h3 { flex: 1 1 100%; margin: 0; padding: 4px; }
 .songs-lined, .songs-list, .songs-fontlist { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.songs-lined:not(:empty) { margin-top: 8px; }
+.songs-lined:not(:empty), .songs-fontlist { margin-top: 4px; }
 .songs-list, .songs-fontlist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
-.songs-stage li { display: flex; gap: 4px; min-width: 0; }
-.songs-stage li > .icon-only { flex: none; }
-.button.songs-name { flex: 1; min-width: 0; justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
-.songs-notice { padding: 12px 8px; color: var(--base04); }
-.songs-fonts { margin-top: 8px; padding: 4px; border-radius: 16px; outline: 2px solid var(--base02); outline-offset: -2px; }
-.songs-fonts summary { padding: 4px 8px; color: var(--base06); font-size: 12px; font-weight: 600; line-height: 20px; cursor: pointer; overflow-wrap: anywhere; }
+.songs-stage li { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.songs-name { flex: 1 1 0; width: auto; min-width: 0; }
+.songs-notice { padding: 4px; color: var(--base04); }

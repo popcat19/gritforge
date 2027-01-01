@@ -1,20 +1,53 @@
-// Purpose: make a button of the page's look. LLM-built.
+// Purpose: make PMD buttons, icons and tooltips, so no node styles its own. LLM-built.
+
+import { icon, button as pmdButton, tooltip } from "pmd-base16/controls";
 
 export { filledIcon, icon } from "pmd-base16/controls";
 
-export function button(text: string, press: () => void, name?: string, title?: string): HTMLButtonElement {
-	const made = Object.assign(document.createElement("button"), { className: "button", type: "button", textContent: text });
-	if (name) made.ariaLabel = name;
-	if (title) made.title = title;
-	made.addEventListener("click", press);
-	return made;
+let bubble: ReturnType<typeof tooltip> | undefined;
+/** The one tooltip of the page. */
+export const tips = () => (bubble ??= tooltip());
+/** The first line shows at once, the rest after a moment. An empty first line waits too. Gives back what takes it away. */
+export function tip(node: HTMLElement, title: string): () => void {
+	const [text = "", ...lines] = title.split("\n");
+	return tips().attach(node, { text: () => text, detail: () => (lines.length ? { lines } : null) });
 }
 
-/** With a PMD icon in place of text, or a line drawing on a field of 16 by 16 where PMD has none. */
-export function iconButton(glyph: SVGSVGElement | string, press: () => void, name: string, title: string): HTMLButtonElement {
-	const made = button("", press, name, title);
-	made.classList.add("icon-only");
-	if (typeof glyph === "string") made.innerHTML = `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="${glyph}"/></svg>`;
-	else made.append(glyph);
+export function button(text: string, press: () => void, name?: string, title?: string): HTMLButtonElement {
+	const made = pmdButton(text, press, false, name ? { ariaLabel: name } : {});
+	if (title) tip(made, title);
+	return made;
+}
+/** Changes the words on a button that was made with some. */
+export function relabel(made: HTMLElement, text: string) {
+	const label = made.querySelector(".button-label")!;
+	if (label.textContent !== text) label.textContent = text;
+}
+
+/** Drawings PMD lacks, on its field of 24 by 24. */
+const GLYPHS = {
+	redo: "M15 14l4-4-4-4M19 10H8a4 4 0 1 0 0 8h1",
+	pencil: "M4 20h4L18.5 9.5a2.83 2.83 0 1 0-4-4L4 16v4M13.5 6.5l4 4",
+	sound: "M4 10v4M8 6v12M12 3v18M16 8v8M20 10v4",
+	ghost: "M5 11a7 7 0 0 1 14 0v7a1.78 1.78 0 0 1-3.1 1.4 1.65 1.65 0 0 0-2.6 0 1.65 1.65 0 0 1-2.6 0 1.65 1.65 0 0 0-2.6 0A1.78 1.78 0 0 1 5 18zM10 10h.01M14 10h.01",
+	skip: "M5 4l10 8-10 8zM19 5v14",
+	tidy: "M4 4h6v8H4zM4 16h6v4H4zM14 12h6v8h-6zM14 4h6v4h-6z",
+};
+export function glyph(name: keyof typeof GLYPHS): SVGSVGElement {
+	const made = icon("plus");
+	made.querySelector("path")!.setAttribute("d", GLYPHS[name]);
+	return made;
+}
+export function iconButton(picture: SVGSVGElement, press: () => void, name: string, title?: string): HTMLButtonElement {
+	const made = pmdButton("", press, false, { ariaLabel: name, iconOnly: true });
+	made.append(picture);
+	if (title) tip(made, title);
+	return made;
+}
+/** One of a list of names: PMD's menu option, outside of a menu. */
+export function option(text: string, press: () => void, name?: string): HTMLButtonElement {
+	const made = Object.assign(document.createElement("button"), { className: "dropdown-option", type: "button", textContent: text });
+	if (name) made.ariaLabel = name;
+	made.addEventListener("click", press);
 	return made;
 }

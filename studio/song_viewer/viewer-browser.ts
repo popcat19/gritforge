@@ -1,7 +1,7 @@
 // Purpose: use the song viewer by keyboard, simulated gamepad and touch in Chromium, on a copy of two demo songs. LLM-built.
 
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page, type Route } from "playwright-core";
@@ -129,7 +129,7 @@ async function ending(page: Page) {
 	await nearEnd();
 	await page.keyboard.press("Space");
 	await placeHas(page, "bar 1.");
-	assert.equal(await label(), "Stop", "a looping song plays on from the start");
+	assert.equal(await label(), "Pause", "a looping song plays on from the start");
 	await page.keyboard.press("Space");
 	await page.keyboard.press("l");
 	assert.equal(await page.locator("#loop").innerText(), "Loop off");
@@ -139,7 +139,7 @@ async function ending(page: Page) {
 	await until("it stopped at the end", async () => (await label()) === "Play");
 	await page.keyboard.press("Space");
 	await placeHas(page, "bar 1.3");
-	assert.equal(await label(), "Stop", "Play after the end starts over");
+	assert.equal(await label(), "Pause", "Play after the end starts over");
 	await page.keyboard.press("Space");
 	await page.keyboard.press("l");
 	await page.keyboard.press("l");
@@ -201,11 +201,11 @@ async function gamepad(page: Page) {
 	await press(DOWN!);
 	await press(A!);
 	await panelIs(page, "song");
-	await placeHas(page, "Kick");
+	await until("the other song opens on its melody, not its drum", async () => new URL(page.url()).hash === "#demo-kick" && (await place(page)).split(" · ")[1] === "Bass");
 	await soundReady(page);
 	assert.match(await page.locator("#hints").innerText(), /Start play/);
 	await press(START!);
-	await until("Start plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop");
+	await until("Start plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Pause");
 	await placeHas(page, "bar 2");
 	await press(START!);
 	await until("Start stops", async () => (await page.locator("#play").getAttribute("aria-label")) === "Play");
@@ -371,7 +371,7 @@ async function touch(page: Page) {
 	await page.touchscreen.tap(canvas.x + canvas.width * 0.8, canvas.y + 14);
 	await until("a tap on the bar numbers moves the place", async () => !(await place(page)).includes("bar 1.1"));
 	await page.locator("#play").tap();
-	await until("Play plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop");
+	await until("Play plays", async () => (await page.locator("#play").getAttribute("aria-label")) === "Pause");
 	await page.locator("#play").tap();
 	await choosing(page);
 	await ghosts(page);
@@ -516,7 +516,7 @@ async function canvas(page: Page) {
 	assert.equal(await switched.getAttribute("aria-pressed"), "false", "one press in the dock closes a node");
 	await switched.click();
 	await page.locator("#songs").waitFor();
-	const playing = async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop";
+	const playing = async () => (await page.locator("#play").getAttribute("aria-label")) === "Pause";
 	await soundReady(page);
 	await page.keyboard.press("Space");
 	await until("Space plays after a click in the dock", playing);
@@ -643,7 +643,7 @@ async function drops(page: Page) {
 
 /** Time, the bar that moves it, a Fit that stays, and songs one after another. */
 async function listening(page: Page) {
-	const text = (id: string) => page.locator(id).innerText(), hash = () => new URL(page.url()).hash, playing = async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop";
+	const text = (id: string) => page.locator(id).innerText(), hash = () => new URL(page.url()).hash, playing = async () => (await page.locator("#play").getAttribute("aria-label")) === "Pause";
 	await soundReady(page);
 	assert.deepEqual([await text("#now"), await text("#total")], ["0:00", "0:06"]);
 	const bar = (await page.locator("#scrub").boundingBox())!, along = (share: number) => bar.x + bar.width * share, middle = bar.y + bar.height / 2;
@@ -799,7 +799,7 @@ async function bendNotes(page: Page) {
 		await page.mouse.click(x(120), row);
 		await page.keyboard.up("Control");
 	};
-	const field = (name: string) => page.locator(".note-fields label", { hasText: name }).locator("input");
+	const field = (name: string) => page.locator(".note-fields").getByLabel(name, { exact: true });
 
 	await pickNote();
 	assert.equal(now(), text, "a click with Ctrl only picks");
@@ -859,15 +859,49 @@ async function bendNotes(page: Page) {
 	await undo();
 }
 
+/** PMD parts are only placed here, never styled again, and nothing PMD has is made by hand. */
+async function pure(page: Page) {
+	const pmd = ["src/ts/playground/controls.css", "dist/atom-tokens.css"].map((f) => readFileSync(join(root, "node_modules/pmd-base16", f), "utf8")).join("\n");
+	const own = readdirSync(import.meta.dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".css")).map((f) => readFileSync(join(import.meta.dir, f), "utf8").replace(/@import[^;]*;/g, "")).join("\n");
+	const wrong = () => page.evaluate(([pmd, own]) => {
+		const places = /^(position|inset.*|top|left|right|bottom|grid-(area|row|column).*|flex-(grow|shrink|basis)|order|align-self|justify-self|margin.*|z-index|(min-|max-)?width|display|visibility|box-sizing)$/;
+		const parts = new Set([...pmd!.matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]!)), names = new Set([...pmd!.matchAll(/--[\w-]+/g)].map((m) => m[0]));
+		// Says what a button lies on, and looks like nothing itself.
+		parts.delete("on-surface");
+		const isPart = (n: Element) => [...n.classList].some((c) => parts.has(c)), sheet = new CSSStyleSheet(), out: string[] = [];
+		sheet.replaceSync(own!);
+		const read = (rules: CSSRuleList) => {
+			for (const rule of rules) {
+				if (rule instanceof CSSStyleRule) {
+					const styles = [...rule.style], hit = [...document.querySelectorAll(rule.selectorText.replace(/::[\w-]+/g, ""))].some(isPart);
+					for (const style of styles) if (names.has(style) || (hit && !places.test(style))) out.push(`${rule.selectorText} sets ${style}`);
+				} else if ("cssRules" in rule) read(rule.cssRules as CSSRuleList);
+			}
+		};
+		read(sheet.cssRules);
+		for (const n of document.querySelectorAll("[title], details, select, input[type=range], button:not(.button, .dropdown-option, .disclosure, .number-slider-step)")) out.push(`by hand: ${n.outerHTML.slice(0, 90)}`);
+		return out;
+	}, [pmd, own]);
+	assert.deepEqual(await wrong(), []);
+	for (const name of ["Songs", "Spectrum"]) await toNode(page, name);
+	await toNode(page, "Notes");
+	assert.deepEqual(await wrong(), [], "with every node open");
+	await page.locator("#loop").hover();
+	await until("a tooltip shows at once", () => page.locator(".tooltip", { hasText: "Loop the song" }).isVisible());
+	if (shots) await page.screenshot({ path: `${shots}/pure.png` });
+	await page.locator("#notes header h2").hover();
+	await until("a title bar says how to move it after a rest", () => page.locator(".tooltip", { hasText: "Drag to move" }).isVisible());
+}
+
 /** The knobs of a track, turned by drag, by number and by keys. */
 async function turnKnobs(page: Page) {
 	const text = readFileSync(file, "utf8"), now = () => readFileSync(file, "utf8");
 	const saved = (what: string, wanted: string) => until(what, async () => now() === wanted && (await page.locator("#strip").getAttribute("aria-busy")) === "false");
-	const knob = (group: string, name: string) => page.locator("#sound details", { hasText: group }).locator(".slider-pair", { hasText: name });
+	const knob = (group: string, name: string) => page.locator("#sound .card-panel-card", { hasText: group }).locator(".number-slider", { hasText: name });
 	const sound = () => page.evaluate(() => performance.getEntriesByType("resource").filter((e) => /\/seconds\//.test(e.name)).length);
 	const voice = /^.*voice "fm-ratio".*$/m.exec(text)![0], at = Number(/modIndex=([\d.]+)/.exec(voice)?.[1] ?? 2);
 	const turned = (to: number) => text.replace(voice, /modIndex=/.test(voice) ? voice.replace(/modIndex=[\d.]+/, `modIndex=${to}`) : voice.replace(/("fm-ratio"(?: \w+=[\d.]+)*)/, `$1 modIndex=${to}`));
-	const index = knob("fm-ratio", "ModIndex").getByRole("spinbutton"), before = await sound();
+	const index = knob("fm-ratio", "Mod Index").getByRole("spinbutton"), before = await sound();
 	assert.equal(Number(await index.inputValue()), at);
 	await index.fill("7.5");
 	await index.press("Enter");
@@ -878,7 +912,7 @@ async function turnKnobs(page: Page) {
 	await page.keyboard.press("Control+z");
 	await saved("undo", text);
 	await until("the knob goes back too", async () => Number(await index.inputValue()) === at);
-	const rail = (await knob("fm-ratio", "ModIndex").getByRole("slider").boundingBox())!, middle = rail.y + rail.height / 2;
+	const rail = (await knob("fm-ratio", "Mod Index").locator(".number-slider-track").boundingBox())!, middle = rail.y + rail.height / 2;
 	await page.mouse.move(rail.x + 4, middle);
 	await page.mouse.down();
 	await page.mouse.move(rail.x + rail.width / 2, middle, { steps: 6 });
@@ -1049,7 +1083,7 @@ async function pausing(page: Page) {
 	await page.waitForTimeout(200);
 	assert.equal(await place(page), waits, "the place stays where it was paused");
 	await page.locator("#play").click();
-	await until("it goes on", async () => (await loud()) > 0.01 && (await label()) === "Stop");
+	await until("it goes on", async () => (await loud()) > 0.01 && (await label()) === "Pause");
 	for (let i = 0; i < 3; i++) await page.locator("#play").click();
 	await page.waitForTimeout(2800);
 	assert.equal(await label(), "Play");
@@ -1122,6 +1156,7 @@ const SETUPS: Setup[] = [
 	["canvas follow", { width: 1280, height: 720 }, follow],
 	["canvas first play", { width: 1280, height: 720 }, firstPlay],
 	["canvas edit bends", { width: 1280, height: 720 }, bendNotes],
+	["canvas edit pure parts", { width: 1600, height: 900 }, pure],
 	["canvas edit knobs", { width: 1280, height: 720 }, turnKnobs],
 	["canvas hear keys", { width: 1280, height: 720 }, hearKeys],
 	["canvas drops of sound banks", { width: 1280, height: 720 }, swapFont],

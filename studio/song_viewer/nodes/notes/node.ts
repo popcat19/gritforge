@@ -1,7 +1,7 @@
 // Purpose: the Notes node, a piano roll that shows, draws and plays the notes of one track. LLM-built.
 
 import type { NoteEdit } from "../../../../src/note-edit.ts";
-import { button, iconButton } from "../../node_kit/button.ts";
+import { glyph, iconButton } from "../../node_kit/button.ts";
 import { withNote } from "../../node_kit/draft-note.ts";
 import type { Commands, NodeModule } from "../../node_kit/node.ts";
 import { barBeat, noteArea, pitchName, pitchRange, RULER } from "../../node_kit/paint.ts";
@@ -118,9 +118,9 @@ export const notes: NodeModule = {
 			drop: (done) => tool.drop(done),
 		});
 
-		const pencil = iconButton("M3 13l1-4 7-7 3 3-7 7z", () => host.run("draw"), "Draw notes", "Draw notes (P)\nClick to add or remove a note, Ctrl+click to pick one. Drag to draw, or to change a note.");
-		const ghosts = { made: button("Ghost", () => host.run("ghosts"), "Ghost notes from other tracks", "Ghost notes from other tracks (G)"), on: host.setting("ghosts", true) };
-		const glow = { made: iconButton("M2 7v2M5 4v8M8 2v12M11 5v6M14 7v2", () => host.run("glow"), "Sound behind the notes", "Sound behind the notes (H)"), on: host.setting("glow", true) };
+		const pencil = iconButton(glyph("pencil"), () => host.run("draw"), "Draw notes", "Draw notes (P)\nClick to add or remove a note, Ctrl+click to pick one. Drag to draw, or to change a note.");
+		const ghosts = { made: iconButton(glyph("ghost"), () => host.run("ghosts"), "Ghost notes from other tracks", "Ghost notes from other tracks (G)"), on: host.setting("ghosts", true) };
+		const glow = { made: iconButton(glyph("sound"), () => host.run("glow"), "Sound behind the notes", "Sound behind the notes (H)"), on: host.setting("glow", true) };
 		pencil.classList.add("notes-draw");
 		ghosts.made.classList.add("notes-ghosts");
 		glow.made.classList.add("notes-glow");

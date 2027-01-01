@@ -1,7 +1,7 @@
 // Purpose: the Song node, which shows every track and moves, copies, adds and deletes clips. LLM-built.
 
 import { dropdown } from "pmd-base16/controls";
-import { button, icon, iconButton } from "../../node_kit/button.ts";
+import { button, glyph, icon, iconButton, tip } from "../../node_kit/button.ts";
 import type { NodeModule } from "../../node_kit/node.ts";
 import { barBeat } from "../../node_kit/paint.ts";
 import { createTimeline } from "../../node_kit/timeline.ts";
@@ -148,19 +148,19 @@ export const song: NodeModule = {
 				items: state.picture.clips.map(({ name }) => ({ value: name, label: name })),
 				onSelect: ({ value }) => void lastPicked.set(brushKey(row), value),
 			});
-			made.root.title = "What a click on a gap adds";
+			const untip = tip(made.root, "What a click on a gap adds");
 			// Keys the menu uses would also run commands of the page.
 			made.root.addEventListener("keydown", (event) => {
 				if (event.defaultPrevented || !made.menu.hidden) event.stopPropagation();
 			});
-			return made;
+			return { ...made, destroy: () => (untip(), made.destroy()) };
 		};
 		let brushes = makeBrush();
 		const make = (text: string, name: string, command: string, key: string) => button(text, () => host.run(command), name, `${name} (${key})`);
-		const nudge = (glyph: "arrowLeft" | "arrow", name: string, command: string, key: string) => iconButton(icon(glyph), () => host.run(command), name, `${name} (${key})`);
-		const clipButtons = [nudge("arrowLeft", "Move earlier", "earlier", ","), nudge("arrow", "Move later", "later", "."), make("Copy", "Copy clip", "copy", "D"), make("Delete", "Delete clip", "delete", "Delete")];
+		const pictured = (picture: SVGSVGElement, name: string, command: string, key: string) => iconButton(picture, () => host.run(command), name, `${name} (${key})`);
+		const clipButtons = [pictured(icon("arrowLeft"), "Move earlier", "earlier", ","), pictured(icon("arrow"), "Move later", "later", "."), make("Copy", "Copy clip", "copy", "D"), make("Delete", "Delete clip", "delete", "Delete")];
 		clipButtons.at(-1)!.classList.add("danger");
-		const undo = make("↶", "Undo", "undo", "Ctrl+Z"), redo = make("↷", "Redo", "redo", "Ctrl+Y");
+		const undo = pictured(icon("undo"), "Undo", "undo", "Ctrl+Z"), redo = pictured(glyph("redo"), "Redo", "redo", "Ctrl+Y");
 		history.append(undo, redo);
 		bar.append(hint, brushes.root, history, ...clipButtons);
 		function showEdits() {

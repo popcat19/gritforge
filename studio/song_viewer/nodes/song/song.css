@@ -2,7 +2,7 @@
 
 .song-edit { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .song-edit .button { flex: none; }
-.song-edit p { flex: 1; align-self: center; min-width: 0; padding-left: var(--spacing-px-0md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: var(--font-px-0lg); }
+.song-edit p { flex: 1 1 auto; align-self: center; min-width: 0; padding-left: var(--spacing-px-0md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: var(--font-px-0lg); }
 /* Takes the free room, so undo and redo stay at the far end. */
-.song-edit .dropdown { flex: 1 1 0; min-width: 96px; }
+.song-edit .dropdown { flex: 1 0 auto; }
 .song-history { display: flex; flex: none; gap: 4px; }
