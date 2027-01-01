@@ -129,13 +129,14 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 }
 
 /* Panels as nodes on one canvas. Placed by node-canvas.ts. */
-.node-dots, .node-dock, .node-edge, .node-corner { display: none; }
+.node-dots, .node-dock, .node-edge, .node-corner, .node-own, .node-close { display: none; }
 body:has(#strip[data-canvas]) #bar { display: none; }
 :root:not([data-input="gamepad"]) body:has(#strip[data-canvas]) #hints { display: none; }
-.node-tools, .node-views { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+.node-tools { display: flex; align-items: center; gap: 4px; }
 /* Always as wide, so the buttons beside it stay where they are. */
 .node-tools #where { width: 220px; padding-inline: var(--spacing-px-0sm) var(--spacing-px-0md); }
-.node-tools :is(#zooms, #loop, #keys-button, .node-tool-first) { margin-left: var(--spacing-px-0md); }
+.node-dock > .dropdown { align-self: center; }
+.node-tools #loop { margin-left: var(--spacing-px-0md); }
 #strip[data-canvas] { --pad: var(--spacing-px-0md); position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
 #strip[data-canvas] :is(#pair) { display: contents; }
 #strip[data-canvas] #split { display: none; }
@@ -158,6 +159,10 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 #strip[data-canvas] section[data-current] header p { color: var(--base06); }
 :root[data-gamepad-active] #strip[data-canvas] section[data-current] { --frame: var(--base04); }
 #strip[data-canvas] section[data-away] { visibility: hidden; }
+#strip[data-canvas] section[data-closed] { display: none; }
+/* Only on the node in use, and as large as its title. */
+#strip[data-canvas] section[data-current] .node-own { display: flex; flex: none; align-items: center; gap: 4px; zoom: var(--keep); cursor: default; }
+#strip[data-canvas] .node-close { display: grid; flex: none; place-items: center; zoom: var(--keep); margin-right: -8px; background: transparent; }
 #strip[data-canvas] section:has(> .node-bar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
 #strip[data-canvas] .node-bar { padding: 0 4px 4px; }
 /* The frame shows around the round stage, which gives the title bar its concave corners. */
@@ -188,7 +193,10 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 #strip[data-canvas]:has(section[data-away]) :is(.node-edge, .node-corner) { display: none; }
 #strip[data-canvas]:has(section[data-away]) header { cursor: default; }
 #strip[data-canvas] .node-dock {
-	display: grid;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
 	position: absolute;
 	z-index: 90000;
 	bottom: var(--spacing-px-0md);
@@ -203,7 +211,6 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 	transform: translateX(-50%);
 	cursor: default;
 }
-.node-percent { min-width: 60px; font-variant-numeric: tabular-nums; }
 
 /* Shown while a file is held over the page. */
 #drop { position: fixed; z-index: 100000; inset: var(--spacing-px-0md); display: grid; place-items: center; border-radius: var(--radius-px-0xl); outline: 2px solid var(--base06); outline-offset: -2px; background: color-mix(in srgb, var(--base00) 80%, transparent); color: var(--base06); font-size: var(--font-px-0xl); font-weight: 600; pointer-events: none; }

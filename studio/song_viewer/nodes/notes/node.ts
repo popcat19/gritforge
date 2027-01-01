@@ -150,7 +150,7 @@ export const notes: NodeModule = {
 			save,
 			sound: host.hear,
 			ready: host.ready,
-			noClip: () => host.problem("There is no clip here to draw in. Add one in Song."),
+			noClip: () => host.problem("There is no clip here to draw in. Add one in Tracks."),
 			draw: host.redraw,
 		});
 

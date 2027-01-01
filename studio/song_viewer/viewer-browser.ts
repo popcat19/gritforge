@@ -347,9 +347,9 @@ async function split(page: Page) {
 
 async function touch(page: Page) {
 	assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-	for (const name of ["Spectrum", "Songs", "Song"]) {
+	for (const [name, id] of [["Spectrum", "spectrum"], ["Songs", "songs"], ["Tracks", "song"]] as const) {
 		await page.locator("#tabs").getByRole("button", { name, exact: true }).tap();
-		await panelIs(page, name.toLowerCase());
+		await panelIs(page, id);
 		await fills(page);
 		if (shots) await page.screenshot({ path: `${shots}/touch-${page.viewportSize()!.width}-${name}.png` });
 		const small = await page.locator("nav button, section[data-current] button").evaluateAll((all) =>
@@ -478,6 +478,11 @@ const boxOf = (page: Page, id: string) => page.locator(`#${id}`).evaluate((node)
 	return [x, y, width, height];
 });
 const near = (a: number[], b: number[], what: string, slack = 9) => assert(a.every((v, i) => Math.abs(v - b[i]!) <= slack), `${what}: ${a} is not ${b}`);
+/** Goes to a node by the menu in the dock, which adds it when it is closed. */
+async function toNode(page: Page, choice: string) {
+	await page.locator(".node-dock").getByRole("button", { name: "Nodes", exact: true }).click();
+	await page.getByRole("menuitem", { name: choice, exact: true }).click();
+}
 async function dragBy(page: Page, x: number, y: number, dx: number, dy: number) {
 	await page.mouse.move(x, y);
 	await page.mouse.down();
@@ -488,11 +493,26 @@ async function dragBy(page: Page, x: number, y: number, dx: number, dy: number) 
 async function canvas(page: Page) {
 	const isOn = async () => (await page.locator("#strip").getAttribute("data-canvas")) !== null;
 	assert(await isOn(), "a large screen starts with the canvas");
-	const [x, y, width, height] = (await boxOf(page, "notes")) as [number, number, number, number];
+	assert(!(await page.locator("#songs").isVisible()) && !(await page.locator("#spectrum").isVisible()), "it starts with what is needed to write music");
+	const alone = (await boxOf(page, "notes"))[2]!;
+	await toNode(page, "Add Spectrum");
+	await panelIs(page, "spectrum");
+	await toNode(page, "Add Songs");
+	assert((await boxOf(page, "notes"))[2]! < alone, "the others make room for a new node");
 	for (const id of ["songs", "song", "notes", "spectrum"]) {
 		const [left, top, wide, tall] = (await boxOf(page, id)) as [number, number, number, number];
 		assert(left >= 0 && top >= 28 && left + wide <= 1280 && top + tall <= 720, `${id} is in view`);
 	}
+	await page.reload();
+	await placeHas(page, "Pluck fm-ratio");
+	for (const [id, name] of [["songs", "Songs"], ["spectrum", "Spectrum"]] as const) {
+		assert(await page.locator(`#${id}`).isVisible(), "open nodes are remembered");
+		await page.getByRole("button", { name: `Close ${name}` }).click();
+		await page.locator(`#${id}`).waitFor({ state: "hidden" });
+	}
+	const [x, y, width, height] = (await boxOf(page, "notes")) as [number, number, number, number];
+	assert.equal(width, alone, "and give the room back when closed");
+	assert(y < (await boxOf(page, "song"))[1]!, "notes sit above the tracks");
 	await dragBy(page, x + width / 2, y - 14, 80, 40);
 	near(await boxOf(page, "notes"), [x + 80, y + 40, width, height], "the title bar moves a node");
 	await page.keyboard.down("Alt");
@@ -575,7 +595,8 @@ async function drops(page: Page) {
 		return [shown, !fire("drop"), document.querySelector<HTMLElement>("#drop")!.hidden];
 	}, [names, text] as const);
 	const text = readFileSync(join(root, "demo-kick.kdl"), "utf8");
-	for (let i = 0; i < 2; i++) await page.keyboard.press("e");
+	await toNode(page, "Add Songs");
+	await toNode(page, "Add Spectrum");
 	await panelIs(page, "spectrum");
 	assert.deepEqual(await drop(["mine.kdl", "tune.xm"], text), [true, true, true], "the page says it takes files, and stays open");
 	await until("the song is open", async () => new URL(page.url()).hash === "#mine");
@@ -770,10 +791,13 @@ async function firstPlay(page: Page) {
 	await page.waitForTimeout(300);
 	assert.equal(await place(page), waits, "and pauses");
 	const dock = (await page.locator(".node-dock").boundingBox())!;
-	for (const id of ["#play", ".notes-ghosts", ".notes-glow", "#loop", "#follow", "#keys-button"]) {
+	for (const id of ["#play", "#loop", "#follow"]) {
 		const box = (await page.locator(id).boundingBox())!;
 		assert(box.x >= dock.x && box.y >= dock.y && box.x + box.width <= dock.x + dock.width && box.y + box.height <= dock.y + dock.height, `${id} is in the dock`);
 	}
+	await page.keyboard.press("e");
+	await panelIs(page, "notes");
+	for (const own of [".notes-ghosts", ".notes-glow", "#zooms"]) assert(await page.locator(`#notes header ${own}`).isVisible(), `${own} is in the title bar of the node it changes`);
 	await page.keyboard.press("?");
 	assert(await page.locator("#keys").isVisible(), "? lists the keys");
 	if (shots) await page.screenshot({ path: `${shots}/keys.png` });

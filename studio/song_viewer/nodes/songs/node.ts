@@ -8,6 +8,7 @@ export const songs: NodeModule = {
 	id: "songs",
 	title: "Songs",
 	slot: "side",
+	extra: true,
 	least: { width: 160, height: 120 },
 	enter: "open",
 	mount(host) {

@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { BAR_HEIGHT, bounds, fill, frame, inside, MAX_SCALE, MIN_SCALE, type Place, readSaved, resize, scaleNode, tidy, zoomAt } from "./node-view.ts";
 
 const least = { width: 240, height: 120 };
-const places = (rows: number): Place[] => [{ id: "songs", slot: "side", least: { width: 160, height: 120 } }, { id: "song", slot: "top", least, rows }, { id: "notes", slot: "main", least }, { id: "spectrum", slot: "end", least }];
+const places = (rows: number): Place[] => [{ id: "songs", slot: "side", least: { width: 160, height: 120 } }, { id: "notes", slot: "main", least }, { id: "song", slot: "under", least, rows }, { id: "spectrum", slot: "end", least }];
 const VIEWS = [[900, 500], [1280, 600], [1920, 960], [2560, 1300], [3440, 1300], [1200, 1800]].map(([width, height]) => ({ width: width!, height: height! }));
 
 test("tidy shows every node at full size, without overlaps", () => {
@@ -19,6 +19,7 @@ test("tidy shows every node at full size, without overlaps", () => {
 			}
 		}
 		expect(boxes.notes!.height).toBeGreaterThan(boxes.song!.height);
+		expect(boxes.notes!.y).toBeLessThan(boxes.song!.y);
 		const all = bounds(Object.values(boxes));
 		expect([all.width, all.height + BAR_HEIGHT]).toEqual([view.width - 32, view.height - 32]);
 	}

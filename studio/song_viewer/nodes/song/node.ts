@@ -17,8 +17,8 @@ const moved = (at: number, by: number) => {
 
 export const song: NodeModule = {
 	id: "song",
-	title: "Song",
-	slot: "top",
+	title: "Tracks",
+	slot: "under",
 	least: { width: 240, height: 120 },
 	enter: "notes",
 	keys: {
@@ -170,7 +170,7 @@ export const song: NodeModule = {
 		return {
 			stage,
 			bar,
-			tools: [history],
+			shared: [history],
 			time,
 			stick,
 			draw() {

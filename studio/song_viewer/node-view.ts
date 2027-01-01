@@ -8,7 +8,7 @@ export type Boxes = Record<string, Box>;
 export type Camera = { x: number; y: number; scale: number };
 export type View = Size;
 /** What the canvas knows of a node. `rows` is how many it would like to show. */
-export type Place = { id: string; slot: Slot; least: Size; rows?: number };
+export type Place = { id: string; slot: Slot; least: Size; rows?: number; extra?: boolean };
 /** Which sides a resize moves: -1 is left or top, 1 is right or bottom, 0 is neither. */
 export type Sides = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 
@@ -28,22 +28,22 @@ function stack(places: Place[], x: number, top: number, width: number, height: n
 	return places.map(({ id }, i) => [id, { x, y: top + i * (each + step), width, height: i === places.length - 1 ? height - i * (each + step) : each }]);
 }
 
-/** Fills the view at full size, whichever nodes there are. Top nodes get the rows they ask for, main ones the rest. An upright view puts the end below. */
+/** Fills the view at full size, whichever nodes there are. Nodes under the main ones get the rows they ask for, main ones the rest. An upright view puts the end below. */
 export function tidy(view: View, places: Place[]): { boxes: Boxes; camera: Camera } {
 	const across = Math.max(640, view.width - 2 * MARGIN), down = Math.max(400, view.height - 2 * MARGIN), step = GAP + BAR_HEIGHT, top = BAR_HEIGHT;
-	const [sides, tops, mains, ends] = (["side", "top", "main", "end"] as const).map((slot) => places.filter((p) => p.slot === slot)) as [Place[], Place[], Place[], Place[]];
-	const middle = tops.length + mains.length > 0, upright = view.width < view.height && middle;
+	const [sides, mains, unders, ends] = (["side", "main", "under", "end"] as const).map((slot) => places.filter((p) => p.slot === slot)) as [Place[], Place[], Place[], Place[]];
+	const middle = mains.length + unders.length > 0, upright = view.width < view.height && middle;
 	const side = sides.length ? Math.round(clamp(across * 0.13, 168, 280)) : 0, x = side && side + GAP;
 	const beside = upright || !ends.length ? 0 : middle ? Math.round(clamp(across * 0.22, 200, 560)) : across - x;
 	const width = across - x - (beside && beside + GAP), lows = upright ? ends : [];
-	const groups = [tops, mains, lows].filter((group) => group.length);
+	const groups = [mains, unders, lows].filter((group) => group.length);
 	const room = down - BAR_HEIGHT - step * (groups.length - 1);
-	const asked = tops.reduce((sum, { rows = 4 }) => sum + (rows + 1) * ROW, step * (tops.length - 1));
-	const high = !tops.length ? 0 : groups.length === 1 ? room : Math.round(clamp(asked, 120, room * (upright ? 0.38 : 0.42)));
+	const asked = unders.reduce((sum, { rows = 4 }) => sum + (rows + 3) * ROW, step * (unders.length - 1));
+	const high = !unders.length ? 0 : groups.length === 1 ? room : Math.round(clamp(asked, 120, room * (upright ? 0.38 : 0.42)));
 	const low = !lows.length ? 0 : mains.length ? Math.round((room - high) * 0.35) : room - high;
 	const boxes: [string, Box][] = [...stack(sides, 0, top, side, down - BAR_HEIGHT)];
 	let y = top;
-	for (const [group, height] of [[tops, high], [mains, room - high - low], [lows, low]] as const) {
+	for (const [group, height] of [[mains, room - high - low], [unders, high], [lows, low]] as const) {
 		if (!group.length) continue;
 		boxes.push(...stack(group, x, y, width, height));
 		y += height + step;
@@ -98,6 +98,12 @@ export function resize(box: Box, sides: Sides, dx: number, dy: number, least: Vi
 	return { x: sides.x < 0 ? box.x + box.width - width : box.x, y: sides.y < 0 ? box.y + box.height - height : box.y, width, height };
 }
 
+/** Beside all the others. */
+export function beside(boxes: Boxes, { least }: Place): Box {
+	const { x, y, width } = bounds(Object.values(boxes));
+	return { x: x + width + GAP, y, width: Math.max(480, least.width), height: Math.max(360, least.height) };
+}
+
 /** Nothing when there is no usable arrangement, which asks for a tidy one. Nodes it does not know yet go beside the others. */
 export function readSaved(text: string | null, places: Place[]): { boxes: Boxes; camera: Camera; scales: Scales } | undefined {
 	const finite = (values: unknown[]) => values.every(Number.isFinite);
@@ -115,10 +121,7 @@ export function readSaved(text: string | null, places: Place[]): { boxes: Boxes;
 			if (Number.isFinite(kept[place.id])) scales[place.id] = scaleNode(boxes[place.id]!, least, 1, kept[place.id]);
 		}
 		if (missing.length === places.length || !finite([camera.x, camera.y, camera.scale])) return undefined;
-		for (const { id, least } of missing) {
-			const { x, y, width } = bounds(Object.values(boxes));
-			boxes[id] = { x: x + width + GAP, y, width: Math.max(480, least.width), height: Math.max(360, least.height) };
-		}
+		for (const place of missing) boxes[place.id] = beside(boxes, place);
 		return { boxes, camera: { x: camera.x, y: camera.y, scale: clamp(camera.scale, MIN_SCALE, MAX_SCALE) }, scales };
 	} catch {
 		return undefined;

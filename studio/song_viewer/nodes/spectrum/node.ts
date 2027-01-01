@@ -10,6 +10,7 @@ export const spectrum: NodeModule = {
 	id: "spectrum",
 	title: "Spectrum",
 	slot: "end",
+	extra: true,
 	least: { width: 240, height: 120 },
 	mount(host) {
 		const { song, near } = host;

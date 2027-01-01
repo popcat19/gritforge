@@ -43,7 +43,7 @@ let picture: Picture = { tempo: 120, length: BAR, clips: [], tracks: [] };
 let saved = picture;
 let drafts: NoteEdit[] = [];
 /** The current node. */
-let panel = nodeModules.find((m) => m.slot === "top")?.id ?? nodeModules[0]!.id;
+let panel = nodeModules.find((m) => m.slot === "under")?.id ?? nodeModules[0]!.id;
 let overview = false;
 let track = 0;
 /** What was tapped, as places in the current track's lists. -1 is nothing. `spot` is an empty bar, in ticks. */
@@ -124,7 +124,8 @@ function paint(now: number) {
 		draw();
 	} else clock.stop();
 	const shown = new Map<Span, number>();
-	for (const { node: { time } } of panels) if (time && !shown.has(time.span)) shown.set(time.span, time.width());
+	const open = panels.filter(({ id }) => nodes.isOpen(id));
+	for (const { node: { time } } of open) if (time && !shown.has(time.span)) shown.set(time.span, time.width());
 	// A wider close-up shows more time, even past the end of a short song.
 	const wide = shown.get(near) ?? 0, before = widths.get(near) ?? 0;
 	if (wide > 0) {
@@ -142,7 +143,7 @@ function paint(now: number) {
 	const block = current?.blocks.find((b) => tick >= b.at && tick < b.at + b.length);
 	const frameAt = (at: number) => seconds(at) * FRAMES_PER_SECOND;
 	sound?.look(frameAt(near.from), frameAt(near.from + near.length), frameAt(tick));
-	for (const { node, about } of panels) {
+	for (const { node, about } of open) {
 		node.draw();
 		set(about, node.about?.() ?? "");
 	}
@@ -157,7 +158,7 @@ function paint(now: number) {
 		note >= 0 && pitchName(current!, current!.notes[note]![2]),
 	];
 	set(get("#place"), parts.filter(Boolean).join(" · "));
-	set(get("#title"), soundProblem || [said ?? open, line && `line ${line}`, heard >= 0 && heard !== version && "making the new sound"].filter(Boolean).join(" · "));
+	set(get("#title"), soundProblem || [said ?? state.id, line && `line ${line}`, heard >= 0 && heard !== version && "making the new sound"].filter(Boolean).join(" · "));
 	get("#play").ariaLabel = playWhenReady ? "Wait" : player.paused ? "Play" : "Stop";
 }
 
@@ -243,9 +244,9 @@ const host: Host = {
 	openFiles: (files) => takeFiles?.(files),
 };
 
-/** Top and main nodes share one frame of the strip, with a line between them that moves. */
+/** Main nodes and those under them share one frame of the strip, with a line between them that moves. */
 const pair = Object.assign(document.createElement("div"), { id: "pair" }), divider = Object.assign(document.createElement("div"), { id: "split", role: "separator", ariaLabel: "Room for the panels beside it", tabIndex: 0 });
-const sharing = nodeModules.filter(({ slot }) => slot === "top" || slot === "main").length === 2;
+const sharing = nodeModules.filter(({ slot }) => slot === "under" || slot === "main").length === 2;
 for (const module of nodeModules) {
 	const made = document.createElement("section"), header = document.createElement("header"), heading = document.createElement("h2"), about = document.createElement("p");
 	const node = module.mount(host), { id, title, enter } = module;
@@ -254,13 +255,10 @@ for (const module of nodeModules) {
 	header.append(heading, about);
 	node.stage.classList.add("stage");
 	node.bar?.classList.add("node-bar");
-	node.tools?.forEach((tool, i) => {
-		tool.classList.add("node-tool");
-		if (!i) tool.classList.add("node-tool-first");
-	});
+	for (const tool of [...(node.tools ?? []), ...(node.shared ?? [])]) tool.classList.add("node-tool");
 	made.append(header, ...(node.bar ? [node.bar] : []), node.stage);
 	panels.push({ id, title, enter, section: made, node, about });
-	if (!sharing || (module.slot !== "top" && module.slot !== "main")) strip.append(made);
+	if (!sharing || (module.slot !== "under" && module.slot !== "main")) strip.append(made);
 	else if (pair.childElementCount) pair.append(divider, made);
 	else {
 		pair.append(made);
@@ -279,6 +277,7 @@ function pick(next: string) {
 	panel = next;
 	for (const { id, section } of panels) section.toggleAttribute("data-current", id === panel);
 	for (const tab of document.querySelectorAll<HTMLElement>("#tabs button")) tab.ariaPressed = String(tab.dataset.panel === tabOf(panel));
+	placeZooms();
 	showHints();
 }
 
@@ -324,7 +323,8 @@ const nodes = installNodes({
 	stage: strip,
 	sections: Object.fromEntries(panels.map((p) => [p.id, p.section])),
 	titles: Object.fromEntries(panels.map((p) => [p.id, p.title])),
-	places: () => nodeModules.map(({ id, slot, least }) => ({ id, slot, least, rows: panelOf(id).node.rows?.() })),
+	places: () => nodeModules.map(({ id, slot, least, extra }) => ({ id, slot, least, extra, rows: panelOf(id).node.rows?.() })),
+	menu: [["Panels instead of nodes", () => commands.canvas!()], ["Keys", () => commands.keys!()]],
 	pick: (next) => {
 		pick(next);
 		nodes.select(next);
@@ -334,15 +334,20 @@ const nodes = installNodes({
 /** Matches viewer.css. */
 const roomy = matchMedia("(min-width: 900px) and (min-height: 561px)");
 let wantsCanvas = (localStorage.getItem("layout") ?? (matchMedia("(pointer: coarse)").matches ? "panels" : "canvas")) === "canvas";
-/** On the canvas every control sits in the one dock. Panels keep them where a thumb or the panel needs them. */
-const homes = [get("#play"), get("#where"), ...panels.flatMap((p) => p.node.tools ?? []), ...["#zooms", "#loop", "#follow", "#layout", "#keys-button"].map((selector) => get(selector))].map((node) => {
+/** On the canvas the dock has what is for the whole song, and each title bar what is for that node. Panels keep them where a thumb or the panel needs them. */
+const global = [get("#play"), get("#where"), ...panels.flatMap((p) => p.node.shared ?? []), get("#loop"), get("#follow")];
+const homes = [...global.map((node) => ({ node, to: nodes.tools })), ...panels.flatMap((p) => (p.node.tools ?? []).map((node) => ({ node, to: nodes.own[p.id]! }))), { node: get("#zooms"), to: undefined }].map(({ node, to }) => {
 	const mark = document.createComment("home");
 	node.before(mark);
-	return { node, mark };
+	return { node, mark, to };
 });
 function placeControls(inDock: boolean) {
 	if (inDock === (homes[0]!.node.parentElement === nodes.tools)) return;
-	for (const { node, mark } of homes) inDock ? nodes.tools.append(node) : mark.after(node);
+	for (const { node, mark, to } of homes) inDock ? to?.append(node) : mark.after(node);
+}
+/** They zoom the current node, so they sit in its title bar. */
+function placeZooms() {
+	if (nodes.on && panelOf(panel).node.time) nodes.own[panel]!.append(get("#zooms"));
 }
 
 function setLayout() {
@@ -397,8 +402,13 @@ function setFollow(next: boolean) {
 	draw();
 }
 
-const besides = (by: number) => panels[Math.max(0, Math.min(panels.length - 1, panels.findIndex((p) => p.id === panel) + by))]!.id;
-const first = () => panels[0]!.id, usual = () => (nodeModules.find((m) => m.slot === "top") ?? nodeModules[0]!).id;
+/** The ones on the page now, in order. */
+const openPanels = () => panels.filter(({ id }) => nodes.isOpen(id));
+function besides(by: number) {
+	const open = openPanels();
+	return open[Math.max(0, Math.min(open.length - 1, open.findIndex((p) => p.id === panel) + by))]!.id;
+}
+const first = () => openPanels()[0]!.id, usual = () => (nodeModules.find((m) => m.slot === "under" && nodes.isOpen(m.id)) ?? openPanels()[0]!).id;
 
 /** What works everywhere. A node's own commands win while it is the current one. */
 const commands: Commands = {

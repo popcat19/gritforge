@@ -7,8 +7,8 @@ import type { Loudness } from "./loudness-paint.ts";
 import type { Span } from "./paint.ts";
 
 export type Size = { width: number; height: number };
-/** Where Tidy puts a node: a narrow column first, then the middle with rows above the main one, then a column at the end. */
-export type Slot = "side" | "top" | "main" | "end";
+/** Where Tidy puts a node: a narrow column first, then the middle with rows under the main one, then a column at the end. */
+export type Slot = "side" | "main" | "under" | "end";
 /** A line in the list of keys. `on` names the command each key runs, and is missing for what the mouse does. */
 export type KeyRow = { keys: string; does: string; on?: Record<string, string> };
 export type KeyGroup = { title: string; rows: KeyRow[] };
@@ -78,8 +78,10 @@ export type Mounted = {
 	stage: HTMLElement;
 	/** Controls in a row above the stage. */
 	bar?: HTMLElement;
-	/** Controls the canvas gathers in its dock. Elsewhere they stay where the node put them. */
+	/** Its own controls, in its title bar on the canvas. Elsewhere they stay where the node put them. */
 	tools?: HTMLElement[];
+	/** Controls for the whole song, in the dock on the canvas. */
+	shared?: HTMLElement[];
 	draw(): void;
 	/** Only while this node is the current one. They win over the page's own. */
 	commands?: Commands;
@@ -105,6 +107,8 @@ export type NodeModule = {
 	title: string;
 	slot: Slot;
 	least: Size;
+	/** Not on the canvas until asked for. */
+	extra?: boolean;
 	/** What Enter does here, if not play. */
 	enter?: string;
 	keys?: KeyGroup;

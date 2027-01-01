@@ -1,9 +1,10 @@
 // Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas. Ported from JukeBox-Exp's node canvas. LLM-built.
 
-import { button, icon, iconButton } from "./node_kit/button.ts";
-import { type Boxes, bounds, type Camera, fill, frame, inside, type Place, readSaved, resize, type Scales, scaleNode, type Sides, tidy, zoomAt } from "./node-view.ts";
+import { dropdown } from "pmd-base16/controls";
+import { iconButton } from "./node_kit/button.ts";
+import { beside, type Boxes, bounds, type Camera, fill, frame, inside, type Place, readSaved, resize, type Scales, scaleNode, type Sides, tidy, zoomAt } from "./node-view.ts";
 
-const STORED = "nodes", FOCUSED = "focused";
+const STORED = "arrangement", FOCUSED = "focused", OPEN = "open-nodes";
 const GRID = 8;
 /** How far along an edge a corner reaches, in screen pixels. */
 const CORNER = 28;
@@ -15,6 +16,8 @@ type Host = {
 	sections: Record<string, HTMLElement>;
 	titles: Record<string, string>;
 	places(): Place[];
+	/** More choices for the menu in the dock. */
+	menu: [string, () => void][];
 	/** A node was pressed. */
 	pick(id: string): void;
 	/** Panels have a new size or scale. */
@@ -26,8 +29,13 @@ type Drag = { cursor: string; move(dx: number, dy: number): void; end?(): void }
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 const cursorOf = ({ x, y }: Sides) => (!x ? "ns-resize" : !y ? "ew-resize" : x === y ? "nwse-resize" : "nesw-resize");
 
-export function installNodes({ stage, sections, titles, places, pick, draw }: Host) {
-	const NODES = Object.keys(sections), saved = readSaved(localStorage.getItem(STORED), places());
+export function installNodes({ stage, sections, titles, places: everyPlace, menu, pick, draw }: Host) {
+	const NODES = Object.keys(sections), usuallyOpen = new Set(everyPlace().filter((p) => !p.extra).map((p) => p.id));
+	/** Only what was opened or closed by hand, so a new node starts as it asks to. */
+	const openings: Record<string, boolean> = JSON.parse(localStorage.getItem(OPEN) ?? "{}");
+	const isOpen = (id: string) => openings[id] ?? usuallyOpen.has(id);
+	const places = () => everyPlace().filter((p) => isOpen(p.id));
+	const saved = readSaved(localStorage.getItem(STORED), places());
 	let on = false;
 	/** Untouched nodes are arranged again when the window or the song changes. */
 	let untouched = !saved;
@@ -40,35 +48,47 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	const pointers = new Map<number, Point>();
 
 	const make = (tag: string, className: string) => Object.assign(document.createElement(tag), { className });
-	const dots = make("div", "node-dots"), dock = make("div", "node-dock"), tools = make("div", "node-tools"), views = make("div", "node-views"), tabs = make("div", "joined");
-	dock.append(tools, views);
+	const dots = make("div", "node-dots"), dock = make("div", "node-dock"), tools = make("div", "node-tools");
+	dock.append(tools);
 	dock.role = "toolbar";
 	dock.ariaLabel = "Controls";
-	tabs.role = "group";
-	tabs.ariaLabel = "Nodes";
-	views.append(tabs);
-	const add = (made: HTMLButtonElement, to = views) => {
-		to.append(made);
-		return made;
-	};
-	const press = (text: string, title: string, act: () => void) => add(button(text, act, undefined, title));
-	const goTo = Object.fromEntries(NODES.map((id) => [id, add(button(titles[id]!, () => {
-		pick(id);
-		if (focused) focus(id);
-		else look(frame(boxes[id]!, view(), 2));
-	}, undefined, `Go to ${titles[id]}`), tabs)])) as Record<string, HTMLButtonElement>;
-	press("All", "Show every node (O)", () => all());
-	const centre = (factor: number) => zoomBy(factor, view().width / 2, view().height / 2);
-	add(iconButton(icon("minus"), () => centre(1 / 1.25), "Zoom the canvas out", "Zoom the canvas out"));
-	const percent = press("100 %", "Back to 100 %", () => centre(1 / camera.scale));
-	percent.classList.add("node-percent");
-	add(iconButton(icon("plus"), () => centre(1.25), "Zoom the canvas in", "Zoom the canvas in"));
-	const focusButton = press("Focus", "Let one node fill the view (F4)", () => focus(focused ? undefined : current));
-	press("Tidy", "Put every node back in its place (T)", () => arrange());
+	/** A menu whose choices are read again each time one was made. */
+	function menuOf(label: string, choices: () => [string, () => void][]) {
+		const build = () => {
+			const list = choices(), made = dropdown({ kind: "menu", label, items: list.map(([text], i) => ({ value: String(i), label: text })), onSelect: ({ value }) => list[Number(value)]![1]() });
+			// Keys the menu uses would also run commands of the page.
+			made.root.addEventListener("keydown", (event) => {
+				if (event.defaultPrevented || !made.menu.hidden) event.stopPropagation();
+			});
+			return made;
+		};
+		let made = build();
+		dock.append(made.root);
+		return () => {
+			const before = made;
+			made = build();
+			before.destroy();
+			before.root.replaceWith(made.root);
+		};
+	}
+	const refreshNodes = menuOf("Nodes", () => NODES.map((id) => [`${isOpen(id) ? "Go to" : "Add"} ${titles[id]}`, () => go(id)]));
+	menuOf("Menu", () => [
+		["Show every node", () => all()],
+		["Back to 100 %", () => zoomBy(1 / camera.scale, view().width / 2, view().height / 2)],
+		["Focus on one node, or back", () => focus(focused ? undefined : current)],
+		["Tidy", () => arrange()],
+		...menu,
+	]);
 	stage.prepend(dots);
 	stage.append(dock);
+	/** Where each node's own controls go. */
+	const own: Record<string, HTMLElement> = {};
 	for (const id of NODES) {
-		sections[id]!.querySelector("header")!.title = "Drag to move. Double-click to go there.\nAlt+drag anywhere on a node moves it, Alt+right-drag resizes it.";
+		const header = sections[id]!.querySelector("header")!, shut = iconButton("M4 4l8 8M12 4l-8 8", () => close(id), `Close ${titles[id]}`, "Close. Nodes brings it back.");
+		header.title = "Drag to move. Double-click to go there.\nAlt+drag anywhere on a node moves it, Alt+right-drag resizes it.";
+		own[id] = make("div", "node-own on-surface");
+		shut.classList.add("node-close");
+		header.append(own[id], shut);
 		sections[id]!.append(make("div", "node-edge"), Object.assign(make("div", "node-corner"), { title: "Drag to resize" }));
 	}
 
@@ -78,6 +98,8 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 		if (!on) return;
 		const { x, y, scale } = camera, keep = focused ? 1 / scale : Math.max(1, 1 / scale);
 		for (const id of NODES) {
+			sections[id]!.toggleAttribute("data-closed", !isOpen(id));
+			if (!isOpen(id)) continue;
 			const box = boxes[id]!, { style } = sections[id]!, own = focused ? 1 : (scales[id] ?? 1);
 			style.transform = `translate(${Math.round((box.x - x) * scale)}px, ${Math.round((box.y - y) * scale)}px) scale(${scale * own})`;
 			style.width = `${box.width / own}px`;
@@ -87,14 +109,10 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 			style.setProperty("--keep", String(keep / own));
 			style.setProperty("--unit", `${1 / scale / own}px`);
 			sections[id]!.toggleAttribute("data-away", !!focused && id !== focused);
-			goTo[id]!.ariaPressed = String(id === current);
 		}
 		const size = 32 * scale * (scale < 0.5 ? 2 : 1), shift = (at: number) => (((-at * scale) % size) + size) % size;
 		dots.style.backgroundSize = `${size}px ${size}px`;
 		dots.style.transform = `translate(${shift(x)}px, ${shift(y)}px)`;
-		const text = `${Math.round(scale * 100)} %`;
-		if (percent.textContent !== text) percent.textContent = text;
-		focusButton.ariaPressed = String(!!focused);
 	}
 
 	const save = () => {
@@ -163,7 +181,35 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	}
 	function all() {
 		focus(undefined);
-		look(frame(bounds(Object.values(boxes)), view(), 1));
+		look(frame(bounds(places().map((p) => boxes[p.id]!)), view(), 1));
+	}
+	function setOpen(id: string, next: boolean) {
+		// A focused node has no place among the others to come back to.
+		if (focused) focus(undefined);
+		openings[id] = next;
+		localStorage.setItem(OPEN, JSON.stringify(openings));
+		refreshNodes();
+		if (untouched) ({ boxes, camera } = tidy(view(), places()));
+		else if (next) boxes[id] ??= beside(boxes, everyPlace().find((p) => p.id === id)!);
+		changed();
+		draw();
+	}
+	function open(id: string) {
+		if (!isOpen(id)) setOpen(id, true);
+	}
+	function close(id: string) {
+		const others = places().filter((p) => p.id !== id);
+		// An empty canvas would say nothing.
+		if (!others.length) return;
+		setOpen(id, false);
+		if (id === current) pick((others.find((p) => p.slot === "main") ?? others[0]!).id);
+	}
+	function go(id: string) {
+		const fresh = !isOpen(id), wasFocused = !!focused;
+		open(id);
+		pick(id);
+		if (wasFocused) focus(id);
+		else if (!fresh || !inside(boxes[id]!, camera, view())) look(frame(boxes[id]!, view(), fresh ? 1 : 2));
 	}
 	function select(id: string) {
 		if (id !== current || !order) sections[id]!.style.zIndex = String(++order);
@@ -231,7 +277,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 		if (!id) return target === stage || target === dots ? panning : undefined;
 		if (target.closest(".node-corner")) return resizing(id, { x: 1, y: 1 });
 		if (target.closest(".node-edge")) return resizing(id, sidesAt(id, event, false));
-		return target.closest("header") ? moving(id) : undefined;
+		return target.closest("header") && !target.closest("button") ? moving(id) : undefined;
 	}
 
 	stage.addEventListener("pointerdown", (event) => {
@@ -281,7 +327,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	stage.addEventListener("contextmenu", (event) => on && (event.altKey || drag) && event.preventDefault(), { capture: true });
 	// A held pointer belongs to the stage, so the bar itself never hears a double-click.
 	stage.addEventListener("dblclick", (event) => {
-		const bar = on && document.elementFromPoint(event.clientX, event.clientY)?.closest("header"), id = bar && nodeOf(bar);
+		const bar = on && document.elementFromPoint(event.clientX, event.clientY)?.closest("header:not(:has(button:hover))"), id = bar && nodeOf(bar);
 		if (!id) return;
 		if (focused) focus(undefined);
 		else look(frame(boxes[id]!, view(), 2));
@@ -313,8 +359,10 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	window.addEventListener("pagehide", () => on && save());
 
 	return {
-		/** Room for the page's own controls, so all of them are in one place. */
+		/** Room for the controls of the whole song. */
 		tools,
+		own,
+		isOpen: (id: string) => !on || isOpen(id),
 		get on() {
 			return on;
 		},
@@ -332,7 +380,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 			if (on) {
 				stage.scrollLeft = 0;
 				this.resized();
-				if (kept && NODES.includes(kept)) {
+				if (kept && NODES.includes(kept) && isOpen(kept)) {
 					pick(kept);
 					focus(kept);
 				}
@@ -344,6 +392,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 		select,
 		/** Goes to a node only when it is not whole in view already. */
 		show(id: string) {
+			open(id);
 			select(id);
 			if (focused) focus(id);
 			else if (!inside(boxes[id]!, camera, view())) look(frame(boxes[id]!, view(), 1));
