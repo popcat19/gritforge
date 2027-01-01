@@ -150,7 +150,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/inspector-browser.ts`: Purpose: Check manifest rows, keyboard editing and disjoint touch targets in Chromium. LLM-built.
 - `studio/song_viewer/server.ts`: Purpose: show songs in a browser, and again whenever their files are saved. Changes clips and notes only when started with --edit.
 - `studio/song_viewer/server.test.ts`: Purpose: check who may edit songs through the viewer, undo, and saves made elsewhere.
-- `studio/song_viewer/sound-worker.ts`: Purpose: render a song and measure its spectrum on a second thread.
+- `studio/song_viewer/sound-worker.ts`: Purpose: render a song on a second thread, then measure the parts of its spectrum that are looked at.
+- `studio/song_viewer/sounds.ts`: Purpose: render songs one at a time, and keep the last few ready to measure their spectrum.
+- `studio/song_viewer/spectrum-parts.ts`: Purpose: fetch only the parts of a song's spectrum that are in view.
 - `studio/song_viewer/picture.ts`: Purpose: turn a song into the blocks, notes and line numbers the viewer draws.
 - `studio/song_viewer/loudness.ts`: Purpose: measure how loud each third of a semitone is through a song.
 - `studio/song_viewer/heat.ts`: Purpose: turn loudness into hot colours on the PMD OKLCH ruler.

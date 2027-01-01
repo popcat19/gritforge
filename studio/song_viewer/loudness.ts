@@ -8,6 +8,10 @@ export const KEY_COUNT = 108;
 export const STEPS = 3;
 export const BANDS = KEY_COUNT * STEPS;
 export const FRAMES_PER_SECOND = 40;
+/** Frames measured and sent in one go, about 6 seconds. */
+export const PART = 256;
+/** Header with a sound's version, how many frames it has and about its loudest byte. */
+export const SOUND_FACTS = "x-sound";
 const QUIETEST = -72;
 const SIZE = 1024;
 // Halving the rate doubles what one window hears: about 21, 43, 85 and 171 ms. Longer would blur one kick into the next.
@@ -31,8 +35,11 @@ function halve(wave: Float32Array): Float32Array {
 	return out;
 }
 
-/** One byte per band, lowest first, for each frame in turn. 0 is silent, 255 is a full-scale tone. */
-export function loudness(left: Float32Array, right: Float32Array, rate: number): Uint8Array<ArrayBuffer> {
+/** `most` is close to the loudest byte of the whole sound. `measure` gives one byte per band, lowest first, for each frame in turn. 0 is silent, 255 is a full-scale tone. */
+export type Listener = { frames: number; most: number; measure(from: number, to: number): Uint8Array<ArrayBuffer> };
+
+/** Gets a sound ready, so any stretch of it can be measured when someone looks at it. */
+export function listen(left: Float32Array, right: Float32Array, rate: number): Listener {
 	const waves: Float32Array[] = [left.map((v, i) => (v + right[i]!) / 2)];
 	for (let i = 0; i < HALVINGS; i++) waves.push(halve(waves[i]!));
 	const bands = Array.from({ length: BANDS }, (_, b) => {
@@ -45,8 +52,7 @@ export function loudness(left: Float32Array, right: Float32Array, rate: number):
 	const sizes = waves.map(() => new Float64Array(SIZE / 2 + 1));
 	const re = new Float64Array(SIZE), im = new Float64Array(SIZE);
 	const frames = Math.ceil((left.length / rate) * FRAMES_PER_SECOND);
-	const out = new Uint8Array(frames * BANDS);
-	for (let f = 0; f < frames; f++) {
+	const measureFrame = (f: number, out: Uint8Array, place: number) => {
 		const middle = (f * rate) / FRAMES_PER_SECOND;
 		// Two real waves fit in one transform, as its real and imaginary halves.
 		for (let w = 0; w < waves.length; w += 2) {
@@ -70,8 +76,29 @@ export function loudness(left: Float32Array, right: Float32Array, rate: number):
 			let most = Math.max(0, at + (part * (over - under)) / 2 + (part * part * (over + under - 2 * at)) / 2);
 			for (let i = band.from; i < band.to; i++) most = Math.max(most, size[i] ?? 0);
 			const db = 20 * Math.log10(most + 1e-9);
-			out[f * BANDS + b] = Math.max(0, Math.min(255, Math.round(255 * (1 - db / QUIETEST))));
+			out[place + b] = Math.max(0, Math.min(255, Math.round(255 * (1 - db / QUIETEST))));
 		}
+	};
+	const measure = (from: number, to: number) => {
+		const last = Math.min(to, frames), out = new Uint8Array(Math.max(0, last - from) * BANDS);
+		for (let f = from; f < last; f++) measureFrame(f, out, (f - from) * BANDS);
+		return out;
+	};
+	return { frames, most: loudest(waves[0]!, rate, frames, measure), measure };
+}
+
+/** Looks only at the strongest frame of every second, which is enough to scale the colours. */
+function loudest(wave: Float32Array, rate: number, frames: number, measure: Listener["measure"]): number {
+	const each = rate / FRAMES_PER_SECOND;
+	let most = 0;
+	for (let second = 0; second * FRAMES_PER_SECOND < frames; second++) {
+		let strongest = 0, found = second * FRAMES_PER_SECOND;
+		for (let f = found; f < Math.min(frames, (second + 1) * FRAMES_PER_SECOND); f++) {
+			let power = 0;
+			for (let i = Math.max(0, Math.round((f - 0.5) * each)); i < Math.min(wave.length, (f + 0.5) * each); i++) power += wave[i]! ** 2;
+			if (power > strongest) [strongest, found] = [power, f];
+		}
+		for (const level of measure(found, found + 1)) most = Math.max(most, level);
 	}
-	return out;
+	return most;
 }

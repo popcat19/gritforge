@@ -284,13 +284,13 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 
 /** `each` frames share a pixel. */
 type Painted = { from: number; count: number; each: number; canvas: OffscreenCanvas };
-/** The song's loudness, its loudest byte, and the part of it last painted in each set of colours. */
+/** The song's loudness as far as it was looked at, about its loudest byte, and the part of it last painted in each set of colours. */
 export type Loudness = { bytes: Uint8Array; most: number; painted: Map<Uint8Array, Painted> };
 const heat = heatColors(base00!);
 /** One hue, and never as light as a playing note. */
 const glow = rampColors([base00!, base00!, base02!, base03!, base04!, base05!]);
 /** The loudest moment of a song is the hottest colour, so quiet songs show as much. */
-const heatAt = (level: number, most: number) => 3 * Math.round((255 * level) / Math.max(1, most));
+const heatAt = (level: number, most: number) => 3 * Math.min(255, Math.round((255 * level) / Math.max(1, most)));
 // Phones refuse much wider pictures, and no screen shows more.
 const WIDEST = 4096;
 

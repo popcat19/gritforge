@@ -11,7 +11,8 @@ import { swapSoundFont } from "../../src/soundfont-edit.ts";
 import { clean, DROPPABLE, saveDrop } from "./drop-folder.ts";
 import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
-import type { Sound, SoundAnswer, WorkerMessage } from "./sound-worker.ts";
+import { SOUND_FACTS } from "./loudness.ts";
+import { type Made, makeSound } from "./sounds.ts";
 
 export type SongAnswer = { version: number; picture?: Picture; problems: string[]; edits?: { undo: number; redo: number } };
 export type EditAnswer = { answer: SongAnswer; place: number };
@@ -21,7 +22,7 @@ export type BankEdit = { kind: "soundfont"; track: number; bank: string };
 /** `problems` is what the song lost on the way in. */
 export type DropAnswer = { song?: SongName; bank?: string; problems: string[] };
 
-type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; written?: string; answer: SongAnswer; sound?: { version: number; made: Promise<SoundAnswer> } };
+type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; written?: string; answer: SongAnswer; sound?: { version: number; made: Promise<Made> }; /** The last one that was finished. */ made?: Made };
 
 const SETTLE_MS = 30;
 
@@ -122,26 +123,14 @@ function change(song: Entry, version: unknown, edit: unknown, drops?: string): n
 	return made.place;
 }
 
-let rendering: Promise<unknown> = Promise.resolve();
-
-function render(path: string): Promise<SoundAnswer> {
-	return new Promise((done) => {
-		const worker = new Worker(new URL("./sound-worker.ts", import.meta.url));
-		const finish = (answer: SoundAnswer) => {
-			worker.terminate();
-			done(answer);
-		};
-		worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => (data === "ready" ? worker.postMessage(path) : finish(data));
-		worker.onerror = ({ message }) => finish({ error: message });
-	});
-}
-
-function soundOf(song: Entry): Promise<SoundAnswer> {
+function soundOf(song: Entry): Promise<Made> {
 	const { version } = song.answer;
 	if (song.sound?.version !== version) {
-		// One at a time, and a version that was saved over while waiting is skipped.
-		const made = rendering.then(() => (song.answer.version === version ? render(song.path) : { error: "a newer version was saved" }));
-		rendering = made;
+		const made = makeSound(song.path, version, () => song.answer.version === version).then((next) => {
+			// Until now the page still looked at the old one.
+			song.made?.end();
+			return (song.made = next);
+		});
 		song.sound = { version, made };
 	}
 	return song.sound.made;
@@ -179,14 +168,6 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 	const canEdit = (song: Entry) => editable || (!!drops && dirname(song.path) === resolve(drops));
 	const answerOf = (song: Entry): SongAnswer => (canEdit(song) ? { ...song.answer, edits: edits(song) } : song.answer);
 	const find = (id: string) => songs.find((s) => s.id === id);
-	async function part(id: string, pick: (sound: Sound) => Response): Promise<Response> {
-		const song = find(id);
-		if (!song) return missing();
-		look(song);
-		const { sound, error } = await soundOf(song);
-		return sound ? pick(sound) : new Response(error, { status: 500 });
-	}
-
 	const server = Bun.serve({
 		hostname,
 		port,
@@ -235,8 +216,25 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					}
 				},
 			},
-			"/songs/:id/audio": { GET: ({ params }) => part(params.id, (s) => new Response(s.audio, { headers: { "content-type": s.type } })) },
-			"/songs/:id/loudness": { GET: ({ params }) => part(params.id, (s) => new Response(s.loudness, { headers: { "content-encoding": "gzip" } })) },
+			"/songs/:id/audio": {
+				GET: async ({ params }) => {
+					const song = find(params.id);
+					if (!song) return missing();
+					look(song);
+					try {
+						const { audio, type, version, frames, most } = await soundOf(song);
+						return new Response(audio, { headers: { "content-type": type, [SOUND_FACTS]: [version, frames, most].join(" ") } });
+					} catch (error) {
+						return new Response((error as Error).message, { status: 500 });
+					}
+				},
+			},
+			"/songs/:id/loudness/:version/:part": {
+				GET: async ({ params }) => {
+					const made = find(params.id)?.made, bytes = made?.version === Number(params.version) ? await made.part(Number(params.part)) : undefined;
+					return bytes ? new Response(bytes, { headers: { "content-encoding": "gzip" } }) : new Response("no such part", { status: 404 });
+				},
+			},
 			"/saves": {
 				GET: (request) => {
 					let own: ReadableStreamDefaultController<string>;
@@ -258,6 +256,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 	const stop = async () => {
 		clearInterval(ping);
 		for (const watcher of watchers) watcher.close();
+		for (const song of songs) song.made?.end();
 		await server.stop(true);
 	};
 	return { url: server.url.href, count: songs.length, stop };

@@ -9,6 +9,8 @@ import { withNote } from "./note-drag.ts";
 import { installNoteTool } from "./note-tool.ts";
 import { BAR, notesBetween, type Picture } from "./picture.ts";
 import { createPlayer } from "./player.ts";
+import { FRAMES_PER_SECOND, SOUND_FACTS } from "./loudness.ts";
+import { createSpectrum, type Spectrum } from "./spectrum-parts.ts";
 import { createSteadyClock } from "./steady-clock.ts";
 import { installScrollBars } from "./scroll-bars.ts";
 import type { NoteEdit } from "../../src/note-edit.ts";
@@ -74,7 +76,7 @@ function nextInTurn() {
 let pulled = 0;
 /** The one place in the song. Playing moves it, and moving it moves the sound. */
 let tick = 0;
-let sound: Loudness | undefined;
+let sound: Spectrum | undefined;
 let soundProblem = "";
 /** The version of the song that is heard. The old sound plays on until the new one is made. */
 let heard = -1;
@@ -206,6 +208,8 @@ function paint(now: number) {
 	showEdits();
 	const { held } = noteTool, pen = noteTool.pen();
 	drawNotes(canvasOf("notes"), held ? withNote(picture, held) : picture, span.near, track, held ? -1 : tick, downOf("notes"), chosen.note, ghosts, glowing ? sound : undefined, seconds, pen);
+	const frameAt = (at: number) => seconds(at) * FRAMES_PER_SECOND;
+	sound?.look(frameAt(span.near.from), frameAt(span.near.from + span.near.length), frameAt(tick));
 	drawSpectrum(canvasOf("spectrum"), span.near, sound, seconds, tick, downOf("spectrum"));
 	for (const p of DRAWN) {
 		const area = areaOf(p), view = spanOf(p), head = section[p].querySelector<HTMLElement>(".playhead")!;
@@ -499,19 +503,16 @@ async function loadSound() {
 	const id = open, wanted = version;
 	const stale = () => id !== open || wanted !== version;
 	try {
-		const [music, bytes] = await Promise.all(
-			["audio", "loudness"].map(async (part) => {
-				const answer = await fetch(`/songs/${encodeURIComponent(id)}/${part}`);
-				if (!answer.ok) throw new Error(await answer.text());
-				return answer.blob();
-			}),
-		);
-		const data = new Uint8Array(await bytes!.arrayBuffer());
+		const answer = await fetch(`/songs/${encodeURIComponent(id)}/audio`);
+		if (!answer.ok) throw new Error(await answer.text());
+		const [made, frames, most] = answer.headers.get(SOUND_FACTS)!.split(" ").map(Number) as [number, number, number];
+		const music = await answer.blob();
 		if (stale()) return;
 		const playing = !player.paused || playWhenReady;
 		// The whole file is here, so jumping around needs no network.
-		player.load(music!, seconds(tick));
-		sound = { bytes: data, most: data.reduce((a, b) => Math.max(a, b), 0), painted: new Map() };
+		player.load(music, seconds(tick));
+		const next = createSpectrum(`/songs/${encodeURIComponent(id)}/loudness/${made}`, frames, most, sound?.bytes, () => sound === next && draw());
+		sound = next;
 		heard = wanted;
 		playWhenReady = false;
 		if (playing) await play();

@@ -3,7 +3,13 @@ import { parseProjectKdl } from "../../src/project-kdl.ts";
 import { makePicture, notesBetween, type PictureNote } from "./picture.ts";
 import { getRelativeLuminance, isInGamut, suggestElectronTick } from "pmd-base16";
 import { HEAT, heatColors } from "./heat.ts";
-import { BANDS, FRAMES_PER_SECOND, bandAt, loudness } from "./loudness.ts";
+import { BANDS, FRAMES_PER_SECOND, PART, bandAt, listen } from "./loudness.ts";
+import { partsFor } from "./spectrum-parts.ts";
+
+const loudness = (left: Float32Array, right: Float32Array, rate: number) => {
+	const { frames, measure } = listen(left, right, rate);
+	return measure(0, frames);
+};
 
 test("a search between two ticks finds every note that sounds there", () => {
 	const notes = Array.from({ length: 200 }, (_, i): PictureNote => [i * 100, i === 3 ? 5000 : 80, 60, 0]);
@@ -78,6 +84,22 @@ test("a tone is loudest in its own band, only while it plays", () => {
 	const playing = at(0.5);
 	expect(playing.indexOf(Math.max(...playing))).toBe(bandAt(1000));
 	expect(Math.max(...at(1.5))).toBe(0);
+});
+
+test("a part measured alone is the same as in the whole", () => {
+	const rate = 48000, wave = Float32Array.from({ length: rate * 8 }, (_, i) => Math.sin(i * i * 1e-7) * (i / rate / 8));
+	const { frames, most, measure } = listen(wave, wave, rate), whole = measure(0, frames);
+	expect(measure(PART, 2 * PART)).toEqual(whole.slice(PART * BANDS, 2 * PART * BANDS));
+	const loudest = whole.reduce((a, b) => Math.max(a, b), 0);
+	expect(most).toBeLessThanOrEqual(loudest);
+	expect(most).toBeGreaterThan(loudest * 0.97);
+});
+
+test("only the parts in view, the next one and the one playing are fetched, nearest first", () => {
+	expect(partsFor(3 * PART, 5 * PART - 1, 4 * PART, 100 * PART)).toEqual([4, 3, 5]);
+	expect(partsFor(3 * PART, 4 * PART, 50 * PART, 100 * PART)).toEqual([50, 5, 4, 3]);
+	expect(partsFor(-9, 9 * PART, 0, PART + 1)).toEqual([0, 1]);
+	expect(partsFor(0, 10, 0, 0)).toEqual([]);
 });
 
 test("a third of a semitone is one band, low and high", () => {
