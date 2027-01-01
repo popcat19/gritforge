@@ -4,12 +4,14 @@ import { PPQ } from "../../../src/kernel.ts";
 import { BAR } from "../picture.ts";
 import { button } from "./button.ts";
 import { type Gestures, installGestures } from "./gestures.ts";
-import type { Commands, Host } from "./node.ts";
+import { type Commands, type Fit, FITS, type Host } from "./node.ts";
 import { type Area, type Down, RULER, type Span } from "./paint.ts";
 import { installScrollBars } from "./scroll-bars.ts";
 import "./timeline.css";
 
 type Options = Pick<Gestures, "grab" | "drag" | "drop"> & {
+	/** Its choice of rows is remembered under this. */
+	name: string;
 	span: Span;
 	area(width: number): Area;
 	/** Pixels for all rows at their usual height, and how often that they can be zoomed. `room` is what the rows in view have. */
@@ -28,7 +30,7 @@ type Options = Pick<Gestures, "grab" | "drag" | "drop"> & {
 	ready?(): boolean;
 };
 
-export function createTimeline(host: Host, { span, area: areaFor, rows, share = 1, keys, used, paint, picked, tap, ready, ...hold }: Options) {
+export function createTimeline(host: Host, { name, span, area: areaFor, rows, share = 1, keys, used, paint, picked, tap, ready, ...hold }: Options) {
 	const { song } = host, stage = document.createElement("div"), canvas = document.createElement("canvas"), head = document.createElement("div");
 	stage.className = "timeline";
 	head.className = "playhead";
@@ -37,6 +39,9 @@ export function createTimeline(host: Host, { span, area: areaFor, rows, share = 
 	/** Height of the rows against their usual height, and the first row in view as a share of all rows. */
 	let tall = 1, from = 0;
 	let opened = -1, track = -1;
+	const fits = FITS.filter((fit) => fit !== "used" || used), fitting = host.choice<Fit>(`fit-${name}`, fits, "off");
+	/** What the rows were last fitted to. */
+	let fitted = "";
 
 	const area = () => areaFor(canvas.clientWidth);
 	const room = () => Math.max(1, canvas.clientHeight * share - RULER);
@@ -65,29 +70,30 @@ export function createTimeline(host: Host, { span, area: areaFor, rows, share = 
 		host.hold(span);
 		const before = down().length;
 		tall *= high;
+		// Rows of another size are no longer fitted.
+		if (high !== 1) fitting.value = "off";
 		from += y * (before - down().length);
 		host.redraw();
 	}
 	const zoom = (wide: number, high: number) => zoomAt(wide, high, inView() ? (song.tick - span.from) / span.length : 0.5, 0.5);
+	/** Again for another track or another size, but not for an edit, so the rows stand still under the pencil. */
+	function keepFit() {
+		if (fitting.value === "off") return;
+		const space = room(), now = [fitting.value, opened, track, Math.round(space)].join("/");
+		if (now === fitted) return;
+		fitted = now;
+		const part = (fitting.value === "used" && used?.()) || { from: 0, length: 1 };
+		tall = space / (rows(canvas.clientHeight, space).usual * part.length);
+		// Few rows stop at the largest size, so they sit in the middle.
+		from = part.from + part.length / 2 - down().length / 2;
+	}
 	/** The rows in use, then every row, then back to the usual height. */
 	function fit() {
-		const now = down(), want = used?.(), space = room(), { usual } = rows(canvas.clientHeight, space);
-		const near = (a: number, b: number) => Math.abs(a - b) < 0.002;
-		const show = (part: Down) => {
-			tall = space / (usual * part.length);
-			// Few rows stop at the largest size, so they sit in the middle.
-			from = part.from + part.length / 2 - down().length / 2;
-			return down();
-		};
-		if (near(now.length, 1)) {
+		fitting.value = fits[(fits.indexOf(fitting.value) + 1) % fits.length]!;
+		fitted = "";
+		if (fitting.value === "off") {
 			tall = 1;
 			picked?.(false);
-		} else {
-			const before = { tall, from }, shown = want && show(want);
-			if (!shown || (near(shown.length, now.length) && near(shown.from, now.from))) {
-				({ tall, from } = before);
-				show({ from: 0, length: 1 });
-			}
 		}
 		host.redraw();
 	}
@@ -134,6 +140,7 @@ export function createTimeline(host: Host, { span, area: areaFor, rows, share = 
 		stage,
 		canvas,
 		commands,
+		fit: () => fitting.value,
 		time: { span, width: () => area().width },
 		area,
 		tickAt: (x: number) => span.from + across(x) * span.length,
@@ -163,6 +170,7 @@ export function createTimeline(host: Host, { span, area: areaFor, rows, share = 
 				[opened, track] = [song.opened, song.track];
 				picked?.(fresh);
 			}
+			keepFit();
 			paint(canvas, down());
 			const { left, width } = area(), shown = inView(), before = song.tick < span.from;
 			head.style.transform = `translateX(${left + ((song.tick - span.from) / span.length) * width}px)`;

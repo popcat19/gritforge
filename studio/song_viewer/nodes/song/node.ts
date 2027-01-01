@@ -74,6 +74,7 @@ export const song: NodeModule = {
 
 		const rowAt = (y: number) => Math.floor(timeline.rowAt(y) * state.picture.tracks.length);
 		const timeline = createTimeline(host, {
+			name: "song",
 			span: far,
 			area: songArea,
 			rows(height, room) {
@@ -166,12 +167,13 @@ export const song: NodeModule = {
 			if (hint.textContent !== text) hint.textContent = text;
 		}
 
-		const { stage, time, stick, step } = timeline;
+		const { stage, time, stick, step, fit } = timeline;
 		return {
 			stage,
 			bar,
 			shared: [history],
 			time,
+			fit,
 			stick,
 			draw() {
 				timeline.draw();

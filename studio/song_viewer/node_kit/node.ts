@@ -33,11 +33,31 @@ export type SongState = {
 };
 /** A choice that this browser remembers. */
 export type Setting = { value: boolean };
+/** The same for one of a few words. */
+export type Choice<T extends string> = { value: T };
+/** Songs that play after this one. */
+export type SongQueue = {
+	/** As they will play. */
+	readonly order: readonly string[];
+	readonly shuffled: boolean;
+	/** Adds a song, or takes it out. */
+	toggle(id: string): void;
+	/** Adds every song. */
+	fill(): void;
+	clear(): void;
+	/** On or off. */
+	shuffle(): void;
+	play(id: string): void;
+};
+export const FITS = ["off", "used", "all"] as const;
+/** The rows a timeline keeps in view: as they were left, those in use, or every one. */
+export type Fit = (typeof FITS)[number];
 
 /** Everything a node may read from the page or ask of it. */
 export type Host = {
 	readonly song: SongState;
 	readonly songs: readonly { id: string; name: string }[];
+	readonly queue: SongQueue;
 	/** The stretches of the song in view, far off and close up. Nodes that show the same one scroll together. */
 	readonly far: Span;
 	readonly near: Span;
@@ -51,6 +71,7 @@ export type Host = {
 	readonly notice: string;
 	seconds(ticks: number): number;
 	setting(name: string, usual: boolean): Setting;
+	choice<T extends string>(name: string, among: readonly T[], usual: T): Choice<T>;
 	/** Draws every node again with the next frame. */
 	redraw(): void;
 	moveTo(tick: number): void;
@@ -90,6 +111,8 @@ export type Mounted = {
 	always?: Commands;
 	/** The stretch of the song it shows, and how wide that is on screen. */
 	time?: { span: Span; width(): number };
+	/** What Fit does here now. Missing where there is nothing to fit. */
+	fit?(): Fit;
 	/** How many rows it would like to show. */
 	rows?(): number;
 	stick?(x: number, y: number): void;

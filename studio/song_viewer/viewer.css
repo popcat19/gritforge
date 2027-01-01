@@ -57,7 +57,7 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 /* One bar on top: on a narrow phone the tabs get a row of their own. */
 #bar {
 	display: grid;
-	grid-template: "play where where zooms zooms" auto "tabs tabs loop overview keys" auto / auto minmax(0, 1fr) auto auto auto;
+	grid-template: "play where zooms zooms zooms" auto "progress progress progress progress loop" auto "tabs tabs follow overview keys" auto / auto minmax(0, 1fr) auto auto auto;
 	align-items: center;
 	gap: var(--spacing-px-0sm) var(--spacing-px-0md);
 	padding: max(var(--spacing-px-0md), env(safe-area-inset-top)) var(--spacing-px-0md) 0;
@@ -71,6 +71,17 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 #where p, #hints { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #title { min-height: 15px; color: var(--base04); font-size: var(--font-px-0lg); }
 #place { min-height: 18px; color: var(--base06); font-variant-numeric: tabular-nums; }
+#progress { grid-area: progress; display: flex; align-items: center; gap: var(--spacing-px-0md); min-width: 0; color: var(--base05); font-size: var(--font-px-0lg); font-variant-numeric: tabular-nums; }
+#now { color: var(--base06); }
+/* The bar stands still while the minutes count up. */
+#now, #total { flex: none; min-width: 4ch; }
+#now { text-align: right; }
+#scrub { appearance: none; flex: 1; min-width: 0; height: 28px; margin: 0; background: none; cursor: ew-resize; touch-action: none; }
+#scrub::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--base06) calc(var(--done, 0) * 100%), var(--base02) 0); }
+#scrub::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--base06) calc(var(--done, 0) * 100%), var(--base02) 0); }
+#scrub::-webkit-slider-thumb { appearance: none; width: 4px; height: 20px; margin-top: -6px; border: 0; border-radius: 2px; background: var(--base07); }
+#scrub::-moz-range-thumb { width: 4px; height: 20px; border: 0; border-radius: 2px; background: var(--base07); }
+#scrub:focus-visible { outline: 2px solid var(--base07); outline-offset: -2px; border-radius: 8px; }
 #tabs { grid-area: tabs; flex-wrap: nowrap; }
 #tabs .button { flex: 1 1 auto; }
 #zooms { grid-area: zooms; flex-wrap: nowrap; }
@@ -106,8 +117,11 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 #strip[data-overview] #pair { display: contents; }
 #strip[data-overview] #split { display: none; }
 
+@media (max-width: 359px) {
+	#bar { grid-template: "play where zooms zooms zooms" auto "progress progress progress progress progress" auto "tabs tabs tabs tabs tabs" auto "loop . follow overview keys" auto / auto minmax(0, 1fr) auto auto auto; }
+}
 @media (min-width: 640px) {
-	#bar { grid-template: "play where tabs zooms loop follow full layout overview keys" auto / auto minmax(0, 1fr) auto auto auto auto auto auto auto auto; }
+	#bar { grid-template: "play where tabs zooms loop follow full layout overview keys" auto "progress progress progress progress progress progress progress progress progress progress" auto / auto minmax(0, 1fr) auto auto auto auto auto auto auto auto; }
 }
 /* Tall enough too: a phone on its side can be over 1300px wide. */
 @media (min-width: 900px) and (min-height: 561px) {
@@ -136,7 +150,11 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 /* Always as wide, so the buttons beside it stay where they are. */
 .node-tools #where { width: 220px; padding-inline: var(--spacing-px-0sm) var(--spacing-px-0md); }
 .node-dock > .dropdown { align-self: center; }
-.node-tools #loop { margin-left: var(--spacing-px-0md); }
+/* A row of its own that never makes the dock wider. */
+.node-dock > #progress { order: -1; width: 0; min-width: 100%; }
+/* As wide for each of its words. */
+.node-tools #loop { min-width: 92px; margin-left: var(--spacing-px-0md); }
+#zooms .fit { min-width: 72px; }
 #strip[data-canvas] { --pad: var(--spacing-px-0md); position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
 #strip[data-canvas] :is(#pair) { display: contents; }
 #strip[data-canvas] #split { display: none; }

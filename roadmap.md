@@ -40,6 +40,7 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Notes above Tracks, other nodes on request, and controls split into whole song and one node
 - [x] One click adds or removes a note, `Ctrl`+click picks one
 - [x] A Sound node with the knobs of the current track
+- [x] Time, scrub bar, song queue with shuffle and loop, play on import, and a Fit that is remembered
 - [x] SoundFont tracks jump to the notes that can still be heard instead of playing all before them: 944 to 22 ms in the middle of `pool`
 - [ ] Try the canvas and note drawing by hand on a big monitor
 - [x] Scroll bars, a centred place while playing, a reverb on pause, and SoundFonts swapped by dropping them

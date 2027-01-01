@@ -132,7 +132,7 @@ async function ending(page: Page) {
 	assert.equal(await label(), "Stop", "a looping song plays on from the start");
 	await page.keyboard.press("Space");
 	await page.keyboard.press("l");
-	assert.equal(await page.locator("#loop").getAttribute("aria-pressed"), "false");
+	assert.equal(await page.locator("#loop").innerText(), "Loop off");
 	await nearEnd();
 	await page.keyboard.press("Space");
 	await placeHas(page, "bar 1.1");
@@ -142,6 +142,8 @@ async function ending(page: Page) {
 	assert.equal(await label(), "Stop", "Play after the end starts over");
 	await page.keyboard.press("Space");
 	await page.keyboard.press("l");
+	await page.keyboard.press("l");
+	assert.equal(await page.locator("#loop").innerText(), "Loop on");
 }
 
 async function saving(page: Page) {
@@ -611,11 +613,84 @@ async function drops(page: Page) {
 	assert.equal(await panel(page), "spectrum", "a dropped file leaves you where you were");
 	const problem = page.locator("#problem p");
 	await until("the other file is named", async () => (await problem.innerText()).includes("tune.xm: cannot open .xm"));
-	assert.equal(await page.locator(".songs-list button").count(), 3);
+	assert.equal(await page.locator(".songs-list .songs-name").count(), 3);
 	assert.equal(readFileSync(join(dir, "in/mine.kdl"), "utf8"), text);
 	await page.locator(".songs-file").setInputFiles({ name: "picked.kdl", mimeType: "", buffer: Buffer.from(text) });
 	await until("a picked file opens too", async () => new URL(page.url()).hash === "#picked");
 	await until("no old problem is left", () => page.locator("#problem").isHidden());
+}
+
+/** Time, the bar that moves it, a Fit that stays, and songs one after another. */
+async function listening(page: Page) {
+	const text = (id: string) => page.locator(id).innerText(), hash = () => new URL(page.url()).hash, playing = async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop";
+	await soundReady(page);
+	assert.deepEqual([await text("#now"), await text("#total")], ["0:00", "0:06"]);
+	const bar = (await page.locator("#scrub").boundingBox())!, along = (share: number) => bar.x + bar.width * share, middle = bar.y + bar.height / 2;
+	assert(bar.width > 200, "the bar is long enough to aim at");
+	await page.mouse.move(along(0.1), middle);
+	await page.mouse.down();
+	await page.mouse.move(along(0.5), middle, { steps: 5 });
+	await page.mouse.up();
+	await placeHas(page, "bar 3.1");
+	assert.equal(await text("#now"), "0:03");
+	await page.keyboard.press("Space");
+	await until("Space plays right after a drag", playing);
+	await page.keyboard.press("Space");
+
+	await toNode(page, "Go to Notes");
+	const fit = page.locator("#zooms .fit"), keys = () => page.locator("#notes .scroll-down i").evaluate((thumb) => (thumb as HTMLElement).style.height);
+	assert.equal(await fit.innerText(), "Fit off");
+	const usual = await keys();
+	await fit.click();
+	await until("Fit says what it keeps in view", async () => (await fit.innerText()) === "Fit used");
+	await until("the rows in use fill the node", async () => (await keys()) !== usual);
+	await page.reload();
+	await soundReady(page);
+	await toNode(page, "Go to Notes");
+	await until("Fit is remembered", async () => (await fit.innerText()) === "Fit used");
+	await until("and done again", async () => (await keys()) !== usual);
+	await page.keyboard.press("]");
+	await until("zooming rows by hand turns it off", async () => (await fit.innerText()) === "Fit off");
+
+	await toNode(page, "Add Songs");
+	const row = (name: string) => page.locator(".songs-list li", { hasText: name }), lined = () => page.locator(".songs-lined .songs-name").allInnerTexts();
+	await until("the songs are listed", async () => (await page.locator(".songs-list .songs-name").count()) > 1);
+	const first = hash().slice(1), other = (await page.locator(".songs-list .songs-name").allInnerTexts()).find((name) => name !== first)!;
+	await row(first).getByRole("button", { name: `Queue ${first}` }).click();
+	await row(other).getByRole("button", { name: `Queue ${other}` }).click();
+	await until("both are lined up", async () => (await lined()).join() === [first, other].join());
+	assert.equal(await text("#loop"), "Loop queue", "a queue is not held up by a looping song");
+	if (shots) await page.screenshot({ path: `${shots}/queue.png` });
+	await page.locator("#skip").click();
+	await until("Next opens the next song", async () => hash() === `#${other}`);
+	assert(!(await playing()), "without starting a paused one");
+	await page.locator("#skip").click();
+	await until("and goes round", async () => hash() === `#${first}`);
+	await soundReady(page);
+	await page.locator("#scrub").press("End");
+	await page.locator("#play").focus();
+	await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+	await page.mouse.click(along(0.93), middle);
+	await page.keyboard.press("Space");
+	await until("the next song plays when this one ends", async () => hash() === `#${other}` && (await playing()));
+	await until("and is heard", async () => (await text("#now")) !== "0:00" || !(await place(page)).startsWith("bar 1.1"));
+	await page.keyboard.press("Space");
+	await page.reload();
+	await until("the queue is remembered", async () => (await lined()).join() === [first, other].join());
+	await toNode(page, "Go to Songs");
+	await page.getByRole("button", { name: "Shuffle" }).click();
+	await until("the open song comes first in a shuffle", async () => (await lined()).join() === [hash().slice(1), hash() === `#${first}` ? other : first].join());
+	await page.getByRole("button", { name: "Clear the queue" }).click();
+	await until("the queue is empty", async () => !(await lined()).length);
+
+	const plays = page.getByRole("button", { name: "Play on import" }), file = (name: string) => ({ name, mimeType: "", buffer: readFileSync(join(root, "demo-kick.kdl")) });
+	await page.locator(".songs-file").setInputFiles(file("quiet.kdl"));
+	await until("an import opens", async () => hash() === "#quiet");
+	await soundReady(page);
+	assert(!(await playing()), "and waits");
+	await plays.click();
+	await page.locator(".songs-file").setInputFiles(file("loud.kdl"));
+	await until("or plays at once when asked to", async () => hash() === "#loud" && (await playing()));
 }
 
 /** Draws in "pluck", which plays 32 notes of 240 ticks from bar 1 to 2, all from key 65 up. */
@@ -1008,6 +1083,7 @@ const SETUPS: Setup[] = [
 	["gamepad", { width: 1280, height: 720 }, gamepad],
 	["canvas", { width: 1280, height: 720 }, canvas],
 	["canvas drops", { width: 1280, height: 720 }, drops],
+	["canvas listening and drops", { width: 1280, height: 720 }, listening],
 	["canvas edit notes", { width: 1280, height: 900 }, drawNotes],
 	["canvas follow", { width: 1280, height: 720 }, follow],
 	["canvas first play", { width: 1280, height: 720 }, firstPlay],

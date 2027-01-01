@@ -200,8 +200,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/nodes/sound/knob-step.ts`: Purpose: choose how fine a knob turns.
 - `studio/song_viewer/nodes/sound/knob-step.test.ts`: Purpose: check that every knob can show its usual value exactly.
 - `studio/song_viewer/nodes/sound/sound.css`: Purpose: Lay out the knobs of the Sound node.
-- `studio/song_viewer/nodes/songs/node.ts`: Purpose: the Songs node, which lists the songs and opens one.
-- `studio/song_viewer/nodes/songs/songs.css`: Purpose: Lay out the list of songs.
+- `studio/song_viewer/nodes/songs/node.ts`: Purpose: the Songs node, which opens a song and lines up the ones to play after it.
+- `studio/song_viewer/nodes/songs/songs.css`: Purpose: Lay out the queue and the list of songs.
 - `studio/song_viewer/nodes/spectrum/draw.ts`: Purpose: draw how loud each pitch is through a song, and at one moment as bars.
 - `studio/song_viewer/nodes/spectrum/node.ts`: Purpose: the Spectrum node, which shows how loud each pitch is through the song.
 - `studio/song_viewer/node-view.ts`: Purpose: where the viewer's nodes sit on their canvas, and what a camera shows of them.
@@ -213,6 +213,10 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.
 - `studio/song_viewer/player.ts`: Purpose: play a song's sound, let it ring out over its end, and on pause stop it and let a reverb of its last moments ring on.
 - `studio/song_viewer/player.test.ts`: Purpose: check when a song's ending is heard and when it is taken back, with a pretend sound card that only keeps time.
+- `studio/song_viewer/progress.ts`: Purpose: show the time in the song and let a bar move it.
+- `studio/song_viewer/progress.test.ts`: Purpose: check how a time in a song is written.
+- `studio/song_viewer/song-queue.ts`: Purpose: the songs to play after this one, in the order they were added or mixed.
+- `studio/song_viewer/song-queue.test.ts`: Purpose: check the order in which queued songs play.
 - `studio/song_viewer/song-stream.ts`: Purpose: play a song second by second while the rest is still being made.
 - `studio/song_viewer/start-worker.ts`: Purpose: make one second of a song at a time, so it is heard long before the whole song is made.
 - `studio/song_viewer/starts.ts`: Purpose: keep the first seconds of every song, and make any other second or note of an open one at once.

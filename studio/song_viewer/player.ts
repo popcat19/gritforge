@@ -214,7 +214,12 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			source.start();
 			single = { source, gain };
 		},
-		unload() {
+		/** `ringOut` leaves what rings after the end of a song that is over. */
+		unload(ringOut = false) {
+			if (ringOut) {
+				clearInterval(looking);
+				ring = undefined;
+			}
 			forget();
 			leave(LEAVE);
 			if (deck) drop(deck, LEAVE);

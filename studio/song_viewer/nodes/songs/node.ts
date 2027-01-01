@@ -1,6 +1,6 @@
-// Purpose: the Songs node, which lists the songs and opens one. LLM-built.
+// Purpose: the Songs node, which opens a song and lines up the ones to play after it. LLM-built.
 
-import { button } from "../../node_kit/button.ts";
+import { button, icon, iconButton } from "../../node_kit/button.ts";
 import type { NodeModule } from "../../node_kit/node.ts";
 import "./songs.css";
 
@@ -11,32 +11,56 @@ export const songs: NodeModule = {
 	extra: true,
 	least: { width: 160, height: 120 },
 	enter: "open",
+	keys: { title: "Songs", rows: [{ keys: "A", does: "Add the picked song to the queue, or take it out", on: { a: "queue" } }] },
 	mount(host) {
-		const stage = document.createElement("div"), list = document.createElement("ul"), notice = document.createElement("p");
-		const input = Object.assign(document.createElement("input"), { className: "songs-file", type: "file", multiple: true, hidden: true });
-		const add = button("Open a file", () => input.click());
-		stage.className = "songs-stage";
-		add.classList.add("songs-add");
-		list.className = "songs-list";
-		notice.className = "songs-notice";
-		stage.append(add, input, list, notice);
+		const { queue } = host, autoplay = host.setting("play-imports", false);
+		const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string) => Object.assign(document.createElement(tag), { className });
+		const stage = make("div", "songs-stage"), files = make("div", "songs-row"), waiting = make("div", "songs-queue"), head = make("div", "songs-row");
+		const lined = make("ol", "songs-lined"), list = make("ul", "songs-list"), notice = make("p", "songs-notice"), heading = make("h3", "");
+		const input = Object.assign(make("input", "songs-file"), { type: "file", multiple: true, hidden: true });
+		const open = button("Open a file", () => input.click());
+		const plays = button("Play on import", () => {
+			autoplay.value = !autoplay.value;
+			host.redraw();
+		}, undefined, "Play a song as soon as its file was opened or dropped");
+		const shuffle = button("Shuffle", () => queue.shuffle(), undefined, "Play the queue in a mixed order, a new one each round");
+		const all = button("Queue all", () => queue.fill()), clear = button("Clear", () => queue.clear(), "Clear the queue");
+		files.append(open, plays);
+		head.append(heading, shuffle, all, clear);
+		waiting.append(head, lined);
+		stage.append(files, input, waiting, list, notice);
 		input.addEventListener("change", () => {
 			host.openFiles([...input.files!]);
 			input.value = "";
 		});
 		/** The song that keys would open, which starts as the open one. */
-		let picked = 0, opened = "", shown = "";
+		let picked = 0, opened = "", shown = "", queued = "";
+		const rows: { name: HTMLButtonElement; add: HTMLButtonElement }[] = [];
 		const pick = (next: number) => {
 			picked = Math.max(0, Math.min(host.songs.length - 1, next));
 			host.redraw();
 		};
 		function fill() {
-			const items = host.songs.slice(list.childElementCount).map(({ id, name }) => {
-				const item = document.createElement("li");
-				item.append(button(name, () => host.openSong(id)));
+			for (const { id, name } of host.songs.slice(rows.length)) {
+				const item = document.createElement("li"), row = { name: button(name, () => host.openSong(id)), add: iconButton(icon("plus"), () => queue.toggle(id), `Queue ${name}`, "Add to the queue, or take it out") };
+				row.name.classList.add("songs-name");
+				item.append(row.name, row.add);
+				rows.push(row);
+				list.append(item);
+			}
+		}
+		function fillQueue() {
+			const key = JSON.stringify([queue.order, host.songs.length]);
+			if (key === queued) return;
+			queued = key;
+			const names = new Map(host.songs.map(({ id, name }) => [id, name]));
+			lined.replaceChildren(...queue.order.map((id) => {
+				const item = document.createElement("li"), name = names.get(id) ?? id, play = button(name, () => queue.play(id), `Play ${name}`);
+				play.classList.add("songs-name");
+				play.dataset.song = id;
+				item.append(play, iconButton(icon("close"), () => queue.toggle(id), `Take ${name} out of the queue`, "Take out of the queue"));
 				return item;
-			});
-			list.append(...items);
+			}));
 		}
 		return {
 			stage,
@@ -47,26 +71,42 @@ export const songs: NodeModule = {
 					const song = host.songs[picked];
 					if (song) host.openSong(song.id);
 				},
+				queue: () => {
+					const song = host.songs[picked];
+					if (song) queue.toggle(song.id);
+				},
 			},
 			draw() {
 				const { id } = host.song;
 				if (id !== opened) [opened, picked] = [id, Math.max(0, host.songs.findIndex((s) => s.id === id))];
-				const shows = [id, picked, host.songs.length, host.touch, host.takesFiles, host.notice].join("\n");
+				const shows = JSON.stringify([id, picked, host.songs.length, host.touch, host.takesFiles, host.notice, autoplay.value, queue.order, queue.shuffled]);
 				if (shows === shown) return;
 				shown = shows;
-				add.hidden = !host.takesFiles;
+				files.hidden = !host.takesFiles;
+				plays.ariaPressed = String(autoplay.value);
 				notice.hidden = !host.notice;
 				notice.textContent = host.notice;
 				fill();
-				[...list.querySelectorAll("button")].forEach((made, i) => {
-					made.toggleAttribute("data-gamepad-focus", i === picked && !host.touch);
-					made.ariaPressed = String(host.songs[i]!.id === id);
+				fillQueue();
+				heading.textContent = queue.order.length ? `Queue · ${queue.order.length}` : "Queue";
+				shuffle.ariaPressed = String(queue.shuffled);
+				clear.hidden = !queue.order.length;
+				all.hidden = queue.order.length >= host.songs.length;
+				for (const play of lined.querySelectorAll<HTMLElement>(".songs-name")) play.ariaPressed = String(play.dataset.song === id);
+				rows.forEach(({ name, add }, i) => {
+					const song = host.songs[i]!;
+					name.toggleAttribute("data-gamepad-focus", i === picked && !host.touch);
+					name.ariaPressed = String(song.id === id);
+					const isIn = String(queue.order.includes(song.id));
+					if (add.ariaPressed !== isIn) add.replaceChildren(icon(isIn === "true" ? "check" : "plus"));
+					add.ariaPressed = isIn;
 					if (i !== picked) return;
 					// scrollIntoView would drag the page along too.
-					const top = made.offsetTop, bottom = top + made.offsetHeight;
+					const top = name.offsetTop, bottom = top + name.offsetHeight;
 					stage.scrollTop = Math.max(bottom - stage.clientHeight, Math.min(stage.scrollTop, top));
 				});
 			},
+			hints: () => ["A queue"],
 		};
 	},
 };

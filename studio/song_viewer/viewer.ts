@@ -11,12 +11,14 @@ import { FRAMES_PER_SECOND, SOUND_FACTS } from "./loudness.ts";
 import { installNodes } from "./node-canvas.ts";
 import { button, filledIcon, icon, iconButton } from "./node_kit/button.ts";
 import { withNote } from "./node_kit/draft-note.ts";
-import type { Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState } from "./node_kit/node.ts";
+import type { Choice, Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState } from "./node_kit/node.ts";
 import { barBeat, colors, pitchName, type Span } from "./node_kit/paint.ts";
 import { nodeModules } from "./nodes/registry.ts";
 import { BAR, noteAt, type Picture } from "./picture.ts";
 import { createPlayer } from "./player.ts";
+import { installProgress } from "./progress.ts";
 import type { BankEdit, DropAnswer, EditAnswer, SongAnswer, SongName } from "./server.ts";
+import { add, mix, orderOf, type Queue, readQueue, remove, step, unmix } from "./song-queue.ts";
 import { createStream } from "./song-stream.ts";
 import { createSpectrum, type Spectrum } from "./spectrum-parts.ts";
 import { createSteadyClock } from "./steady-clock.ts";
@@ -31,7 +33,7 @@ type Panel = { id: string; title: string; enter?: string; section: HTMLElement; 
 const panels: Panel[] = [];
 const panelOf = (id: string) => panels.find((p) => p.id === id)!;
 // The last frame lands just short of the end, so Play would otherwise resume there.
-const player = createPlayer(() => draw(), () => moveTo(0));
+const player = createPlayer(() => draw(), () => songEnded());
 
 let songs: SongName[] = [];
 /** Missing when the server takes no files. */
@@ -113,7 +115,7 @@ function centre(view: Span, width: number, seconds: number) {
 let frame = 0;
 let paintedTick = 0;
 const widths = new Map<Span, number>();
-const clock = createSteadyClock();
+const clock = createSteadyClock(), showProgress = installProgress(get("#progress"), (to) => moveTo(to));
 const draw = () => {
 	frame ||= requestAnimationFrame(paint);
 };
@@ -149,6 +151,8 @@ function paint(now: number) {
 		set(about, node.about?.() ?? "");
 	}
 
+	showProgress(tick, picture.length, seconds);
+	showFit();
 	const said = panels.map(({ node }) => node.says?.()).findLast((text) => text);
 	const line = (current?.blocks[chosen.block] ?? block)?.line ?? current?.line;
 	const parts = [
@@ -182,19 +186,68 @@ function pickTrack(next: number) {
 	draw();
 }
 
-/** A choice this browser remembers. */
-function setting(name: string, usual: boolean): Setting {
-	const stored = localStorage.getItem(name);
-	let value = stored ? stored === "on" : usual;
-	return {
+const choices = new Map<string, Choice<string>>();
+/** A choice this browser remembers, shared by all who ask for the same name. */
+function choice<T extends string>(name: string, among: readonly T[], usual: T): Choice<T> {
+	const made = choices.get(name);
+	if (made) return made as Choice<T>;
+	let value = among.find((known) => known === localStorage.getItem(name)) ?? usual;
+	const next: Choice<T> = {
 		get value() {
 			return value;
 		},
-		set value(next) {
-			value = next;
-			localStorage.setItem(name, next ? "on" : "off");
+		set value(to) {
+			value = to;
+			localStorage.setItem(name, to);
 		},
 	};
+	choices.set(name, next as Choice<string>);
+	return next;
+}
+function setting(name: string, usual: boolean): Setting {
+	const word = choice(name, ["on", "off"], usual ? "on" : "off");
+	return {
+		get value() {
+			return word.value === "on";
+		},
+		set value(next) {
+			word.value = next ? "on" : "off";
+		},
+	};
+}
+
+/** `on` is this song. */
+const LOOPS = ["on", "off", "queue"] as const;
+const looping = choice<(typeof LOOPS)[number]>("loop", LOOPS, "on"), autoplay = setting("play-imports", false);
+let queue: Queue = { songs: [] };
+function setQueue(next: Queue) {
+	// Looping one song would never reach what was just lined up.
+	if (!queue.songs.length && next.songs.length && looping.value === "on") looping.value = "queue";
+	queue = next;
+	localStorage.setItem("queue", JSON.stringify(queue));
+	showLoop();
+	draw();
+}
+function showLoop() {
+	const { value } = looping;
+	// A queue with nothing else in it goes round like a song, without a gap.
+	player.loop = value === "on" || (value === "queue" && queue.songs.every((id) => id === open));
+	set(get("#loop"), `Loop ${value}`);
+	get("#loop").ariaPressed = String(value !== "off");
+	get<HTMLButtonElement>("#skip").disabled = !step(queue, value !== "off");
+}
+function songEnded() {
+	const next = looping.value === "on" ? undefined : step(queue, looping.value === "queue");
+	if (!next || next.at === open) return moveTo(0);
+	setQueue(next);
+	openSong(next.at!, { playing: true, ringOut: true });
+}
+/** The next song of the queue, playing if this one was. */
+function skip() {
+	const next = step(queue, looping.value !== "off");
+	if (!next) return;
+	setQueue(next);
+	openSong(next.at!, { playing: playWhenReady || !player.paused });
 }
 
 /** Live, so a node always sees the song as it is now. */
@@ -212,6 +265,21 @@ const state: SongState = {
 const host: Host = {
 	song: state,
 	get songs() { return songs; },
+	queue: {
+		get order() { return orderOf(queue); },
+		get shuffled() { return !!queue.mixed; },
+		toggle: (id) => setQueue(queue.songs.includes(id) ? remove(queue, id) : add(queue, id, open)),
+		fill() {
+			const all = songs.reduce<Queue>((made, { id }) => add(made, id, open), { ...queue, at: queue.at ?? open });
+			setQueue(queue.mixed ? mix(all) : all);
+		},
+		clear: () => setQueue(queue.mixed ? { songs: [], mixed: [] } : { songs: [] }),
+		shuffle: () => setQueue(queue.mixed ? unmix(queue) : mix(queue)),
+		play(id) {
+			if (id === open) return void (player.paused && !playWhenReady && play());
+			openSong(id, { playing: true });
+		},
+	},
 	far,
 	near,
 	get follows() { return follows(); },
@@ -221,6 +289,7 @@ const host: Host = {
 	get notice() { return hasGamepads ? "" : "This browser hides gamepads on this address. Chrome and Chromium show them."; },
 	seconds,
 	setting,
+	choice,
 	redraw: () => draw(),
 	moveTo,
 	pickTrack,
@@ -241,7 +310,7 @@ const host: Host = {
 	hear: (pitch) => void soundKey(pitch),
 	ready: (pitch) => player.paused && version >= 0 && void keySound(pitch),
 	problem: (text) => showProblem(text),
-	openSong: (id) => openSong(id, true),
+	openSong: (id) => openSong(id, { go: true }),
 	openFiles: (files) => takeFiles?.(files),
 };
 
@@ -337,7 +406,7 @@ const roomy = matchMedia("(min-width: 900px) and (min-height: 561px)");
 let wantsCanvas = (localStorage.getItem("layout") ?? (matchMedia("(pointer: coarse)").matches ? "panels" : "canvas")) === "canvas";
 /** On the canvas the dock has what is for the whole song, and each title bar what is for that node. Panels keep them where a thumb or the panel needs them. */
 const global = [get("#play"), get("#where"), ...panels.flatMap((p) => p.node.shared ?? []), get("#loop"), get("#follow")];
-const homes = [...global.map((node) => ({ node, to: nodes.tools })), ...panels.flatMap((p) => (p.node.tools ?? []).map((node) => ({ node, to: nodes.own[p.id]! }))), { node: get("#zooms"), to: undefined }].map(({ node, to }) => {
+const homes = [...global.map((node) => ({ node, to: nodes.tools })), ...panels.flatMap((p) => (p.node.tools ?? []).map((node) => ({ node, to: nodes.own[p.id]! }))), { node: get("#progress"), to: nodes.tools.parentElement! }, { node: get("#zooms"), to: undefined }].map(({ node, to }) => {
 	const mark = document.createComment("home");
 	node.before(mark);
 	return { node, mark, to };
@@ -348,7 +417,9 @@ function placeControls(inDock: boolean) {
 }
 /** They zoom the current node, so they sit in its title bar. */
 function placeZooms() {
-	if (nodes.on && panelOf(panel).node.time) nodes.own[panel]!.append(get("#zooms"));
+	const zooms = get("#zooms"), to = nodes.own[panel]!;
+	// Moving them while one is pressed would lose its click.
+	if (nodes.on && panelOf(panel).node.time && zooms.parentElement !== to) to.append(zooms);
 }
 
 function setLayout() {
@@ -391,9 +462,12 @@ async function play(on = false) {
 	draw();
 }
 
-function setLoop(next: boolean) {
-	player.loop = next;
-	get("#loop").setAttribute("aria-pressed", String(next));
+/** Says what Fit does in the current node now. */
+function showFit() {
+	const fit = panelOf(panel).node.fit?.(), made = get<HTMLButtonElement>("#zooms .fit");
+	set(made, `Fit ${fit ?? "off"}`);
+	made.ariaPressed = String(!!fit && fit !== "off");
+	made.disabled = !fit;
 }
 
 function setFollow(next: boolean) {
@@ -430,7 +504,11 @@ const commands: Commands = {
 	larger: () => nodes.scale(1),
 	tidy: () => nodes.on && nodes.arrange(),
 	follow: () => setFollow(!following),
-	loop: () => setLoop(!player.loop),
+	loop: () => {
+		looping.value = LOOPS[(LOOPS.indexOf(looping.value) + 1) % LOOPS.length]!;
+		showLoop();
+	},
+	skip,
 	play: () => play(),
 	undo: () => inTurn(() => save("undo"), true),
 	redo: () => inTurn(() => save("redo"), true),
@@ -451,7 +529,8 @@ const commandNamed = (name: string): (() => void) | undefined =>
 const KEYS: KeyGroup[] = [
 	{ title: "Play", rows: [
 		{ keys: "Space", does: "Play or pause", on: { " ": "play" } },
-		{ keys: "L", does: "Loop", on: { l: "loop" } },
+		{ keys: "L", does: "Loop the song, nothing or the queue", on: { l: "loop" } },
+		{ keys: "N", does: "Next song in the queue", on: { n: "skip" } },
 		{ keys: "F", does: "Follow the place", on: { f: "follow" } },
 		{ keys: "← →", does: "Step back or ahead", on: { ArrowLeft: "left", ArrowRight: "right" } },
 	] },
@@ -465,7 +544,7 @@ const KEYS: KeyGroup[] = [
 	{ title: "View", rows: [
 		{ keys: "- +", does: "Zoom time", on: { "-": "less", "=": "more", "+": "more" } },
 		{ keys: "[ ]", does: "Lower or taller rows", on: { "[": "shorter", "]": "taller" } },
-		{ keys: "K", does: "Fit the rows in use, then all, then back", on: { k: "fit" } },
+		{ keys: "K", does: "Keep the rows in use in view, then all, then neither", on: { k: "fit" } },
 		{ keys: "Wheel on the keys", does: "Zoom rows" },
 		{ keys: "Wheel on the bar numbers", does: "Zoom time" },
 	] },
@@ -513,7 +592,7 @@ function streamSound(id: string, made: number) {
 		const answer = await fetch(`${url}/${second}`);
 		return answer.ok ? answer.arrayBuffer() : undefined;
 	};
-	player.stream(createStream(seconds(picture.length), fetchSecond, draw, () => moveTo(0)), seconds(tick));
+	player.stream(createStream(seconds(picture.length), fetchSecond, draw, songEnded), seconds(tick));
 	playWhenReady = false;
 	const isHeard = () => {
 		if (id === open && made === version) heard = made;
@@ -669,24 +748,26 @@ const report = (error: unknown) => {
 	showProblem(`Cannot reach the song server. ${(error as Error).message}`);
 };
 
-/** `go` also leaves the current node for the one that shows the song. */
-function openSong(id: string, go = false) {
+/** `go` also leaves the current node for the one that shows the song. `ringOut` lets the end of the song before ring over this one. */
+function openSong(id: string, how: { go?: boolean; playing?: boolean; ringOut?: boolean } = {}) {
 	// Drawn notes are saved first.
-	if (id !== open && drafts.length) return inTurn(() => openSong(id, go), true);
+	if (id !== open && drafts.length) return inTurn(() => openSong(id, how), true);
 	if (id !== open) {
-		player.unload();
+		player.unload(how.ringOut);
 		sound = undefined;
 		heard = -1;
 		edits = undefined;
 		waiting = [];
-		playWhenReady = false;
+		playWhenReady = !!how.playing;
 		open = id;
 		version = -1;
 		track = tick = far.from = near.from = 0;
 		history.replaceState(null, "", `#${encodeURIComponent(id)}`);
+		if (queue.songs.includes(id)) setQueue({ ...queue, at: id });
+		else showLoop();
 		loadSong().catch(report);
 	}
-	if (go) show(usual());
+	if (how.go) show(usual());
 	draw();
 }
 
@@ -766,7 +847,9 @@ get("#full").addEventListener("click", () => {
 });
 document.addEventListener("fullscreenchange", () => get("#full").setAttribute("aria-pressed", String(!!document.fullscreenElement)));
 get("#loop").addEventListener("click", commands.loop!);
-setLoop(true);
+showLoop();
+get("#skip").append(iconButton("M3 3l7 5-7 5zM13 3v10", () => {}, "", "").firstChild!);
+get("#skip").addEventListener("click", skip);
 get("#follow").addEventListener("click", commands.follow!);
 setFollow(following);
 get("#overview").addEventListener("click", commands.overview!);
@@ -775,7 +858,11 @@ get("#layout").addEventListener("click", commands.canvas!);
 roomy.addEventListener("change", setLayout);
 setLayout();
 for (const [glyph, name, command, key] of [["minus", "Zoom out", "less", "-"], ["plus", "Zoom in", "more", "+"]] as const) get("#zooms").append(iconButton(icon(glyph), () => commandNamed(command)?.(), name, `${name} (${key})`));
-get("#zooms").append(button("Fit", () => commandNamed("fit")?.(), "Fit the rows in use, then all, then back", "Fit the rows in use, then all, then back (K)"));
+{
+	const fit = button("Fit off", () => commandNamed("fit")?.(), undefined, "Keeps the rows in use in view, then all of them, then neither (K)\nRemembered. Zooming the rows yourself turns it off.");
+	fit.classList.add("fit");
+	get("#zooms").append(fit);
+}
 const swipe = ({ target }: Event) => {
 	swiped ||= !(target instanceof HTMLCanvasElement) && target !== divider;
 };
@@ -826,7 +913,8 @@ async function dropFiles(files: File[]) {
 	}
 	if (last) {
 		lost.set(last, [...wrong, ...lost.get(last)!]);
-		openSong(last);
+		// Browsers stay silent until the page was pressed once.
+		openSong(last, { playing: autoplay.value && navigator.userActivation?.hasBeenActive !== false });
 		return;
 	}
 	showProblem(wrong.join("\n"));
@@ -840,6 +928,7 @@ async function dropFiles(files: File[]) {
 async function start() {
 	const list = await fetch("/songs");
 	songs = await list.json();
+	queue = readQueue(localStorage.getItem("queue"), new Set(songs.map((s) => s.id)));
 	const accepts = list.headers.get("accept-post") ?? "", take = installDrops({ accepts, send: dropFiles, refuse: showProblem });
 	if (accepts) takeFiles = take;
 	const wanted = decodeURIComponent(location.hash.slice(1));

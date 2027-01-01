@@ -87,6 +87,7 @@ export const notes: NodeModule = {
 		}
 
 		const timeline = createTimeline(host, {
+			name: "notes",
 			span: near,
 			area: noteArea,
 			keys: true,
@@ -194,6 +195,7 @@ export const notes: NodeModule = {
 			bar: fields.bar,
 			tools: [pencil, ghosts.made, glow.made],
 			time,
+			fit: timeline.fit,
 			stick,
 			draw() {
 				pencil.hidden = !song.edits;

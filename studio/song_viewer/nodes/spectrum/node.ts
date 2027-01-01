@@ -15,6 +15,7 @@ export const spectrum: NodeModule = {
 	mount(host) {
 		const { song, near } = host;
 		const timeline = createTimeline(host, {
+			name: "spectrum",
 			span: near,
 			area: noteArea,
 			keys: true,
@@ -23,7 +24,7 @@ export const spectrum: NodeModule = {
 			paint: (canvas, down) => drawSpectrum(canvas, near, song.sound, host.seconds, song.tick, down),
 			ready: () => !!song.sound,
 		});
-		const { stage, draw, time, stick, step } = timeline;
-		return { stage, draw, time, stick, commands: { ...timeline.commands, left: () => step(-1, PPQ), right: () => step(1, PPQ) }, about: () => "whole song, low to high" };
+		const { stage, draw, time, stick, step, fit } = timeline;
+		return { stage, draw, time, stick, fit, commands: { ...timeline.commands, left: () => step(-1, PPQ), right: () => step(1, PPQ) }, about: () => "whole song, low to high" };
 	},
 };
