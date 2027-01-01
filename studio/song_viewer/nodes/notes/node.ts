@@ -24,7 +24,9 @@ export const notes: NodeModule = {
 		title: "Notes",
 		rows: [
 			{ keys: "P", does: "Pencil on or off", on: { p: "draw" } },
-			{ keys: "Click", does: "Add or pick a note, click it again to remove it" },
+			{ keys: "Click", does: "Add or remove a note" },
+			{ keys: "Ctrl+click", does: "Pick a note, to bend it or type its numbers" },
+			{ keys: "Tap", does: "Add or pick a note, tap it again to remove it" },
 			{ keys: "Drag", does: "Draw, move or resize" },
 			{ keys: "Drag a picked note", does: "Up or down bends, sideways moves, ends resize" },
 			{ keys: "Alt+drag a picked note", does: "Move it to another key" },
@@ -115,7 +117,7 @@ export const notes: NodeModule = {
 			drop: (done) => tool.drop(done),
 		});
 
-		const pencil = iconButton("M3 13l1-4 7-7 3 3-7 7z", () => host.run("draw"), "Draw notes", "Draw notes (P)\nClick to add or pick a note. Drag to draw, or to change a note.");
+		const pencil = iconButton("M3 13l1-4 7-7 3 3-7 7z", () => host.run("draw"), "Draw notes", "Draw notes (P)\nClick to add or remove a note, Ctrl+click to pick one. Drag to draw, or to change a note.");
 		const ghosts = { made: button("Ghost", () => host.run("ghosts"), "Ghost notes from other tracks", "Ghost notes from other tracks (G)"), on: host.setting("ghosts", true) };
 		const glow = { made: iconButton("M2 7v2M5 4v8M8 2v12M11 5v6M14 7v2", () => host.run("glow"), "Sound behind the notes", "Sound behind the notes (H)"), on: host.setting("glow", true) };
 		pencil.classList.add("notes-draw");
@@ -158,7 +160,7 @@ export const notes: NodeModule = {
 			now: () => tool.picked,
 			change: pick.change,
 			nameOf: (pitch) => pitchName(current()!, pitch),
-			idle: () => (tool.active ? "Click a note to pick it" : "Turn on the pencil to change notes"),
+			idle: () => (tool.active ? (host.touch ? "Tap a note to pick it" : "Ctrl+click a note to pick it") : "Turn on the pencil to change notes"),
 			addBend: () => tool.addBend(),
 			remove: () => tool.remove(),
 		});

@@ -181,8 +181,13 @@ export function installNoteTool(host: Host) {
 			const point = pointNear(x, y, touch);
 			if (point >= 0) return pick.selectPoint(point);
 			pick.flush();
-			const note = noteAt(x, y, touch);
-			if (note && isPicked(x, y, touch)) return this.remove();
+			const note = noteAt(x, y, touch), picked = note && isPicked(x, y, touch);
+			if (picked && !fine) return this.remove();
+			// As in BeepBox. A finger has no Ctrl, so there the first tap picks and the next one removes.
+			if (note && !touch && !fine) {
+				pick.clear();
+				return host.save(edited(note[3], toneOf(note)));
+			}
 			if (note) {
 				host.sound(note[2]);
 				return pick.select(note[3], toneOf(note));

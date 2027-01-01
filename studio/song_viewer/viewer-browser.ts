@@ -638,8 +638,7 @@ async function drawNotes(page: Page) {
 	await page.keyboard.press("Control+z");
 	await saved("undo a longer note", text);
 	await page.mouse.click(x(120), row);
-	await page.mouse.click(x(120), row);
-	await saved("a click picks it and the next one removes it", text.replace(`    ${first}\n`, ""));
+	await saved("one click removes it", text.replace(`    ${first}\n`, ""));
 	await page.keyboard.press("Control+z");
 	await saved("undo a removal", text);
 	// Any length may start under notes that already play.
@@ -691,10 +690,15 @@ async function bendNotes(page: Page) {
 		if ((await cursor()) === "pointer") row = at + 6;
 	}
 	assert(row, "the first note is in view");
+	const pickNote = async () => {
+		await page.keyboard.down("Control");
+		await page.mouse.click(x(120), row);
+		await page.keyboard.up("Control");
+	};
 	const field = (name: string) => page.locator(".note-fields label", { hasText: name }).locator("input");
 
-	await page.mouse.click(x(120), row);
-	assert.equal(now(), text, "a click only picks");
+	await pickNote();
+	assert.equal(now(), text, "a click with Ctrl only picks");
 	await until("its numbers show", async () => (await field("Key").inputValue()) === "A4" && (await field("Length").inputValue()) === "0.25");
 	await dragBy(page, x(120), row, 0, -2 * KEY);
 	await saved("a drag up bends it", withBends(["at=120 to=2", "at=240 to=0"]));
@@ -725,17 +729,17 @@ async function bendNotes(page: Page) {
 	await dragBy(page, x(120), row, x(240) - x(0), 0);
 	await saved("a sideways drag moves a picked note", withBends([], first.replace("start=0", "start=240")));
 	await undo();
-	await page.mouse.click(x(120), row);
+	await pickNote();
 	await dragBy(page, x(238), row, x(240) - x(0), 0);
 	await saved("its end still resizes", withBends([], first.replace("length=240", "length=480")));
 	await undo();
-	await page.mouse.click(x(120), row);
+	await pickNote();
 	await page.keyboard.down("Alt");
 	await dragBy(page, x(120), row, 0, 2 * KEY);
 	await page.keyboard.up("Alt");
 	await saved("Alt moves it to another key", withBends([], first.replace("pitch=69", "pitch=67")));
 	await undo();
-	await page.mouse.click(x(120), row);
+	await pickNote();
 	await field("Key").fill("C5");
 	await field("Key").press("Enter");
 	await saved("a typed key", withBends([], first.replace("pitch=69", "pitch=72")));
