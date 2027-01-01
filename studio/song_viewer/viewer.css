@@ -149,7 +149,8 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 .node-tools { display: flex; align-items: center; gap: 4px; }
 /* Always as wide, so the buttons beside it stay where they are. */
 .node-tools #where { width: 220px; padding-inline: var(--spacing-px-0sm) var(--spacing-px-0md); }
-.node-dock > .dropdown { align-self: center; }
+.node-views { display: flex; gap: 4px; }
+@media not (any-pointer: coarse) { .to-panels { display: none; } }
 /* A row of its own that never makes the dock wider. */
 .node-dock > #progress { order: -1; width: 0; min-width: 100%; }
 /* As wide for each of its words. */

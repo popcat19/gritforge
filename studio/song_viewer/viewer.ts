@@ -389,12 +389,15 @@ function setOverview(next: boolean) {
 }
 
 /** The same panels as nodes on a canvas, for screens with room to spare. */
+/** Keys do this elsewhere, so only a touch screen shows it. */
+const toPanels = button("Panels", () => commands.canvas!(), undefined, "Panels instead of nodes (C)");
+toPanels.classList.add("to-panels");
 const nodes = installNodes({
 	stage: strip,
 	sections: Object.fromEntries(panels.map((p) => [p.id, p.section])),
 	titles: Object.fromEntries(panels.map((p) => [p.id, p.title])),
 	places: () => nodeModules.map(({ id, slot, least, extra }) => ({ id, slot, least, extra, rows: panelOf(id).node.rows?.() })),
-	menu: [["Panels instead of nodes", () => commands.canvas!()], ["Keys", () => commands.keys!()]],
+	extras: [toPanels, button("?", () => commands.keys!(), "Keys", "Every key and mouse action (?)")],
 	pick: (next) => {
 		pick(next);
 		nodes.select(next);
@@ -503,6 +506,7 @@ const commands: Commands = {
 	smaller: () => nodes.scale(-1),
 	larger: () => nodes.scale(1),
 	tidy: () => nodes.on && nodes.arrange(),
+	actual: () => nodes.actual(),
 	follow: () => setFollow(!following),
 	loop: () => {
 		looping.value = LOOPS[(LOOPS.indexOf(looping.value) + 1) % LOOPS.length]!;
@@ -556,6 +560,7 @@ const KEYS: KeyGroup[] = [
 		{ keys: "Ctrl+wheel on a node", does: "Smaller or larger inside it" },
 		{ keys: "{ }", does: "The same for the current node", on: { "{": "smaller", "}": "larger" } },
 		{ keys: "Ctrl+wheel beside it", does: "Zoom the canvas" },
+		{ keys: "0", does: "Back to 100 %", on: { 0: "actual" } },
 		{ keys: "Alt+drag", does: "Move a node from anywhere" },
 	] },
 	...nodeModules.flatMap(({ keys }) => (keys ? [keys] : [])),

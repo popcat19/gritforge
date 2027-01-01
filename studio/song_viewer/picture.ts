@@ -32,8 +32,8 @@ function movesOf({ bend, vibrato }: Note): [] | [Moves] {
 }
 /** Tracks of one `kind` mean the same thing by a pitch, so their notes can be compared. */
 export type PictureTrack = { name: string; sound: string; kind: string; silent: boolean; inline?: true; line?: number; blocks: Block[]; notes: PictureNote[]; knobs: KnobGroup[] };
-/** `clips` are the names a track can place. An `inline` track holds its own notes and places none. */
-export type Picture = { tempo: number; length: number; clips: string[]; tracks: PictureTrack[] };
+/** `clips` are what a track can place. An `inline` track holds its own notes and places none. */
+export type Picture = { tempo: number; length: number; clips: { name: string; length: number }[]; tracks: PictureTrack[] };
 
 const DRUMS = ["kick", "snare", "hat", "jukebox-noise", "jukebox-drumset"];
 function kindOf({ voice: { moduleId, params }, sample }: ProjectTrack): string {
@@ -96,5 +96,5 @@ export function makePicture(project: Project, text: string): Picture {
 		};
 	});
 	const length = Math.max(0, ...tracks.flatMap((t) => t.blocks.map((b) => b.at + b.length)));
-	return { tempo: project.tempo, length, clips: Object.keys(project.clips ?? {}), tracks };
+	return { tempo: project.tempo, length, clips: Object.entries(project.clips ?? {}).map(([name, { length }]) => ({ name, length })), tracks };
 }

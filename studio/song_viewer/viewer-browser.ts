@@ -440,11 +440,11 @@ async function editing(page: Page) {
 	await press("Delete clip");
 	await saved("delete", text);
 	await title("empty at bar 3.1");
-	const add = page.getByRole("button", { name: "Add clip" });
-	await until("the menu is ready", () => add.isEnabled());
-	await add.tap();
+	await idle();
+	await page.locator(".song-edit .dropdown-trigger").tap();
 	if (shots) await page.screenshot({ path: `${shots}/add-${page.viewportSize()!.width}.png` });
-	await page.getByRole("menuitem", { name: "pluck-plain", exact: true }).tap();
+	await page.getByRole("option", { name: "pluck-plain", exact: true }).tap();
+	await page.touchscreen.tap(...at(2.5, 1));
 	await saved("add", text.replace(line, `${line}    place clip="pluck-plain" at=7680\n`));
 	await title("pluck-plain at bar 3.1");
 
@@ -488,10 +488,11 @@ const boxOf = (page: Page, id: string) => page.locator(`#${id}`).evaluate((node)
 	return [x, y, width, height];
 });
 const near = (a: number[], b: number[], what: string, slack = 9) => assert(a.every((v, i) => Math.abs(v - b[i]!) <= slack), `${what}: ${a} is not ${b}`);
-/** Goes to a node by the menu in the dock, which adds it when it is closed. */
-async function toNode(page: Page, choice: string) {
-	await page.locator(".node-dock").getByRole("button", { name: "Nodes", exact: true }).click();
-	await page.getByRole("menuitem", { name: choice, exact: true }).click();
+/** Goes to a node, which the dock adds when it is closed. */
+async function toNode(page: Page, name: string) {
+	const made = page.locator(".node-switches").getByRole("button", { name, exact: true });
+	if ((await made.getAttribute("aria-pressed")) === "true") await page.locator("section > header h2", { hasText: name }).click();
+	else await made.click();
 }
 async function dragBy(page: Page, x: number, y: number, dx: number, dy: number) {
 	await page.mouse.move(x, y);
@@ -505,10 +506,16 @@ async function canvas(page: Page) {
 	assert(await isOn(), "a large screen starts with the canvas");
 	assert(!(await page.locator("#songs").isVisible()) && !(await page.locator("#spectrum").isVisible()), "it starts with what is needed to write music");
 	const alone = (await boxOf(page, "notes"))[2]!;
-	await toNode(page, "Add Spectrum");
+	await toNode(page, "Spectrum");
 	await panelIs(page, "spectrum");
-	await toNode(page, "Add Songs");
+	await toNode(page, "Songs");
 	assert((await boxOf(page, "notes"))[2]! < alone, "the others make room for a new node");
+	const switched = page.locator(".node-switches").getByRole("button", { name: "Songs", exact: true });
+	await switched.click();
+	await page.locator("#songs").waitFor({ state: "hidden" });
+	assert.equal(await switched.getAttribute("aria-pressed"), "false", "one press in the dock closes a node");
+	await switched.click();
+	await page.locator("#songs").waitFor();
 	for (const id of ["songs", "song", "notes", "spectrum"]) {
 		const [left, top, wide, tall] = (await boxOf(page, id)) as [number, number, number, number];
 		assert(left >= 0 && top >= 36 && left + wide <= 1280 && top + tall <= 720, `${id} is in view`);
@@ -605,8 +612,8 @@ async function drops(page: Page) {
 		return [shown, !fire("drop"), document.querySelector<HTMLElement>("#drop")!.hidden];
 	}, [names, text] as const);
 	const text = readFileSync(join(root, "demo-kick.kdl"), "utf8");
-	await toNode(page, "Add Songs");
-	await toNode(page, "Add Spectrum");
+	await toNode(page, "Songs");
+	await toNode(page, "Spectrum");
 	await panelIs(page, "spectrum");
 	assert.deepEqual(await drop(["mine.kdl", "tune.xm"], text), [true, true, true], "the page says it takes files, and stays open");
 	await until("the song is open", async () => new URL(page.url()).hash === "#mine");
@@ -637,7 +644,7 @@ async function listening(page: Page) {
 	await until("Space plays right after a drag", playing);
 	await page.keyboard.press("Space");
 
-	await toNode(page, "Go to Notes");
+	await toNode(page, "Notes");
 	const fit = page.locator("#zooms .fit"), keys = () => page.locator("#notes .scroll-down i").evaluate((thumb) => (thumb as HTMLElement).style.height);
 	assert.equal(await fit.innerText(), "Fit off");
 	const usual = await keys();
@@ -646,13 +653,13 @@ async function listening(page: Page) {
 	await until("the rows in use fill the node", async () => (await keys()) !== usual);
 	await page.reload();
 	await soundReady(page);
-	await toNode(page, "Go to Notes");
+	await toNode(page, "Notes");
 	await until("Fit is remembered", async () => (await fit.innerText()) === "Fit used");
 	await until("and done again", async () => (await keys()) !== usual);
 	await page.keyboard.press("]");
 	await until("zooming rows by hand turns it off", async () => (await fit.innerText()) === "Fit off");
 
-	await toNode(page, "Add Songs");
+	await toNode(page, "Songs");
 	const row = (name: string) => page.locator(".songs-list li", { hasText: name }), lined = () => page.locator(".songs-lined .songs-name").allInnerTexts();
 	await until("the songs are listed", async () => (await page.locator(".songs-list .songs-name").count()) > 1);
 	const first = hash().slice(1), other = (await page.locator(".songs-list .songs-name").allInnerTexts()).find((name) => name !== first)!;
@@ -677,7 +684,7 @@ async function listening(page: Page) {
 	await page.keyboard.press("Space");
 	await page.reload();
 	await until("the queue is remembered", async () => (await lined()).join() === [first, other].join());
-	await toNode(page, "Go to Songs");
+	await toNode(page, "Songs");
 	await page.getByRole("button", { name: "Shuffle" }).click();
 	await until("the open song comes first in a shuffle", async () => (await lined()).join() === [hash().slice(1), hash() === `#${first}` ? other : first].join());
 	await page.getByRole("button", { name: "Clear the queue" }).click();

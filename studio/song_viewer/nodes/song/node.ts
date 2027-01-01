@@ -6,6 +6,7 @@ import type { NodeModule } from "../../node_kit/node.ts";
 import { barBeat } from "../../node_kit/paint.ts";
 import { createTimeline } from "../../node_kit/timeline.ts";
 import { BAR, type Picture } from "../../picture.ts";
+import { gapFor } from "./gap.ts";
 import { drawSong, forgetSong, rowHeight, songArea } from "./draw.ts";
 import "./song.css";
 
@@ -63,6 +64,22 @@ export const song: NodeModule = {
 			const place = editable();
 			if (place >= 0) host.save({ kind: "delete", track: state.track, place });
 		}
+		/** What a click on a gap adds: the clip last picked in that track, or one it has already. */
+		const lastPicked = new Map<string, string>();
+		const brushKey = (row: number) => `${row} ${state.id}`;
+		function brush(row: number) {
+			const { clips, tracks } = state.picture, names = [lastPicked.get(brushKey(row)), tracks[row]?.blocks[0]?.name];
+			return names.map((name) => clips.find((c) => c.name === name)).find(Boolean) ?? clips[0];
+		}
+		/** Into the bar at the place, or up to a clip's length before it when only that fits. */
+		function add(row: number, tick: number) {
+			const clip = brush(row), track = state.picture.tracks[row];
+			if (!clip || !track) return;
+			const at = gapFor(track.blocks, clip.length, tick);
+			if (at === undefined) return host.problem(`${clip.name} is too long for this gap. Pick a shorter clip in the title bar of Tracks.`);
+			near.from = at;
+			host.save({ kind: "add", track: row, clip: clip.name, at });
+		}
 		/** The song as it would be if the finger let go now. */
 		function withPull(): Picture {
 			const { picture, chosen, track } = state, by = pulled(), shown = current(), block = shown?.blocks[chosen.block];
@@ -92,8 +109,12 @@ export const song: NodeModule = {
 				const empty = !named && block < 0 && !!state.edits && !track.inline;
 				host.choose({ block, note: -1, spot: empty ? Math.floor(at / BAR) * BAR : -1 });
 				// Show the notes of the clip without moving the sound.
-				if (block >= 0) near.from = track.blocks[block]!.at;
+				if (block >= 0) {
+					near.from = track.blocks[block]!.at;
+					if (!track.inline) lastPicked.set(brushKey(row), track.blocks[block]!.name);
+				}
 				host.hold(near);
+				if (empty) host.inTurn(() => add(row, at));
 			},
 			grab(x, y) {
 				const block = current()?.blocks[state.chosen.block], at = timeline.tickAt(x);
@@ -118,52 +139,50 @@ export const song: NodeModule = {
 		bar.role = "group";
 		bar.ariaLabel = "Edit clips";
 		history.className = "song-history";
-		let clips: readonly string[] = [];
-		const makeAdder = () => {
-			const made = dropdown({
-				kind: "menu",
-				label: "Add clip",
-				items: clips.map((name) => ({ value: name, label: name })),
-				onSelect({ value: clip }) {
-					const at = state.chosen.spot;
-					if (at >= 0) host.save({ kind: "add", track: state.track, clip, at });
-				},
+		let offered = "";
+		const makeBrush = () => {
+			const row = state.track, made = dropdown({
+				kind: "select",
+				label: "Clip to add",
+				selected: brush(row)?.name,
+				items: state.picture.clips.map(({ name }) => ({ value: name, label: name })),
+				onSelect: ({ value }) => void lastPicked.set(brushKey(row), value),
 			});
+			made.root.title = "What a click on a gap adds";
 			// Keys the menu uses would also run commands of the page.
 			made.root.addEventListener("keydown", (event) => {
 				if (event.defaultPrevented || !made.menu.hidden) event.stopPropagation();
 			});
 			return made;
 		};
-		let adder = makeAdder();
+		let brushes = makeBrush();
 		const make = (text: string, name: string, command: string, key: string) => button(text, () => host.run(command), name, `${name} (${key})`);
 		const nudge = (glyph: "arrowLeft" | "arrow", name: string, command: string, key: string) => iconButton(icon(glyph), () => host.run(command), name, `${name} (${key})`);
 		const clipButtons = [nudge("arrowLeft", "Move earlier", "earlier", ","), nudge("arrow", "Move later", "later", "."), make("Copy", "Copy clip", "copy", "D"), make("Delete", "Delete clip", "delete", "Delete")];
 		clipButtons.at(-1)!.classList.add("danger");
 		const undo = make("↶", "Undo", "undo", "Ctrl+Z"), redo = make("↷", "Redo", "redo", "Ctrl+Y");
 		history.append(undo, redo);
-		bar.append(hint, adder.root, history, ...clipButtons);
+		bar.append(hint, brushes.root, history, ...clipButtons);
 		function showEdits() {
 			const { edits, saving, chosen, picture } = state;
 			bar.hidden = history.hidden = !edits;
 			if (!edits) return;
-			const inline = current()?.inline, block = chosen.block >= 0 && !inline, adding = chosen.spot >= 0 && !inline;
+			const inline = current()?.inline, block = chosen.block >= 0 && !inline, names = picture.clips.map((c) => c.name);
 			for (const made of clipButtons) made.hidden = !block;
 			// While saving, the count is about to change, so the press waits for it.
 			undo.disabled = !saving && edits.undo === 0;
 			redo.disabled = !saving && edits.redo === 0;
-			if (adding && picture.clips.join("\n") !== clips.join("\n")) {
-				clips = picture.clips;
-				const before = adder;
-				adder = makeAdder();
+			const offer = [brushKey(state.track), brush(state.track)?.name, ...names].join("\n");
+			if (offer !== offered) {
+				offered = offer;
+				const before = brushes;
+				brushes = makeBrush();
 				before.destroy();
-				before.root.replaceWith(adder.root);
+				before.root.replaceWith(brushes.root);
 			}
-			if (!adding || saving) adder.close(false);
-			adder.root.hidden = !adding;
-			adder.trigger.disabled = saving;
-			hint.hidden = block || adding;
-			const text = inline ? "This track has notes but no clips" : "Tap a clip or a gap";
+			brushes.root.hidden = !!inline || !names.length;
+			hint.hidden = block;
+			const text = inline ? "This track has notes but no clips" : "Click a gap to add";
 			if (hint.textContent !== text) hint.textContent = text;
 		}
 

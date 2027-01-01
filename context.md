@@ -196,6 +196,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/nodes/registry.test.ts`: Purpose: check that nodes stay portable: a folder each, no reach into the page or into other nodes.
 - `studio/song_viewer/nodes/registry.ts`: Purpose: the nodes on the page, in the order keys move through them. Add a folder here and its node is on the canvas.
 - `studio/song_viewer/nodes/song/draw.ts`: Purpose: draw every track of a song as rows of clips with their notes.
+- `studio/song_viewer/nodes/song/gap.ts`: Purpose: find where a clip fits in the gap that was clicked.
 - `studio/song_viewer/nodes/song/node.ts`: Purpose: the Song node, which shows every track and moves, copies, adds and deletes clips.
 - `studio/song_viewer/nodes/song/song.css`: Purpose: Lay out the clip controls of the Song node.
 - `studio/song_viewer/nodes/sound/node.ts`: Purpose: the Sound node, which turns the knobs of the current track: its volume, its sound and each effect in order.
