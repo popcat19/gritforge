@@ -5,7 +5,7 @@ const GROUPS: [group: string, rows: [keys: string, does: string][]][] = [
 	["Go", [["Q E", "Panel before or after"], ["↑ ↓", "Track above or below"], ["Enter", "Open, or Notes of the clip"], ["Esc", "Back"]]],
 	["View", [["- +", "Zoom time in the panel"], ["[ ]", "Lower or taller rows"], ["G", "Ghost notes"], ["H", "Sound behind the notes"]]],
 	["Canvas", [["O", "Show every node"], ["S or F4", "Focus one node"], ["T", "Tidy"], ["C", "Canvas or panels"], ["Ctrl+wheel", "Zoom the canvas"], ["Alt+drag", "Move a node from anywhere"]]],
-	["Edit notes", [["P", "Pencil on or off"], ["Click", "Add or remove a note"], ["Drag", "Draw, move or resize"], ["Ctrl+drag", "Finer steps"]]],
+	["Edit notes", [["P", "Pencil on or off"], ["Click", "Add or remove a note"], ["Drag", "Draw, move or resize"], ["Ctrl+drag", "Finer steps"], ["Click a piano key", "Hear it"]]],
 	["Edit clips", [[", .", "Move a bar earlier or later"], ["D", "Copy"], ["Delete", "Delete"], ["Ctrl+Z", "Undo"], ["Ctrl+Y", "Redo"]]],
 ];
 

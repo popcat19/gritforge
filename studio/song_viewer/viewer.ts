@@ -57,6 +57,10 @@ let taps = 0;
 /** Missing when the server only shows songs. */
 let edits: SongAnswer["edits"];
 let saving = false;
+/** What keys sound like since `version`. */
+let keySounds = { version: -1, sounds: new Map<string, Promise<ArrayBuffer | undefined>>() };
+/** The edit being saved only moves notes or clips. */
+let soundsStay = false;
 /** Edits pressed while another one is saving. A tap on Song in between drops those meant for the clip chosen before. */
 let waiting: { press: () => void; taps: number; track: number; history: boolean }[] = [];
 /** Says so at once, not at the next repaint. */
@@ -582,6 +586,7 @@ function take(answer: SongAnswer): boolean {
 	if (!answer.picture || answer.version === version) return false;
 	const fresh = version === -1;
 	version = answer.version;
+	if (fresh || !soundsStay) keySounds = { version, sounds: new Map() };
 	const whole = span.song.length >= picture.length;
 	const kept = fresh ? undefined : picture.tracks[track]?.blocks[chosen.block];
 	saved = answer.picture;
@@ -617,6 +622,7 @@ function editable(): number {
 async function save(edit: ClipEdit | NoteEdit | BankEdit | "undo" | "redo") {
 	if (!edits || saving) return;
 	const id = open, asked = taps, from = track;
+	soundsStay = typeof edit === "object" && edit.kind !== "soundfont";
 	setSaving(true);
 	draw();
 	try {
@@ -648,6 +654,7 @@ async function save(edit: ClipEdit | NoteEdit | BankEdit | "undo" | "redo") {
 		forget();
 		report(error);
 	} finally {
+		soundsStay = false;
 		setSaving(false);
 		pulled = 0;
 		draw();
@@ -781,6 +788,25 @@ function noteNear(x: number, y: number, slop = 14): number {
 	return best;
 }
 
+/** Fetches what a key of the current track sounds like, once. Moving notes and clips does not change that. */
+function keySound(pitch: number): Promise<ArrayBuffer | undefined> {
+	const key = `${track}/${pitch}`, from = keySounds;
+	let sound = from.sounds.get(key);
+	if (!sound) {
+		sound = fetch(`/songs/${encodeURIComponent(open)}/notes/${from.version}/${key}`).then((answer) => (answer.ok ? answer.arrayBuffer() : undefined), () => undefined);
+		from.sounds.set(key, sound);
+		sound.then((bytes) => bytes || from.sounds.delete(key));
+	}
+	return sound;
+}
+let keyAsked = 0;
+/** Lets a key be heard while the song is paused, as in JukeBox. */
+async function soundKey(pitch: number) {
+	if (!player.paused || playWhenReady || version < 0) return;
+	const asked = ++keyAsked, bytes = await keySound(pitch);
+	if (bytes && asked === keyAsked && player.paused) player.note(bytes);
+}
+
 const notesCanvas = canvasOf("notes");
 const noteTool = installNoteTool({
 	canvas: notesCanvas,
@@ -799,6 +825,8 @@ const noteTool = installNoteTool({
 		return heights("notes").room / downOf("notes").length / (high - low + 1);
 	},
 	save: saveNote,
+	sound: soundKey,
+	ready: (pitch) => player.paused && version >= 0 && void keySound(pitch),
 	noClip: () => showProblem("There is no clip here to draw in. Add one in Song."),
 	draw,
 });
@@ -865,6 +893,10 @@ for (const p of PANELS) {
 		scrub,
 		tap: (x, y, event) => {
 			if (p === "notes") {
+				if (x < areaOf(p).left && y >= RULER) {
+					const { low, high } = noteRange(picture.tracks[track]), { from, length } = downOf(p);
+					return void soundKey(high - Math.floor((from + ((y - RULER) / heights(p).room) * length) * (high - low + 1)));
+				}
 				if (noteTool.active) return noteTool.tap(x, y, event.pointerType === "touch", event.ctrlKey || event.metaKey);
 				chosen = { ...chosen, note: noteNear(x, y) };
 				return draw();

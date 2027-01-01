@@ -19,6 +19,10 @@ type Host = {
 	ticksPerPixel(): number;
 	keyHeight(): number;
 	save(edit: NoteEdit): void;
+	/** Lets a key be heard. */
+	sound(pitch: number): void;
+	/** Gets a key ready to be heard. */
+	ready(pitch: number): void;
 	noClip(): void;
 	draw(): void;
 };
@@ -71,6 +75,8 @@ export function installNoteTool(host: Host) {
 		if (event.pointerType !== "mouse" || event.buttons || !active()) return;
 		const box = canvas.getBoundingClientRect(), zoomed = box.width / canvas.clientWidth || 1;
 		hover = { x: (event.clientX - box.left) / zoomed, y: (event.clientY - box.top) / zoomed, fine: event.ctrlKey || event.metaKey };
+		const pitch = spotAt(hover.x, hover.y)?.pitch;
+		if (pitch !== undefined) host.ready(pitch);
 		canvas.style.cursor = noteAt(hover.x, hover.y, false) ? "pointer" : spotAt(hover.x, hover.y) ? "crosshair" : "";
 		host.draw();
 	});
@@ -99,7 +105,10 @@ export function installNoteTool(host: Host) {
 			const note = noteAt(x, y, touch);
 			if (note) return host.save(edited(note[3], toneOf(note)));
 			const added = toAdd(x, y, fine);
-			if (added) host.save(edited(added.place, undefined, added.tone));
+			if (added) {
+				host.sound(added.tone.pitch);
+				host.save(edited(added.place, undefined, added.tone));
+			}
 			else if (host.at(x, y) && !spotAt(x, y)) host.noClip();
 		},
 		/** False leaves the drag to scrolling. */
@@ -123,6 +132,8 @@ export function installNoteTool(host: Host) {
 				: hand.sideways
 					? resized(tonesIn(place), length, from, tick, by, fine)
 					: carried(length, from, by, Math.round(-dy / host.keyHeight()), fine);
+			const before = hand.edit?.to?.pitch ?? from?.pitch;
+			if (to && to.pitch !== before) host.sound(to.pitch);
 			hand.edit = to && edited(place, from, to);
 			host.draw();
 		},

@@ -144,13 +144,18 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 	const tell = (id: string) => {
 		for (const listener of listeners) listener.enqueue(`data: ${JSON.stringify(id)}\n\n`);
 	};
+	/** Reads a song again. Whoever finds a save first tells every page, because nobody after them will see it as new. */
+	const notice = (song: Entry) => {
+		const opened = song.text !== undefined;
+		if (look(song) && opened) tell(song.id);
+	};
 	const watchers = [...new Set([...songs.map((s) => dirname(s.path)), ...(drops ? [resolve(drops)] : [])])].map((dir) => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		return watch(dir, () => {
 			clearTimeout(timer);
 			timer = setTimeout(() => {
 				// Songs nobody has opened yet are read when they are.
-				for (const song of songs) if (song.text !== undefined && dirname(song.path) === dir && look(song)) tell(song.id);
+				for (const song of songs) if (song.text !== undefined && dirname(song.path) === dir) notice(song);
 			}, SETTLE_MS);
 		});
 	});
@@ -165,6 +170,8 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
 	};
 	const starts = createStarts();
+	/** Apart from `starts`, so drawing a note does not reopen the song before the next one is heard. */
+	const keys = createStarts();
 	const missing = () => new Response("no such song", { status: 404 });
 	/** Dropped songs are copies made here, so changing them is always fine. */
 	const canEdit = (song: Entry) => editable || (!!drops && dirname(song.path) === resolve(drops));
@@ -198,7 +205,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 				GET: ({ params }) => {
 					const song = find(params.id);
 					if (!song) return missing();
-					look(song);
+					notice(song);
 					return Response.json(answerOf(song));
 				},
 			},
@@ -210,6 +217,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					if (!canEdit(song)) return new Response("this server only shows this song", { status: 403 });
 					try {
 						const { version, edit } = (await request.json()) as { version?: unknown; edit?: unknown };
+						notice(song);
 						const place = change(song, version, edit, drops);
 						tell(song.id);
 						return Response.json({ answer: answerOf(song), place } satisfies EditAnswer);
@@ -222,7 +230,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 				GET: async ({ params }) => {
 					const song = find(params.id);
 					if (!song) return missing();
-					look(song);
+					notice(song);
 					try {
 						const { audio, type, version, frames, most } = await soundOf(song);
 						return new Response(audio, { headers: { "content-type": type, [SOUND_FACTS]: [version, frames, most].join(" ") } });
@@ -235,8 +243,18 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 				GET: async ({ params }) => {
 					const song = find(params.id), second = Number(params.second);
 					if (!song || song.answer.version !== Number(params.version) || !Number.isInteger(second) || second < 0) return missing();
-					const bytes = await starts.second(song.path, song.answer.version, second);
+					const bytes = await starts.piece(song.path, song.answer.version, second);
 					return bytes ? new Response(bytes) : new Response("no such second", { status: 404 });
+				},
+			},
+			"/songs/:id/notes/:version/:track/:pitch": {
+				GET: async ({ params }) => {
+					const song = find(params.id), track = Number(params.track), pitch = Number(params.pitch);
+					// The page names the version since which the sounds are the same.
+					const version = Number(params.version);
+					if (!song || !(version <= song.answer.version) || !Number.isInteger(track) || !(pitch >= 0 && pitch <= 127)) return missing();
+					const bytes = await keys.piece(song.path, version, `${track} ${pitch}`);
+					return bytes ? new Response(bytes) : new Response("no such note", { status: 404 });
 				},
 			},
 			"/songs/:id/loudness/:version/:part": {
@@ -268,6 +286,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		for (const watcher of watchers) watcher.close();
 		for (const song of songs) song.made?.end();
 		starts.stop();
+		keys.stop();
 		await server.stop(true);
 	};
 	return { url: server.url.href, count: songs.length, stop };

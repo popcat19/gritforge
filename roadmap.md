@@ -39,6 +39,8 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Pause rings out, RMI songs and SF3 or DLS sound banks open
 - [ ] Try the canvas and note drawing by hand on a big monitor
 - [x] Scroll bars, a centred place while playing, a reverb on pause, and SoundFonts swapped by dropping them
+- [x] Playback and edits heard before the whole song is made, controls in one dock, a list of keys, and notes heard while drawing
+- [ ] JukeBox feature base: bar loop, mute and solo, selection with copy, paste and transpose, rhythm snap, bends and volume by drag, then bars and channels
 - [ ] Hear an edit sooner than a whole new render
 - [ ] Try the viewer with a real gamepad
 - [ ] Try the viewer by hand, then keep or drop the scrolling layout

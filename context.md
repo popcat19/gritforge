@@ -127,6 +127,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/sound-bank.test.ts`: Purpose: check that converted sound banks play, and that RMI songs play their own bank.
 - `src/soundfont-edit.ts`: Purpose: play a song through another SoundFont by changing one path in its text.
 - `src/soundfont-edit.test.ts`: Purpose: check that a SoundFont swap changes one path and keeps everything else.
+- `src/one-note.ts`: Purpose: a song with one note of one track, to hear what a key sounds like.
+- `src/one-note.test.ts`: Purpose: check that one note keeps its track's sound and loudness.
 - `src/live-song.ts`: Purpose: make any moment of an opened song on demand, without rendering what comes before.
 - `src/song-file.ts`: Purpose: open a song file with everything a render needs, or list its problems with line numbers.
 - `src/live-player.ts`: Purpose: loop a song and swap in an edited version without stopping or clicking.
@@ -175,7 +177,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/player.ts`: Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on.
 - `studio/song_viewer/song-stream.ts`: Purpose: play a song second by second while the rest is still being made.
 - `studio/song_viewer/start-worker.ts`: Purpose: make one second of a song at a time, so it is heard long before the whole song is made.
-- `studio/song_viewer/starts.ts`: Purpose: keep songs that are being listened to ready to make any second of them at once.
+- `studio/song_viewer/starts.ts`: Purpose: keep songs that are being listened to ready to make any second or note of them at once.
 - `studio/song_viewer/keys-list.ts`: Purpose: show every key and mouse action in one list.
 - `studio/song_viewer/steady-clock.ts`: Purpose: turn the browser's uneven song time into one that moves evenly from frame to frame.
 - `studio/song_viewer/steady-clock.test.ts`: Purpose: check that uneven song time is evened out, and that jumps and stalls still show.

@@ -1,28 +1,29 @@
-// Purpose: keep songs that are being listened to ready to make any second of them at once. LLM-built.
+// Purpose: keep songs that are being listened to ready to make any second or note of them at once. LLM-built.
 
-import type { StartAnswer } from "./start-worker.ts";
+import type { Piece, StartAnswer, StartRequest } from "./start-worker.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** An open song holds its SoundFont in memory, so it closes this long after the last second was asked for. */
 const IDLE_MS = 60_000;
 
 export function createStarts() {
-	type Start = { version: number; second(at: number): Promise<Bytes | undefined>; end(): void };
+	type Start = { version: number; piece(at: Piece): Promise<Bytes | undefined>; end(): void };
 	const starts = new Map<string, Start>();
 	function open(path: string, version: number): Start {
 		const worker = new Worker(new URL("./start-worker.ts", import.meta.url));
-		const waiting = new Map<number, ((bytes?: Bytes) => void)[]>();
+		const ask = (request: StartRequest) => worker.postMessage(request);
+		const waiting = new Map<Piece, ((bytes?: Bytes) => void)[]>();
 		let ready = false, idle: ReturnType<typeof setTimeout> | undefined;
 		const start: Start = {
 			version,
-			second(at) {
+			piece(at) {
 				clearTimeout(idle);
 				idle = setTimeout(start.end, IDLE_MS);
 				return new Promise((answer) => {
 					const others = waiting.get(at);
 					if (others) return others.push(answer);
 					waiting.set(at, [answer]);
-					if (ready) worker.postMessage(at);
+					if (ready) ask({ piece: at });
 				});
 			},
 			end() {
@@ -36,25 +37,25 @@ export function createStarts() {
 		worker.onmessage = ({ data }: MessageEvent<StartAnswer>) => {
 			if (data === "ready") {
 				ready = true;
-				worker.postMessage(path);
-				for (const at of waiting.keys()) worker.postMessage(at);
+				ask({ path });
+				for (const piece of waiting.keys()) ask({ piece });
 				return;
 			}
-			const answers = waiting.get(data.second);
-			waiting.delete(data.second);
+			const answers = waiting.get(data.piece);
+			waiting.delete(data.piece);
 			for (const answer of answers ?? []) answer(data.bytes);
 		};
 		worker.onerror = start.end;
 		return start;
 	}
 	return {
-		second(path: string, version: number, at: number) {
+		piece(path: string, version: number, at: Piece) {
 			let start = starts.get(path);
 			if (start?.version !== version) {
 				start?.end();
 				starts.set(path, (start = open(path, version)));
 			}
-			return start.second(at);
+			return start.piece(at);
 		},
 		stop() {
 			for (const start of [...starts.values()]) start.end();

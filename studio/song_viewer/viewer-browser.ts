@@ -653,6 +653,22 @@ async function firstPlay(page: Page) {
 	assert(!(await page.locator("#keys").isVisible()), "Esc closes the list");
 }
 
+/** Keys sound on a click while paused, and stay quiet while the song plays. */
+async function hearKeys(page: Page) {
+	const heard = () => page.evaluate(() => (window as unknown as { starts: number }).starts);
+	const notes = (await page.locator("#notes canvas").boundingBox())!;
+	await page.mouse.click(notes.x + 10, notes.y + 120);
+	await until("a piano key is heard", async () => (await heard()) === 1);
+	await page.mouse.click(notes.x + 10, notes.y + 150);
+	await until("and the next one", async () => (await heard()) === 2);
+	await page.locator("#play").click();
+	await until("it plays", async () => !(await page.locator("#place").innerText()).startsWith("bar 1.1"));
+	const before = await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.includes("/notes/")).length);
+	await page.mouse.click(notes.x + 10, notes.y + 180);
+	await page.waitForTimeout(300);
+	assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.includes("/notes/")).length), before, "keys are quiet while it plays");
+}
+
 async function swapFont(page: Page) {
 	const font = Buffer.from(createTestSf2()), midi = Buffer.from([...Buffer.from("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, ...Buffer.from("MTrk"), 0, 0, 0, 12, 0, 0x90, 60, 100, 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0]);
 	const pick = (...files: [string, Buffer][]) => page.locator("#file").setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer })));
@@ -756,6 +772,7 @@ const SETUPS: Setup[] = [
 	["canvas edit notes", { width: 1280, height: 900 }, drawNotes],
 	["canvas follow", { width: 1280, height: 720 }, follow],
 	["canvas first play", { width: 1280, height: 720 }, firstPlay],
+	["canvas hear keys", { width: 1280, height: 720 }, hearKeys],
 	["canvas drops of sound banks", { width: 1280, height: 720 }, swapFont],
 	["pausing", { width: 1280, height: 720 }, pausing],
 	["touch canvas", { width: 1280, height: 800 }, touchCanvas],
@@ -779,6 +796,14 @@ async function runOne([name, viewport, check, screen]: Setup) {
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
 		if (name === "pausing") await page.addInitScript(tapSound);
+		if (name.includes("hear keys")) await page.addInitScript(() => {
+			const counted = window as unknown as { starts: number }, start = AudioBufferSourceNode.prototype.start;
+			counted.starts = 0;
+			AudioBufferSourceNode.prototype.start = function (...when) {
+				counted.starts++;
+				return start.apply(this, when);
+			};
+		});
 		if (name.includes("first play")) await page.route("**/audio", () => {});
 		// The other setups check the panels themselves.
 		if (!name.includes("canvas")) await page.addInitScript(() => localStorage.setItem("layout", "panels"));

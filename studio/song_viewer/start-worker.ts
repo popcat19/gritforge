@@ -2,28 +2,27 @@
 
 import { createLiveSong } from "../../src/live-song.ts";
 import type { LiveSong } from "../../src/live-player.ts";
-import { openSong, readEngine } from "../../src/song-file.ts";
+import { oneNote } from "../../src/one-note.ts";
+import { openSong, readEngine, type Song } from "../../src/song-file.ts";
 import { START_RATE } from "./song-stream.ts";
 
-/** First the path of a song, then the numbers of the seconds wanted. */
-export type StartAnswer = "ready" | { second: number; bytes?: Uint8Array<ArrayBuffer> };
+/** A second of the song by number, or `track pitch` for one note. */
+export type Piece = number | `${number} ${number}`;
+/** First the path of a song, then the pieces wanted. */
+export type StartRequest = { path: string } | { piece: Piece };
+export type StartAnswer = "ready" | { piece: Piece; bytes?: Uint8Array<ArrayBuffer> };
 
 declare const self: Worker;
 const BLOCK = 256;
-let song: Promise<LiveSong | undefined> | undefined;
+let opened: Promise<{ song: Song; live: LiveSong } | undefined> | undefined;
 
 async function open(path: string) {
 	const { song } = openSong(path);
-	return song && createLiveSong(song, readEngine, START_RATE, BLOCK);
+	return song && { song, live: await createLiveSong(song, readEngine, START_RATE, BLOCK) };
 }
 
-self.onmessage = async ({ data }: MessageEvent<string | number>) => {
-	if (typeof data === "string") {
-		song = open(data).catch(() => undefined);
-		return;
-	}
-	const live = await song, from = data * START_RATE, frames = live ? Math.min(START_RATE, live.totalSamples - from) : 0;
-	if (!live || frames <= 0) return self.postMessage({ second: data } satisfies StartAnswer);
+/** Interleaved 16-bit stereo. */
+function render(live: LiveSong, from: number, frames: number) {
 	const pairs = new Int16Array(2 * frames);
 	for (let at = 0; at < frames; at += BLOCK) {
 		const count = Math.min(BLOCK, frames - at), { left, right } = live.render(from + at, count);
@@ -32,6 +31,28 @@ self.onmessage = async ({ data }: MessageEvent<string | number>) => {
 			pairs[2 * (at + i) + 1] = Math.max(-1, Math.min(1, right[i]!)) * 32767;
 		}
 	}
-	self.postMessage({ second: data, bytes: new Uint8Array(pairs.buffer) } satisfies StartAnswer);
+	return new Uint8Array(pairs.buffer);
+}
+
+async function make(piece: Piece) {
+	const made = await opened;
+	if (!made) return undefined;
+	if (typeof piece === "number") {
+		const from = piece * START_RATE, frames = Math.min(START_RATE, made.live.totalSamples - from);
+		return frames > 0 ? render(made.live, from, frames) : undefined;
+	}
+	const [track, pitch] = piece.split(" ").map(Number) as [number, number], project = oneNote(made.song.project, track, pitch);
+	if (!project) return undefined;
+	const live = await createLiveSong({ ...made.song, project }, readEngine, START_RATE, BLOCK);
+	return render(live, 0, live.totalSamples);
+}
+
+self.onmessage = async ({ data }: MessageEvent<StartRequest>) => {
+	if ("path" in data) {
+		opened = open(data.path).catch(() => undefined);
+		return;
+	}
+	const { piece } = data, bytes = await make(piece).catch(() => undefined);
+	self.postMessage({ piece, bytes } satisfies StartAnswer);
 };
 self.postMessage("ready" satisfies StartAnswer);

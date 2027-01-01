@@ -82,3 +82,23 @@ test("a linked song stays a link", async () => {
 	rmSync(links, { recursive: true });
 	writeFileSync(file, original);
 });
+
+test("every page hears of a save, also when a request finds it first", async () => {
+	await get();
+	const reader = (await fetch(`${open.url}saves`)).body!.getReader(), decoder = new TextDecoder();
+	await reader.read();
+	writeFileSync(file, `${readFileSync(file, "utf8")}\n`);
+	// Right after the save, so before the folder is looked at again.
+	await get();
+	const late = Bun.sleep(1000).then(() => "nothing");
+	const news = (async () => {
+		for (;;) {
+			const { value, done } = await reader.read();
+			if (done) return "closed";
+			const text = decoder.decode(value);
+			if (text.includes("data:")) return text.trim();
+		}
+	})();
+	expect(await Promise.race([news, late])).toBe('data: "song"');
+	await reader.cancel();
+});

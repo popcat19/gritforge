@@ -1,6 +1,6 @@
 // Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on. LLM-built.
 
-import { type SongStream, START_RATE } from "./song-stream.ts";
+import { readSecond, type SongStream, START_RATE } from "./song-stream.ts";
 
 /** Seconds for the sound to fall to a third. A swap or a pause only hides the seam. */
 const LEAVE = 0.09, SWAP = 0.012, START = 0.004;
@@ -36,6 +36,15 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		if (leaving) drop(leaving, time);
 		leaving = undefined;
 	};
+
+	/** One note heard on its own, and its gain. */
+	let single: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+	function hush() {
+		if (!single || !context) return;
+		glide(single.gain, 0, SWAP);
+		single.source.stop(context.currentTime + SWAP * GONE);
+		single = undefined;
+	}
 
 	/** Only once something plays, because browsers keep sound off until the page was used. */
 	function connect(d: Deck): GainNode {
@@ -134,6 +143,16 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			deck.whole = sound;
 			if (deck.held === undefined) finish(deck);
 		},
+		/** Plays one note over the paused song, in place of the one before. */
+		note(bytes: ArrayBuffer) {
+			context ??= new AudioContext({ latencyHint: "interactive", sampleRate: START_RATE });
+			context.resume().catch(() => {});
+			hush();
+			const source = new AudioBufferSourceNode(context, { buffer: readSecond(bytes) }), gain = new GainNode(context);
+			source.connect(gain).connect(context.destination);
+			source.start();
+			single = { source, gain };
+		},
 		unload() {
 			leave(LEAVE);
 			if (deck) drop(deck, LEAVE);
@@ -153,6 +172,7 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			const d = deck;
 			if (!d) return;
 			connect(d);
+			hush();
 			glide(room, 0, LEAVE);
 			context!.resume().catch(() => {});
 			if (d.held !== undefined && !d.element.paused) {
