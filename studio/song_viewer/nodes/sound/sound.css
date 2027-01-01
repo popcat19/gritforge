@@ -5,3 +5,9 @@
 .sound-stage summary { min-height: 28px; padding: 4px 12px; color: var(--base06); font-size: 12px; font-weight: 600; line-height: 20px; cursor: pointer; }
 .sound-stage .settings-rows { --settings-control-width: 150px; }
 .sound-stage p { padding: 4px 12px 8px; color: var(--base04); font-size: 12px; }
+/* Too narrow for a name beside its slider, so the name goes above it. */
+.sound-stage { container-type: inline-size; }
+@container (max-width: 259px) {
+	.sound-stage .settings-rows > .slider-pair > .field { flex-wrap: wrap; row-gap: 0; }
+	.sound-stage .settings-rows > .slider-pair .slider-caption { flex: 1 0 100%; }
+}

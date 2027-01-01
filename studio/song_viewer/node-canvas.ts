@@ -277,7 +277,7 @@ export function installNodes({ stage, sections, titles, places: everyPlace, menu
 		if (!id) return target === stage || target === dots ? panning : undefined;
 		if (target.closest(".node-corner")) return resizing(id, { x: 1, y: 1 });
 		if (target.closest(".node-edge")) return resizing(id, sidesAt(id, event, false));
-		return target.closest("header") && !target.closest("button") ? moving(id) : undefined;
+		return target.closest("header") && !target.closest("button, label, .dropdown") ? moving(id) : undefined;
 	}
 
 	stage.addEventListener("pointerdown", (event) => {
@@ -327,7 +327,7 @@ export function installNodes({ stage, sections, titles, places: everyPlace, menu
 	stage.addEventListener("contextmenu", (event) => on && (event.altKey || drag) && event.preventDefault(), { capture: true });
 	// A held pointer belongs to the stage, so the bar itself never hears a double-click.
 	stage.addEventListener("dblclick", (event) => {
-		const bar = on && document.elementFromPoint(event.clientX, event.clientY)?.closest("header:not(:has(button:hover))"), id = bar && nodeOf(bar);
+		const bar = on && document.elementFromPoint(event.clientX, event.clientY)?.closest("header:not(:has(:is(button, label, .dropdown):hover))"), id = bar && nodeOf(bar);
 		if (!id) return;
 		if (focused) focus(undefined);
 		else look(frame(boxes[id]!, view(), 2));
@@ -336,12 +336,20 @@ export function installNodes({ stage, sections, titles, places: everyPlace, menu
 		if (!on) return;
 		const target = event.target as Element, canvasZoom = (event.ctrlKey || event.metaKey) && !event.shiftKey;
 		// Panels use the plain wheel themselves.
-		if (!canvasZoom && target.closest(".stage, .node-bar, .node-dock")) return;
+		if (!canvasZoom && target.closest(".stage, .node-dock")) return;
+		// Controls that do not fit in a title bar scroll sideways.
+		const row = target.closest(".node-bar");
+		if (!canvasZoom && row && row.scrollWidth > row.clientWidth) {
+			event.preventDefault();
+			event.stopPropagation();
+			row.scrollLeft += event.deltaX || event.deltaY;
+			return;
+		}
 		event.preventDefault();
 		event.stopPropagation();
 		if (focused && !canvasZoom) return;
 		const { x, y } = at(event), factor = Math.exp((-event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1)) / 500);
-		const id = target.closest(".stage, .node-bar") ? nodeOf(target) : undefined;
+		const id = target.closest(".stage") ? nodeOf(target) : undefined;
 		if (id) zoomNode(id, factor);
 		else zoomBy(factor, x, y);
 	}, { capture: true, passive: false });
@@ -375,8 +383,6 @@ export function installNodes({ stage, sections, titles, places: everyPlace, menu
 			if (!next) focus(undefined);
 			on = next;
 			stage.toggleAttribute("data-canvas", on);
-			// The frame has the fill that buttons have elsewhere.
-			for (const id of NODES) sections[id]!.querySelector(":scope > .node-bar")?.classList.toggle("on-surface", on);
 			if (on) {
 				stage.scrollLeft = 0;
 				this.resized();

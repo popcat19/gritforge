@@ -925,6 +925,7 @@ async function firstPlay(page: Page) {
 	}
 	await page.keyboard.press("e");
 	await panelIs(page, "notes");
+	assert.equal(await page.locator("#strip section > .node-bar").count(), 0, "a node has one bar, not two");
 	for (const own of [".notes-ghosts", ".notes-glow", "#zooms"]) assert(await page.locator(`#notes header ${own}`).isVisible(), `${own} is in the title bar of the node it changes`);
 	await page.keyboard.press("?");
 	assert(await page.locator("#keys").isVisible(), "? lists the keys");

@@ -178,15 +178,16 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 #strip[data-canvas] section[data-current]::after { content: ""; position: absolute; z-index: 1; inset: calc((var(--title) + 2px) * -1 * var(--keep)) calc(-2px * var(--keep)) calc(-2px * var(--keep)); border: calc(2px * var(--keep)) solid var(--base06); border-radius: calc(var(--radius-px-0xl) * var(--own) + 2px * var(--keep)); pointer-events: none; }
 :root[data-gamepad-active] #strip[data-canvas] section[data-current]::after { border-color: var(--base07); }
 /* base04 is only readable on base00 and base01. */
-#strip[data-canvas] :is(header, .node-bar) p { color: var(--base05); }
+#strip[data-canvas] header p { color: var(--base05); }
 #strip[data-canvas] section[data-away] { visibility: hidden; }
 #strip[data-canvas] section[data-closed] { display: none; }
 /* Only on the node in use, and as large as its title. */
-#strip[data-canvas] section[data-current] .node-own { display: flex; flex: none; align-items: center; gap: 4px; zoom: var(--keep); cursor: default; }
+#strip[data-canvas] section[data-current] .node-own { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; zoom: var(--keep); cursor: default; }
 #strip[data-canvas] .node-close { display: grid; flex: none; place-items: center; zoom: var(--keep); margin-right: -8px; background: transparent; }
-#strip[data-canvas] section:has(> .node-bar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
-/* Its text starts below the title. */
-#strip[data-canvas] .node-bar { padding: 0 6px 4px; }
+#strip[data-canvas] .node-own > * { flex: none; }
+/* One row for all: what is edited gives way to the rest when it is narrow. */
+#strip[data-canvas] .node-own > .node-bar { flex: 0 1 auto; }
+#strip[data-canvas] .node-bar > p { padding-right: 8px; }
 /* The frame shows around the round stage, which gives the title bar its concave corners. */
 #strip[data-canvas] .stage { --round: calc(var(--radius-px-0xl) * var(--own)); border-radius: var(--round) var(--round) calc(14px * var(--own)) calc(14px * var(--own)); background: var(--base00); }
 #strip[data-canvas] header {
@@ -203,7 +204,7 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 	touch-action: none;
 	user-select: none;
 }
-#strip[data-canvas] :is(h2, header p) { font-size: calc(var(--font-px-0lg) * var(--keep)); }
+#strip[data-canvas] :is(h2, header > p) { font-size: calc(var(--font-px-0lg) * var(--keep)); }
 /* Reaches out of the node and its title bar by 10 px on screen. */
 #strip[data-canvas] .node-edge { display: block; position: absolute; z-index: -1; inset: calc(var(--title) * -1 * var(--keep) - 10 * var(--unit)) calc(-10 * var(--unit)) calc(-10 * var(--unit)); touch-action: none; }
 #strip[data-canvas] .node-corner { display: block; position: absolute; right: calc(-10px * var(--keep)); bottom: calc(-10px * var(--keep)); width: calc(24px * var(--keep)); height: calc(24px * var(--keep)); cursor: nwse-resize; touch-action: none; }

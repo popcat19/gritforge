@@ -406,7 +406,7 @@ const roomy = matchMedia("(min-width: 900px) and (min-height: 561px)");
 let wantsCanvas = (localStorage.getItem("layout") ?? (matchMedia("(pointer: coarse)").matches ? "panels" : "canvas")) === "canvas";
 /** On the canvas the dock has what is for the whole song, and each title bar what is for that node. Panels keep them where a thumb or the panel needs them. */
 const global = [get("#play"), get("#where"), ...panels.flatMap((p) => p.node.shared ?? []), get("#loop"), get("#follow")];
-const homes = [...global.map((node) => ({ node, to: nodes.tools })), ...panels.flatMap((p) => (p.node.tools ?? []).map((node) => ({ node, to: nodes.own[p.id]! }))), { node: get("#progress"), to: nodes.tools.parentElement! }, { node: get("#zooms"), to: undefined }].map(({ node, to }) => {
+const homes = [...global.map((node) => ({ node, to: nodes.tools })), ...panels.flatMap((p) => [...(p.node.bar ? [p.node.bar] : []), ...(p.node.tools ?? [])].map((node) => ({ node, to: nodes.own[p.id]! }))), { node: get("#progress"), to: nodes.tools.parentElement! }, { node: get("#zooms"), to: undefined }].map(({ node, to }) => {
 	const mark = document.createComment("home");
 	node.before(mark);
 	return { node, mark, to };
