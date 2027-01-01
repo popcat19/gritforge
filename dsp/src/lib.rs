@@ -208,6 +208,8 @@ struct Sf2State {
     moves: Moves,
     /// Semitones at full pitch bend. 0 when no note of the track moves.
     bend_range: i32,
+    /// Samples after which a note that was let go is surely silent.
+    tail: usize,
     /// The note that steers each channel, and when it started.
     steering: [Option<(usize, usize)>; SF2_CHANNELS],
     scratch_l: Vec<f32>,
@@ -231,10 +233,57 @@ impl Sf2State {
             built_from_events: false,
             moves: Moves::default(),
             bend_range: 0,
+            tail: Self::longest_release(sf, channel, bank, preset, sample_rate),
             steering: [None; SF2_CHANNELS],
             scratch_l: vec![0.0; max_block],
             scratch_r: vec![0.0; max_block],
         })
+    }
+
+    fn longest_release(sf: &SoundFont, channel: i32, bank: i32, preset: i32, sample_rate: i32) -> usize {
+        let bank = bank.clamp(0, 127) + if channel == SF2_DRUMS { 128 } else { 0 };
+        let known = sf.get_presets().iter().any(|p| p.get_bank_number() == bank && p.get_patch_number() == preset);
+        let seconds = sf
+            .get_presets()
+            .iter()
+            // The synth picks another preset when this one is missing, so then all of them count.
+            .filter(|p| !known || (p.get_bank_number() == bank && p.get_patch_number() == preset))
+            .flat_map(|p| p.get_regions())
+            .flat_map(|region| {
+                let inside = sf.get_instruments().get(region.get_instrument_id()).map_or(&[][..], |i| i.get_regions());
+                inside.iter().map(|i| i.get_release_volume_envelope() * region.get_release_volume_envelope())
+            })
+            .fold(0.01f32, f32::max);
+        // The synth hears note-offs a step late, and lets short notes sound a little first.
+        (seconds as f64 * sample_rate as f64) as usize + sample_rate as usize / 100
+    }
+
+    /// After a jump, starts at the first note that can still be heard at `target` instead of playing all before it.
+    fn skip_to(&mut self, target: usize) {
+        let mut begin = target;
+        let mut held: Vec<(i32, i32, usize)> = Vec::new();
+        for ev in self.schedule.iter().take_while(|ev| ev.sample <= target) {
+            if ev.is_on {
+                held.push((ev.channel, ev.key, ev.sample));
+            } else {
+                held.retain(|&(channel, key, start)| {
+                    let ends = (channel, key) == (ev.channel, ev.key);
+                    if ends && ev.sample + self.tail >= target {
+                        begin = begin.min(start);
+                    }
+                    !ends
+                });
+            }
+        }
+        begin = held.iter().fold(begin, |least, &(_, _, start)| least.min(start));
+        // The synth works in steps, so it must start on one to sound the same.
+        begin -= begin % SF2_STEP;
+        if begin <= self.cursor {
+            return;
+        }
+        self.reset();
+        self.cursor = begin;
+        self.next_event = self.schedule.partition_point(|ev| ev.sample < begin);
     }
 
     fn apply_program(synth: &mut Synthesizer, channel: i32, bank: i32, preset: i32) {
@@ -363,7 +412,10 @@ impl Sf2State {
         if block_start < self.cursor {
             self.reset();
         }
-        // Fast-forward silently if caller jumped ahead.
+        if self.cursor < block_start {
+            self.skip_to(block_start);
+        }
+        // Fast-forward silently over what is left.
         while self.cursor < block_start {
             let step = (block_start - self.cursor).min(self.scratch_l.len());
             self.advance_block(step);
@@ -1202,6 +1254,31 @@ mod tests {
             let blocks = soundfont_notes(&events, &moves, 32_768, block);
             assert!(blocks.len() >= whole.len());
             assert_eq!(whole.iter().zip(&blocks).position(|(a, b)| a != b), None, "blocks of {block}");
+        }
+    }
+
+    #[test]
+    fn soundfont_notes_sound_the_same_after_a_jump() {
+        const TOTAL: usize = 96_000;
+        let events: Vec<_> = (0..40).map(|i| [i as f64 * 2000.0 + 7.0, i as f64 * 2000.0 + 5000.0, 50.0 + i as f64 % 7.0, 0.8, 0.0, 0.0]).collect();
+        let moves: Vec<f64> = (0..40).flat_map(|i| [i as f64, 0.0, 2000.0, 3.0, 0.0]).collect();
+        for moves in [&moves[..], &[]] {
+            let whole = soundfont_notes(&events, moves, TOTAL, 256);
+            for from in [512, 30_208, 60_160, 88_064] {
+                let mut engine = Engine::new(48_000.0, 256, TOTAL);
+                let sf_id = engine.load_soundfont(&make_synthetic_sf2()).expect("synthetic sf2 loads");
+                let t = engine.add_track_with_mix(Voice::from_slice(VOICE_SF2, &[sf_id as f64, 0.0, 0.0, 0.0]), 1.0, 0.0, events.len());
+                engine.tracks[t].events = events.concat();
+                engine.tracks[t].moves = moves.to_vec();
+                engine.process(90_112, 256);
+                for pos in (from..from + 6400).step_by(256) {
+                    engine.process(pos, 256);
+                    for i in 0..256 {
+                        assert!((engine.out_l[i] - whole[pos + i]).abs() < 1e-5, "sample {} after a jump to {from}", pos + i);
+                    }
+                }
+                assert!(engine.tracks[t].sf2.as_ref().unwrap().cursor >= from);
+            }
         }
     }
 
