@@ -37,6 +37,10 @@ function installMenuButtons(run: (command: string) => void) {
 
 /** `keys` names the command each key runs. False when this browser hides gamepads from the page. */
 export function installInput(keys: Record<string, string>, run: (command: string, from: InputKind) => void, stick: (x: number, y: number) => void): boolean {
+	/** The button last clicked. Browsers show its focus as if Tab had reached it once a key is pressed. */
+	let clicked: Element | null = null;
+	window.addEventListener("pointerdown", ({ target }) => (clicked = target instanceof Element ? target.closest("button") : null), { capture: true });
+	window.addEventListener("keydown", ({ key }) => key === "Tab" && (clicked = null), { capture: true });
 	window.addEventListener("keydown", (event) => {
 		// A list of choices needs its own keys.
 		if (event.target instanceof HTMLSelectElement) return;
@@ -47,8 +51,11 @@ export function installInput(keys: Record<string, string>, run: (command: string
 		const command = held ? undoing : keys[key];
 		if (!command || event.altKey) return;
 		// A button reached with Tab keeps its own Enter and Space.
-		const onButton = event.target instanceof Element && event.target.matches("button:focus-visible");
-		if (onButton && (event.key === "Enter" || event.key === " ")) return;
+		if (event.target instanceof HTMLButtonElement && (event.key === "Enter" || event.key === " ")) {
+			if (event.target !== clicked && event.target.matches(":focus-visible")) return;
+			// Some browsers press a focused button when Space comes up, whatever happened on its way down.
+			event.target.blur();
+		}
 		event.preventDefault();
 		if (!event.repeat || ["left", "right", "up", "down"].includes(command)) run(command, "keyboard");
 	});

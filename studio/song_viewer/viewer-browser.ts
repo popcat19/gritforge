@@ -516,6 +516,20 @@ async function canvas(page: Page) {
 	assert.equal(await switched.getAttribute("aria-pressed"), "false", "one press in the dock closes a node");
 	await switched.click();
 	await page.locator("#songs").waitFor();
+	const playing = async () => (await page.locator("#play").getAttribute("aria-label")) === "Stop";
+	await soundReady(page);
+	await page.keyboard.press("Space");
+	await until("Space plays after a click in the dock", playing);
+	assert(await page.locator("#songs").isVisible(), "and does not press that button again");
+	await page.keyboard.press("Space");
+	await until("Space stops", async () => !(await playing()));
+	await switched.focus();
+	await page.keyboard.press("Shift+Tab");
+	await page.keyboard.press("Tab");
+	await page.keyboard.press("Space");
+	await page.locator("#songs").waitFor({ state: "hidden" });
+	await page.keyboard.press("Space");
+	await page.locator("#songs").waitFor();
 	for (const id of ["songs", "song", "notes", "spectrum"]) {
 		const [left, top, wide, tall] = (await boxOf(page, id)) as [number, number, number, number];
 		assert(left >= 0 && top >= 36 && left + wide <= 1280 && top + tall <= 720, `${id} is in view`);
