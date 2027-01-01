@@ -39,7 +39,8 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Pause rings out, RMI songs and SF3 or DLS sound banks open
 - [x] Notes above Tracks, other nodes on request, and controls split into whole song and one node
 - [x] One click adds or removes a note, `Ctrl`+click picks one
-- [ ] A Sound node with the knobs of the current track
+- [x] A Sound node with the knobs of the current track
+- [x] SoundFont tracks jump to the notes that can still be heard instead of playing all before them: 944 to 22 ms in the middle of `pool`
 - [ ] Try the canvas and note drawing by hand on a big monitor
 - [x] Scroll bars, a centred place while playing, a reverb on pause, and SoundFonts swapped by dropping them
 - [x] Playback and edits heard before the whole song is made, controls in one dock, a list of keys, and notes heard while drawing

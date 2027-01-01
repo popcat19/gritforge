@@ -101,7 +101,7 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 #strip:not([data-overview]) section { grid-template-rows: minmax(0, 1fr); }
 #strip:not([data-overview]) section:has(> .node-bar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
 /* Zoomed out: every panel at once. */
-#strip[data-overview] { display: grid; padding-inline: var(--spacing-px-0md); scroll-snap-type: none; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+#strip[data-overview] { display: grid; padding-inline: var(--spacing-px-0md); scroll-snap-type: none; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
 #strip[data-overview] section { width: auto; min-height: 0; }
 #strip[data-overview] #pair { display: contents; }
 #strip[data-overview] #split { display: none; }

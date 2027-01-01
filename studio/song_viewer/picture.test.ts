@@ -42,7 +42,8 @@ track "Lost" {
 test("blocks and notes sit where the song places them, with their line in the file", () => {
 	const { length, tracks } = makePicture(parseProjectKdl(song), song);
 	expect(length).toBe(3840);
-	expect(tracks[0]).toEqual({
+	expect(tracks[0]!.knobs.map((group) => group.name)).toEqual(["Track", "sine"]);
+	expect(tracks[0]).toMatchObject({
 		name: "Lead",
 		sound: "sine",
 		kind: "keys",

@@ -1,5 +1,6 @@
 // Purpose: the contract between the page and a node. A node is one folder in nodes/, and knows nothing of the page or of other nodes beyond this. LLM-built.
 
+import type { KnobEdit } from "../../../src/knob-edit.ts";
 import type { NoteEdit } from "../../../src/note-edit.ts";
 import type { ClipEdit } from "../../../src/song-edit.ts";
 import type { Picture } from "../picture.ts";
@@ -65,7 +66,7 @@ export type Host = {
 	/** Waits until the edit before is saved. Dropped when something else was chosen meanwhile. */
 	inTurn(edit: () => void): void;
 	/** Done once it is saved or refused. */
-	save(edit: ClipEdit | NoteEdit): Promise<void>;
+	save(edit: ClipEdit | NoteEdit | KnobEdit): Promise<void>;
 	/** Lets a key of the current track be heard, and gets one ready for that. */
 	hear(pitch: number): void;
 	ready(pitch: number): void;

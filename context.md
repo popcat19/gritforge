@@ -120,6 +120,9 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/sound.test.ts`: Purpose: check that a sound saved from one song plays the same in another, and that nothing else there changes.
 - `src/song-edit.ts`: Purpose: move, copy, add and delete clips in a song's text, leaving every other character alone.
 - `src/song-edit.test.ts`: Purpose: check that clip edits change one clip and keep comments, spacing and everything else.
+- `src/knob-edit.ts`: Purpose: turn one knob of a track in a song's text, leaving every other character alone.
+- `src/knob-edit.test.ts`: Purpose: check that turning a knob changes one number and keeps comments, spacing and everything else.
+- `src/knobs.ts`: Purpose: list the knobs of a track, with where each one stands. Runs in a browser too.
 - `src/note-edit.ts`: Purpose: add, change, bend and delete one note in a song's text, leaving every other character alone.
 - `src/note-edit.test.ts`: Purpose: check that a note edit changes one note and keeps comments, spacing and everything else.
 - `src/tone.ts`: Purpose: where a note sits in its clip, shared by the page that draws notes and the server that saves them.
@@ -193,6 +196,10 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/nodes/song/draw.ts`: Purpose: draw every track of a song as rows of clips with their notes.
 - `studio/song_viewer/nodes/song/node.ts`: Purpose: the Song node, which shows every track and moves, copies, adds and deletes clips.
 - `studio/song_viewer/nodes/song/song.css`: Purpose: Lay out the clip controls of the Song node.
+- `studio/song_viewer/nodes/sound/node.ts`: Purpose: the Sound node, which turns the knobs of the current track: its volume, its sound and each effect in order.
+- `studio/song_viewer/nodes/sound/knob-step.ts`: Purpose: choose how fine a knob turns.
+- `studio/song_viewer/nodes/sound/knob-step.test.ts`: Purpose: check that every knob can show its usual value exactly.
+- `studio/song_viewer/nodes/sound/sound.css`: Purpose: Lay out the knobs of the Sound node.
 - `studio/song_viewer/nodes/songs/node.ts`: Purpose: the Songs node, which lists the songs and opens one.
 - `studio/song_viewer/nodes/songs/songs.css`: Purpose: Lay out the list of songs.
 - `studio/song_viewer/nodes/spectrum/draw.ts`: Purpose: draw how loud each pitch is through a song, and at one moment as bars.

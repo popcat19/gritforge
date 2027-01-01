@@ -1,6 +1,7 @@
 // Purpose: hold the open song, play it, save its edits, and give every node in nodes/ what it asks for. LLM-built.
 
 import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
+import type { KnobEdit } from "../../src/knob-edit.ts";
 import type { NoteEdit } from "../../src/note-edit.ts";
 import type { ClipEdit } from "../../src/song-edit.ts";
 import { installDrops } from "./file-drop.ts";
@@ -236,7 +237,7 @@ const host: Host = {
 	next: () => show(besides(1)),
 	run: (command) => commandNamed(command)?.(),
 	inTurn,
-	save: (edit) => (edit.kind === "note" ? saveNote(edit) : save(edit)),
+	save: (edit) => (edit.kind === "note" ? saveNote(edit) : edit.kind === "knob" ? new Promise((done) => inTurn(() => save(edit).finally(done), true)) : save(edit)),
 	hear: (pitch) => void soundKey(pitch),
 	ready: (pitch) => player.paused && version >= 0 && void keySound(pitch),
 	problem: (text) => showProblem(text),
@@ -606,10 +607,10 @@ function take(answer: SongAnswer): boolean {
 	return true;
 }
 
-async function save(edit: ClipEdit | NoteEdit | BankEdit | "undo" | "redo") {
+async function save(edit: ClipEdit | NoteEdit | KnobEdit | BankEdit | "undo" | "redo") {
 	if (!edits || saving) return;
 	const id = open, asked = taps, from = track;
-	soundsStay = typeof edit === "object" && edit.kind !== "soundfont";
+	soundsStay = typeof edit === "object" && edit.kind !== "soundfont" && edit.kind !== "knob";
 	setSaving(true);
 	draw();
 	try {

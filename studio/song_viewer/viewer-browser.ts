@@ -86,15 +86,20 @@ async function keyboard(page: Page) {
 	await inView(page);
 	await fills(page);
 	await page.keyboard.press("e");
+	await panelIs(page, "sound");
+	await fills(page);
+	await page.keyboard.press("e");
 	await panelIs(page, "spectrum");
 	await fills(page);
 	// A sideways wheel beside the panels stops on a whole one too.
 	await page.mouse.move(6, 400);
 	await page.mouse.wheel(-900, 0);
+	await panelIs(page, "sound");
+	await fills(page);
+	await page.mouse.wheel(-900, 0);
 	await panelIs(page, "song");
 	await fills(page);
-	await page.keyboard.press("e");
-	await page.keyboard.press("e");
+	for (let i = 0; i < 3; i++) await page.keyboard.press("e");
 	await panelIs(page, "spectrum");
 	await fills(page);
 	await page.keyboard.press("e");
@@ -179,7 +184,10 @@ async function gamepad(page: Page) {
 	await press(3);
 	assert((await page.locator("#notes canvas").evaluate((n) => (n as HTMLCanvasElement).toDataURL())) !== rows, "Y makes rows taller");
 	await press(RB!);
+	await panelIs(page, "sound");
+	await press(RB!);
 	await panelIs(page, "spectrum");
+	await press(LB!);
 	await press(LB!);
 	await panelIs(page, "notes");
 	await press(SELECT!);
@@ -755,6 +763,45 @@ async function bendNotes(page: Page) {
 	await undo();
 }
 
+/** The knobs of a track, turned by drag, by number and by keys. */
+async function turnKnobs(page: Page) {
+	const text = readFileSync(file, "utf8"), now = () => readFileSync(file, "utf8");
+	const saved = (what: string, wanted: string) => until(what, async () => now() === wanted && (await page.locator("#strip").getAttribute("aria-busy")) === "false");
+	const knob = (group: string, name: string) => page.locator("#sound details", { hasText: group }).locator(".slider-pair", { hasText: name });
+	const sound = () => page.evaluate(() => performance.getEntriesByType("resource").filter((e) => /\/seconds\//.test(e.name)).length);
+	const voice = /^.*voice "fm-ratio".*$/m.exec(text)![0], at = Number(/modIndex=([\d.]+)/.exec(voice)?.[1] ?? 2);
+	const turned = (to: number) => text.replace(voice, /modIndex=/.test(voice) ? voice.replace(/modIndex=[\d.]+/, `modIndex=${to}`) : voice.replace(/("fm-ratio"(?: \w+=[\d.]+)*)/, `$1 modIndex=${to}`));
+	const index = knob("fm-ratio", "ModIndex").getByRole("spinbutton"), before = await sound();
+	assert.equal(Number(await index.inputValue()), at);
+	await index.fill("7.5");
+	await index.press("Enter");
+	await saved("a typed number turns a knob", turned(7.5));
+	await until("its sound is asked for", async () => (await sound()) > before);
+	if (shots) await page.screenshot({ path: `${shots}/sound.png` });
+	await page.locator("#sound header h2").click();
+	await page.keyboard.press("Control+z");
+	await saved("undo", text);
+	await until("the knob goes back too", async () => Number(await index.inputValue()) === at);
+	const rail = (await knob("fm-ratio", "ModIndex").getByRole("slider").boundingBox())!, middle = rail.y + rail.height / 2;
+	await page.mouse.move(rail.x + 4, middle);
+	await page.mouse.down();
+	await page.mouse.move(rail.x + rail.width + 9, middle, { steps: 12 });
+	await page.mouse.up();
+	await saved("a drag turns it all the way", turned(20));
+	await page.keyboard.press("Control+z");
+	await saved("one undo for the whole drag", text);
+	// By keys: volume is the first knob.
+	await page.locator("#sound header h2").click();
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("ArrowLeft");
+	await until("an arrow turns the volume down", async () => /^track "Pluck fm-ratio".* gain=/m.test(now()) && now() !== text && (await page.locator("#strip").getAttribute("aria-busy")) === "false");
+	await page.keyboard.press("Control+z");
+	await saved("undo the volume", text);
+	// The list belongs to the current track.
+	await page.locator("#song canvas").click({ position: { x: 40, y: 28 + 28 + 14 } });
+	await until("it shows the other track", async () => (await page.locator("#sound header p").innerText()) === "Bass fm-ratio");
+}
+
 async function follow(page: Page) {
 	const head = () => page.evaluate(() => {
 		const { x } = document.querySelector("#notes .playhead")!.getBoundingClientRect(), area = document.querySelector("#notes canvas")!.getBoundingClientRect();
@@ -965,6 +1012,7 @@ const SETUPS: Setup[] = [
 	["canvas follow", { width: 1280, height: 720 }, follow],
 	["canvas first play", { width: 1280, height: 720 }, firstPlay],
 	["canvas edit bends", { width: 1280, height: 720 }, bendNotes],
+	["canvas edit knobs", { width: 1280, height: 720 }, turnKnobs],
 	["canvas hear keys", { width: 1280, height: 720 }, hearKeys],
 	["canvas drops of sound banks", { width: 1280, height: 720 }, swapFont],
 	["pausing", { width: 1280, height: 720 }, pausing],

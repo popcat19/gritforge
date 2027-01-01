@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
-// Purpose: show songs in a browser, and again whenever their files are saved. Changes clips and notes only when started with --edit. LLM-built.
+// Purpose: show songs in a browser, and again whenever their files are saved. Changes clips, notes and knobs only when started with --edit. LLM-built.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { readKnobEdit, turnKnob } from "../../src/knob-edit.ts";
 import { editNote, readNoteEdit } from "../../src/note-edit.ts";
 import { editClips, readClipEdit } from "../../src/song-edit.ts";
 import { describeProblem, openSong } from "../../src/song-file.ts";
@@ -94,6 +95,7 @@ function edits(song: Entry) {
 function make(song: Entry, text: string, edit: unknown, drops?: string) {
 	const { kind, track, bank } = (edit ?? {}) as { kind?: unknown; track?: unknown; bank?: unknown };
 	if (kind === "note") return editNote(text, readNoteEdit(edit));
+	if (kind === "knob") return turnKnob(text, readKnobEdit(edit));
 	if (kind !== "soundfont") return editClips(text, readClipEdit(edit));
 	if (!drops || typeof bank !== "string" || typeof track !== "number") throw new RangeError("unknown edit");
 	const path = resolve(drops, clean(bank));

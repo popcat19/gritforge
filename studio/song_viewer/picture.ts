@@ -2,6 +2,7 @@
 
 import { getLocation, parse } from "@bgotink/kdl";
 import { PPQ } from "../../src/kernel.ts";
+import { type KnobGroup, knobsOf } from "../../src/knobs.ts";
 import { findVoiceModule } from "../../src/modules/registry.ts";
 import type { Note, Point, Vibrato } from "../../src/pattern.ts";
 import type { Project, ProjectTrack } from "../../src/project.ts";
@@ -29,7 +30,7 @@ function movesOf({ bend, vibrato }: Note): [] | [Moves] {
 	return bends || swings ? [{ ...(bends && { bend }), ...(swings && { vibrato }) }] : [];
 }
 /** Tracks of one `kind` mean the same thing by a pitch, so their notes can be compared. */
-export type PictureTrack = { name: string; sound: string; kind: string; silent: boolean; inline?: true; line?: number; blocks: Block[]; notes: PictureNote[] };
+export type PictureTrack = { name: string; sound: string; kind: string; silent: boolean; inline?: true; line?: number; blocks: Block[]; notes: PictureNote[]; knobs: KnobGroup[] };
 /** `clips` are the names a track can place. An `inline` track holds its own notes and places none. */
 export type Picture = { tempo: number; length: number; clips: string[]; tracks: PictureTrack[] };
 
@@ -90,6 +91,7 @@ export function makePicture(project: Project, text: string): Picture {
 			line,
 			blocks: blocks ?? [{ name: "", at: 0, length: track.pattern!.length, line }],
 			notes: notes.sort((a, b) => a[0] - b[0] || a[2] - b[2]),
+			knobs: knobsOf(track),
 		};
 	});
 	const length = Math.max(0, ...tracks.flatMap((t) => t.blocks.map((b) => b.at + b.length)));
