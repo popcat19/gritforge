@@ -859,6 +859,52 @@ async function bendNotes(page: Page) {
 	await undo();
 }
 
+/** What looks different on PMD parts once the viewer's own CSS is off, whether it came from a rule, a parent or the bundler. */
+const changed = (page: Page, pmd: string) => page.evaluate((pmd) => {
+	const looks = ["padding", "border-radius", "background-color", "outline-width", "outline-color", "row-gap", "column-gap", "opacity", "text-align", "justify-content", "align-items"], words = ["font-family", "font-size", "font-weight", "line-height", "color", "letter-spacing"];
+	const names = new Set([...pmd.matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]!));
+	names.delete("on-surface");
+	const named = (n: Element | null) => !!n && [...n.classList].some((c) => names.has(c));
+	// PMD also puts text in spans and inputs without a name of their own.
+	const parts = [...document.body.querySelectorAll("*")].filter((n) => named(n) || n.matches(".input-shell input") || (n.matches("span:not([class]), span[class='']") && named(n.parentElement)));
+	const read = () => parts.map((n) => {
+		const style = getComputedStyle(n), says = n.matches("input, svg") || [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim());
+		return [...looks, ...(says ? words : [])].map((name) => `${name}: ${style.getPropertyValue(name)}`);
+	});
+	// The page's own type and colour are for the host to set.
+	const { font, color } = getComputedStyle(document.body), here = read();
+	document.body.style.font = font;
+	document.body.style.color = color;
+	const pure = [...document.styleSheets].filter((s) => s.href?.includes("/pmd/")), own = [...document.styleSheets].filter((s) => !s.href?.includes("/pmd/"));
+	for (const sheet of own) sheet.disabled = true;
+	const alone = read();
+	for (const sheet of own) sheet.disabled = false;
+	document.body.removeAttribute("style");
+	const out = parts.flatMap((n, i) => here[i]!.flatMap((look, k) => (look === alone[i]![k] ? [] : [`${n.tagName} ${n.getAttribute("class")} in ${n.parentElement!.className}: ${alone[i]![k]} became ${look}`])));
+	return [...(pure.length ? [] : ["PMD's CSS went through the bundler"]), ...new Set(out)];
+}, pmd);
+/** Things that should share an edge and do not. */
+const crooked = (page: Page) => page.evaluate(() => {
+	const out: string[] = [], shown = (root: Element, what: string) => [...root.querySelectorAll(what)].filter((n) => n.checkVisibility() && n.getBoundingClientRect().width > 0);
+	const same = (name: string, all: Element[], edge: (box: DOMRect) => number) => {
+		const at = all.map((n) => edge(n.getBoundingClientRect()));
+		if (at.length && Math.max(...at) - Math.min(...at) > 0.5) out.push(`${name}: ${at.map((v) => v.toFixed(1)).join(" ")}`);
+	};
+	for (const node of document.querySelectorAll("#strip section")) {
+		same(`${node.id} fold titles`, shown(node, ".disclosure-title"), (b) => b.left);
+		same(`${node.id} knob names`, shown(node, ".number-slider > .field-label"), (b) => b.left);
+		same(`${node.id} knobs`, shown(node, ".number-slider-box"), (b) => b.left);
+		same(`${node.id} entries`, shown(node, ".songs-name"), (b) => b.left);
+		same(`${node.id} title bar`, shown(node, "header .button"), (b) => b.top + b.height / 2);
+		const bar = node.querySelector("header")!.getBoundingClientRect(), shut = shown(node, ".node-shut button")[0]?.getBoundingClientRect();
+		if (shut && Math.abs(shut.top - bar.top - (bar.right - shut.right - 2)) > 0.5) out.push(`${node.id} close button: ${shut.top - bar.top} above, ${bar.right - shut.right} beside`);
+	}
+	const [progress, tools, views] = ["#progress", ".node-tools", ".node-views"].map((what) => document.querySelector(what)!);
+	same("dock left", [progress!, tools!], (b) => b.left);
+	same("dock right", [progress!, views!], (b) => b.right);
+	return out;
+});
+
 /** PMD parts are only placed here, never styled again, and nothing PMD has is made by hand. */
 async function pure(page: Page) {
 	const pmd = ["src/ts/playground/controls.css", "dist/atom-tokens.css"].map((f) => readFileSync(join(root, "node_modules/pmd-base16", f), "utf8")).join("\n");
@@ -886,6 +932,8 @@ async function pure(page: Page) {
 	for (const name of ["Songs", "Spectrum"]) await toNode(page, name);
 	await toNode(page, "Notes");
 	assert.deepEqual(await wrong(), [], "with every node open");
+	assert.deepEqual(await changed(page, pmd), [], "parts look the same without the viewer's CSS");
+	assert.deepEqual(await crooked(page), [], "edges line up");
 	await page.locator("#loop").hover();
 	await until("a tooltip shows at once", () => page.locator(".tooltip", { hasText: "Loop the song" }).isVisible());
 	if (shots) await page.screenshot({ path: `${shots}/pure.png` });

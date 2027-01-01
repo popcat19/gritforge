@@ -480,7 +480,7 @@ const nodes = installNodes({
 	sections: Object.fromEntries(panels.map((p) => [p.id, p.section])),
 	titles: Object.fromEntries(panels.map((p) => [p.id, p.title])),
 	places: () => nodeModules.map(({ id, slot, least, extra }) => ({ id, slot, least, extra, rows: panelOf(id).node.rows?.() })),
-	extras: [toPanels, button("?", () => commands.keys!(), "Keys", "Every key and mouse action (?)")],
+	extras: [toPanels, iconButton(glyph("help"), () => commands.keys!(), "Keys", "Every key and mouse action (?)")],
 	pick: (next) => {
 		pick(next);
 		nodes.select(next);

@@ -57,13 +57,12 @@ export const sound: NodeModule = {
 			for (const untip of untips) untip();
 			[rows, untips] = [[], []];
 			stage.replaceChildren(...groups.map((group) => {
-				const card = document.createElement("div"), list = document.createElement("div");
+				const box = (className: string) => Object.assign(document.createElement("div"), { className });
+				const card = box("card-panel-card"), rowsOf = box("settings-rows"), head = box("control-row"), list = box("settings-rows");
 				const open = host.setting(`sound-${group.part === "track" ? "track" : group.name}`, true);
 				const fold = disclosure(group.name, list, { open: open.value, onToggle: (next) => (open.value = next) });
 				const unfold = () => fold.setOpen((open.value = true));
 				if (group.about) untips.push(tip(fold.header, group.about));
-				card.className = "card-panel-card";
-				list.classList.add("settings-rows");
 				for (const knob of group.knobs) {
 					const row: Row = { group, knob, unfold, value: knob.value, pair: numberSlider(spaced(knob.label), { ...knob, step: stepOf(knob) }, { bipolar: knob.min < 0, disabled: !song.edits, tooltip: tips(), onValue: (value) => turned(row, value) }) };
 					row.pair.setSilent(knob.value);
@@ -73,7 +72,9 @@ export const sound: NodeModule = {
 					list.append(row.pair.root);
 				}
 				if (!group.knobs.length) list.append(Object.assign(document.createElement("p"), { textContent: song.picture.tracks[song.track]?.silent ? "Not installed here, so this track is silent" : "No knobs" }));
-				card.append(fold.header, list);
+				head.append(fold.header);
+				rowsOf.append(head, list);
+				card.append(rowsOf);
 				return card;
 			}));
 		}

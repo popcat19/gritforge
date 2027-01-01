@@ -33,7 +33,7 @@ export function tidy(view: View, places: Place[]): { boxes: Boxes; camera: Camer
 	const across = Math.max(640, view.width - 2 * MARGIN), down = Math.max(400, view.height - 2 * MARGIN), step = GAP + BAR_HEIGHT, top = BAR_HEIGHT;
 	const [sides, mains, unders, ends] = (["side", "main", "under", "end"] as const).map((slot) => places.filter((p) => p.slot === slot)) as [Place[], Place[], Place[], Place[]];
 	const middle = mains.length + unders.length > 0, upright = view.width < view.height && middle;
-	const side = sides.length ? Math.round(clamp(across * 0.13, 168, 280)) : 0, x = side && side + GAP;
+	const side = sides.length ? Math.round(clamp(across * 0.14, 200, 280)) : 0, x = side && side + GAP;
 	const beside = upright || !ends.length ? 0 : middle ? Math.round(clamp(across * 0.22, 200, 560)) : across - x;
 	const width = across - x - (beside && beside + GAP), lows = upright ? ends : [];
 	const groups = [mains, unders, lows].filter((group) => group.length);

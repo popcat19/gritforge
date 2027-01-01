@@ -32,6 +32,8 @@ export type CleanAnswer = { batch: string };
 
 type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; /** The drag that made the last edit. */ turn?: number; written?: string; answer: SongAnswer; /** What `answer` shows. */ read?: ReadSong; sound?: { version: number; made: Promise<Made> }; /** The last one that was finished. */ made?: Made };
 
+const PMD = dirname(Bun.resolveSync("pmd-base16/package.json", import.meta.dir).replace(/package\.json$/, "x"));
+
 const SETTLE_MS = 30;
 
 /** Sound banks can be this large. */
@@ -262,6 +264,14 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					} catch (error) {
 						return new Response((error as Error).message, { status: 422 });
 					}
+				},
+			},
+			/** PMD's styles and fonts exactly as they are in its package. */
+			"/pmd/*": {
+				GET: async (request) => {
+					const path = resolve(PMD, `.${decodeURIComponent(new URL(request.url).pathname).slice("/pmd".length)}`), file = Bun.file(path);
+					if (!path.startsWith(`${PMD}/`) || !/\.(css|woff2)$/.test(path) || !(await file.exists())) return new Response("no such style", { status: 404 });
+					return new Response(file, { headers: { "cache-control": path.endsWith(".woff2") ? "max-age=604800" : "no-cache" } });
 				},
 			},
 			"/soundfonts": { GET: () => Response.json(drops ? soundFontsIn(drops) : []) },

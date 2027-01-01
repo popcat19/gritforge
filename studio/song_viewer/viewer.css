@@ -1,7 +1,5 @@
 /* Purpose: Lay the viewer out as a strip that stops on one full panel at a time, below one small bar. LLM-built. */
 
-@import "pmd-base16/controls.css";
-
 :root {
 	/* How much of the next panel shows. Panels keep this much blank at their sides, so no content is ever cut. */
 	--edge: var(--spacing-px-0md);
@@ -139,16 +137,18 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 :root:not([data-input="gamepad"]) body:has(#strip[data-canvas]) #hints { display: none; }
 .node-tools { display: flex; align-items: center; gap: 4px; }
 /* Always as wide, so the buttons beside it stay where they are. */
-.node-tools #where { width: 220px; padding-inline: var(--spacing-px-0sm) var(--spacing-px-0md); }
+.node-tools #where { width: 216px; padding-inline: var(--spacing-px-0sm); }
 .node-views { display: flex; gap: 4px; }
 @media not (any-pointer: coarse) { .to-panels { display: none; } }
 /* A row of its own that never makes the dock wider. */
 .node-dock > #progress { order: -1; width: 0; min-width: 100%; }
 /* As wide for each of its words. */
-.node-tools #loop { min-width: 92px; margin-left: var(--spacing-px-0md); }
+.node-tools #loop { min-width: 92px; margin-left: var(--spacing-px-0sm); }
+/* Gaps of its own, because the row above would count one more and be wider than this one. */
+.node-switches { margin-inline: var(--spacing-px-0md); }
 #zooms .fit { min-width: 72px; }
 /* As tall as the title bar of a PMD card panel, so its buttons have 4px above and below. Matches BAR_HEIGHT in node-view.ts. */
-#strip[data-canvas] { --title: 36px; --pad: var(--spacing-px-0md); position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
+#strip[data-canvas] { --title: 36px; --pad: var(--spacing-px-0md); --outer: calc(var(--radius-px-0xl) + 2px); position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
 #strip[data-canvas] :is(#pair) { display: contents; }
 #strip[data-canvas] #split { display: none; }
 #strip > .node-dots { width: auto; }
@@ -160,14 +160,14 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	gap: 0;
 	padding: 0 calc(2px * var(--own)) calc(2px * var(--own));
-	border-radius: 0 0 calc(var(--radius-px-0xl) * var(--own)) calc(var(--radius-px-0xl) * var(--own));
+	border-radius: 0 0 calc(var(--outer) * var(--own)) calc(var(--outer) * var(--own));
 	outline: none;
 	background: var(--frame);
 	transform-origin: 0 0;
 	cursor: default;
 }
 /* PMD outlines the active card. Another fill would take the contrast from the text on it. Outside, so it covers no buttons. */
-#strip[data-canvas] section[data-current]::after { content: ""; position: absolute; z-index: 1; inset: calc((var(--title) + 2px) * -1 * var(--keep)) calc(-2px * var(--keep)) calc(-2px * var(--keep)); border: calc(2px * var(--keep)) solid var(--base06); border-radius: calc(var(--radius-px-0xl) * var(--own) + 2px * var(--keep)); pointer-events: none; }
+#strip[data-canvas] section[data-current]::after { content: ""; position: absolute; z-index: 1; inset: calc((var(--title) + 2px) * -1 * var(--keep)) calc(-2px * var(--keep)) calc(-2px * var(--keep)); border: calc(2px * var(--keep)) solid var(--base06); border-radius: calc(var(--outer) * var(--own) + 2px * var(--keep)); pointer-events: none; }
 :root[data-gamepad-active] #strip[data-canvas] section[data-current]::after { border-color: var(--base07); }
 /* base04 is only readable on base00 and base01. */
 #strip[data-canvas] header p { color: var(--base05); }
@@ -175,13 +175,13 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 #strip[data-canvas] section[data-closed] { display: none; }
 /* Only on the node in use, and as large as its title. */
 #strip[data-canvas] section[data-current] .node-own { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; zoom: var(--keep); cursor: default; }
-#strip[data-canvas] .node-shut { display: flex; flex: none; zoom: var(--keep); margin-right: -12px; }
+#strip[data-canvas] .node-shut { display: flex; flex: none; zoom: var(--keep); }
 #strip[data-canvas] .node-own > * { flex: none; }
 /* One row for all: what is edited gives way to the rest when it is narrow. */
 #strip[data-canvas] .node-own > .node-bar { flex: 0 1 auto; }
 #strip[data-canvas] .node-bar > p { padding-right: 8px; }
 /* The frame shows around the round stage, which gives the title bar its concave corners. */
-#strip[data-canvas] .stage { --round: calc(var(--radius-px-0xl) * var(--own)); border-radius: var(--round) var(--round) calc(14px * var(--own)) calc(14px * var(--own)); background: var(--base00); }
+#strip[data-canvas] .stage { --round: calc(var(--radius-px-0xl) * var(--own)); border-radius: var(--round); background: var(--base00); }
 #strip[data-canvas] header {
 	position: absolute;
 	inset: auto 0 100%;
@@ -189,8 +189,9 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 	min-height: 0;
 	height: calc(var(--title) * var(--keep));
 	gap: calc(var(--spacing-px-0md) * var(--keep));
-	padding: 0 calc(16px * var(--keep));
-	border-radius: calc(var(--radius-px-0xl) * var(--own)) calc(var(--radius-px-0xl) * var(--own)) 0 0;
+	/* As in a PMD card panel, past the 2px line that is inside the node here. */
+	padding: 0 calc(6px * var(--keep)) 0 calc(14px * var(--keep));
+	border-radius: calc(var(--outer) * var(--own)) calc(var(--outer) * var(--own)) 0 0;
 	background: var(--frame);
 	cursor: grab;
 	touch-action: none;
@@ -216,7 +217,7 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 	z-index: 90000;
 	bottom: var(--spacing-px-0md);
 	left: 50%;
-	gap: var(--spacing-px-0md);
+	gap: var(--spacing-px-0md) 0;
 	width: max-content;
 	max-width: calc(100% - 16px);
 	padding: var(--spacing-px-0md);

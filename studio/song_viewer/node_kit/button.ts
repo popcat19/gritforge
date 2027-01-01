@@ -31,6 +31,7 @@ const GLYPHS = {
 	sound: "M4 10v4M8 6v12M12 3v18M16 8v8M20 10v4",
 	ghost: "M5 11a7 7 0 0 1 14 0v7a1.78 1.78 0 0 1-3.1 1.4 1.65 1.65 0 0 0-2.6 0 1.65 1.65 0 0 1-2.6 0 1.65 1.65 0 0 0-2.6 0A1.78 1.78 0 0 1 5 18zM10 10h.01M14 10h.01",
 	skip: "M5 4l10 8-10 8zM19 5v14",
+	help: "M8 8a3.5 3 0 0 1 3.5-3h1a3.5 3 0 0 1 3.5 3 3 3 0 0 1-2 3 3 4 0 0 0-2 4M12 19v.01",
 	tidy: "M4 4h6v8H4zM4 16h6v4H4zM14 12h6v8h-6zM14 4h6v4h-6z",
 };
 export function glyph(name: keyof typeof GLYPHS): SVGSVGElement {
