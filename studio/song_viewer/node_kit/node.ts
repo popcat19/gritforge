@@ -59,6 +59,18 @@ export type SoundFonts = {
 	/** For the open song where it can be changed, and for every MIDI file from now on. */
 	use(name: string): void;
 };
+/** Songs by id, SoundFonts by name. */
+export type Picks = { queue: string[]; songs: string[]; fonts: string[] };
+/** Takes many things away at once, and brings them back. */
+export type Cleaner = {
+	/** The songs whose files can go, and the songs that need each SoundFont. Missing until `look` has asked. */
+	readonly files?: { readonly songs: readonly string[]; readonly fonts: Readonly<Record<string, readonly string[]>> };
+	look(): void;
+	remove(picks: Picks): void;
+	/** What undo brings back, or nothing. */
+	readonly last: string;
+	undo(): void;
+};
 export const FITS = ["off", "used", "all"] as const;
 /** The rows a timeline keeps in view: as they were left, those in use, or every one. */
 export type Fit = (typeof FITS)[number];
@@ -69,6 +81,7 @@ export type Host = {
 	readonly songs: readonly { id: string; name: string }[];
 	readonly queue: SongQueue;
 	readonly soundFonts: SoundFonts;
+	readonly cleaner: Cleaner;
 	/** The stretches of the song in view, far off and close up. Nodes that show the same one scroll together. */
 	readonly far: Span;
 	readonly near: Span;

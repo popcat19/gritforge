@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTestSf2 } from "../../src/test-sf2.ts";
 import { wav16 } from "../../src/render.ts";
-import { type DropAnswer, serve, type SongAnswer, type SongName } from "./server.ts";
+import { type CleanAnswer, type DropAnswer, type FilesAnswer, serve, type SongAnswer, type SongName } from "./server.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "gritforge-drop-")), folder = join(dir, "in");
 const demo = join(import.meta.dir, "../../demo-fm4.kdl");
@@ -72,4 +72,37 @@ test("a sound bank is kept once, and plays the MIDI files that name it", async (
 	expect(readFileSync(join(folder, "note.kdl"), "utf8")).toContain('soundfont "gm" path="tiny.sf2"');
 	const listed = (await (await fetch(`${open.url}soundfonts`)).json()) as { name: string; size: number }[];
 	expect(listed).toContainEqual({ name: "tiny.sf2", size: font.length });
+});
+
+test("songs, their recordings and unused SoundFonts leave in one batch, and come back", async () => {
+	const ask = (body: object, headers: Record<string, string> = {}) => fetch(`${open.url}files`, { method: "POST", headers: { "content-type": "application/json", origin: new URL(open.url).origin, ...headers }, body: JSON.stringify(body) });
+	const ids = async () => ((await (await fetch(`${open.url}songs`)).json()) as SongName[]).map((s) => s.id), before = files(), known = await ids();
+	const listed = (await (await fetch(`${open.url}files`)).json()) as FilesAnswer;
+	expect(listed.songs).not.toContain("demo-fm4");
+	expect(listed.fonts["tiny.sf2"]).toEqual(["note"]);
+	expect((await ask({ songs: ["loop"] }, { origin: "http://evil.example" })).status).toBe(403);
+	expect((await ask({ songs: ["demo-fm4"] })).status).toBe(409);
+	expect((await ask({ fonts: ["tiny.sf2"] })).status).toBe(409);
+	expect((await ask({ songs: ["note"], fonts: ["../in/tiny.sf2"] })).status).toBe(409);
+	expect((await ask({ back: "../.." })).status).toBe(409);
+	expect(files()).toEqual(before);
+
+	const version = ((await (await fetch(`${open.url}songs/note`)).json()) as SongAnswer).version;
+	const { batch } = (await (await ask({ songs: ["note", "loop"], fonts: ["tiny.sf2"] })).json()) as CleanAnswer;
+	expect(files()).toEqual([...before.filter((f) => !/^(note|loop|tiny)\./.test(f)), "removed"].sort());
+	expect(await ids()).toEqual(known.filter((id) => id !== "note" && id !== "loop"));
+	expect((await fetch(`${open.url}songs/note`)).status).toBe(404);
+	expect((await ask({ back: batch })).status).toBe(200);
+	expect(files().filter((f) => f !== "removed")).toEqual(before);
+	expect((await ids()).sort()).toEqual(known.toSorted());
+	// Otherwise the kept sound of the old one would play.
+	expect(((await (await fetch(`${open.url}songs/note`)).json()) as SongAnswer).version).toBeGreaterThan(version);
+});
+
+test("a batch does not come back over a newer file", async () => {
+	const ask = (body: object) => fetch(`${open.url}files`, { method: "POST", headers: { "content-type": "application/json", origin: new URL(open.url).origin }, body: JSON.stringify(body) });
+	const { batch } = (await (await ask({ songs: ["Tune é"] })).json()) as CleanAnswer;
+	await send("Tune é.kdl", `${text}\n`);
+	expect((await ask({ back: batch })).status).toBe(409);
+	expect(readFileSync(join(folder, "Tune é.kdl"), "utf8")).toBe(`${text}\n`);
 });

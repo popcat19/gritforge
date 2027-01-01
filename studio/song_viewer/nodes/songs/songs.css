@@ -4,6 +4,8 @@
 .songs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .songs-row > .button { flex: 1 1 auto; }
 .songs-row h3 { flex: 1 1 100%; margin: 0; padding: 4px; }
+/* Stays in reach while a long list scrolls. */
+.songs-tools { position: sticky; z-index: 1; top: calc(-1 * var(--pad, 0px)); padding-block: 4px; background: var(--base00); }
 .songs-lined, .songs-list, .songs-fontlist { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .songs-lined:not(:empty), .songs-fontlist { margin-top: 4px; }
 .songs-list, .songs-fontlist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }

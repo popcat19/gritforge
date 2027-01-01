@@ -212,6 +212,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/node-canvas.ts`: Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas.
 - `studio/song_viewer/file-drop.ts`: Purpose: take song files dropped on the page, or picked with a button.
 - `studio/song_viewer/drop-folder.ts`: Purpose: save a dropped song or sound bank, converted to what the engine reads, without replacing anything.
+- `studio/song_viewer/clean-folder.ts`: Purpose: move files out of the drop folder in batches, and back again. Nothing is ever deleted.
 - `studio/song_viewer/drop-folder.test.ts`: Purpose: check that dropped files become songs in their own folder, and nothing else is written.
 - `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.
 - `studio/song_viewer/player.ts`: Purpose: play a song's sound, let it ring out over its end, and on pause stop it and let a reverb of its last moments ring on.

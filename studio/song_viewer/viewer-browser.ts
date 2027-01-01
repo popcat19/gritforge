@@ -1031,6 +1031,50 @@ async function swapFont(page: Page) {
 	await until("a later import keeps the chosen SoundFont", async () => new URL(page.url()).hash === "#later" && readFileSync(join(dir, "in/later.kdl"), "utf8").includes('path="old.sf2"'));
 }
 
+/** Ticks things in every list, removes them together and brings them back. */
+async function cleanUp(page: Page) {
+	const font = Buffer.from(createTestSf2()), midi = Buffer.from([...Buffer.from("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, ...Buffer.from("MTrk"), 0, 0, 0, 12, 0, 0x90, 60, 100, 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0]);
+	const pick = (...files: [string, Buffer][]) => page.locator(".songs-file").setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer })));
+	const files = () => readdirSync(join(dir, "in")).filter((f) => f !== "removed").sort().join(), hash = () => new URL(page.url()).hash;
+	await pick(["used.sf2", font], ["a.mid", midi]);
+	await until("a song is open", async () => hash() === "#a");
+	await pick(["spare.sf2", font], ["b.mid", midi]);
+	await until("and another", async () => hash() === "#b" && readFileSync(join(dir, "in/b.kdl"), "utf8").includes("spare.sf2"));
+	await toNode(page, "Songs");
+	const press = (name: string) => page.locator("#songs").getByRole("button", { name, exact: true }).click(), songRow = (name: string) => page.locator(".songs-list").getByRole("button", { name, exact: true });
+	const fontRow = (name: string) => page.locator(".songs-fontlist").getByRole("button", { name: new RegExp(`^${name} `) }), lined = () => page.locator(".songs-lined .songs-name").allInnerTexts();
+	await press("Queue all");
+	await until("all are lined up", async () => (await lined()).length === 4);
+	const before = files(), order = (await lined()).join();
+	await press("Clean up");
+	await until("each SoundFont says who needs it", async () => (await fontRow("used").innerText()).includes("in 1 song"));
+	assert(await songRow("b").isDisabled(), "the open song stays");
+	assert(await songRow("demo-kick").isDisabled(), "so does one from another folder");
+	assert(await fontRow("used").isDisabled(), "and a SoundFont that is needed");
+	await songRow("a").click();
+	await until("unless its songs go too", async () => await fontRow("used").isEnabled());
+	await press("Tick unused SoundFonts");
+	await page.locator(".songs-lined").getByRole("button", { name: "Tick demo-kick", exact: true }).click();
+	if (shots) await page.screenshot({ path: `${shots}/clean.png` });
+	await press("Remove 3");
+	await until("the files are gone", async () => files() === "b.kdl,spare.sf2");
+	await until("from the lists too", async () => (await songRow("a").count()) === 0 && (await lined()).join() === "demo-fm4,b");
+	assert.equal(hash(), "#b");
+	await press("Undo 1 song, 1 SoundFont");
+	await until("undo brings them back", async () => files() === before && (await songRow("a").count()) === 1 && (await lined()).join() === order);
+	await press("Tick all in the queue");
+	await press("Remove 4");
+	await until("the queue is empty", async () => (await lined()).length === 0);
+	assert.equal(files(), before, "its songs stay");
+	await press("Undo 4 queued songs");
+	await until("and the queue comes back", async () => (await lined()).join() === order);
+	await press("Done");
+	await songRow("a").click();
+	await until("a song that came back opens", async () => hash() === "#a");
+	await soundReady(page);
+	await until("without a problem", () => page.locator("#problem").isHidden());
+}
+
 /** How loud the page is right now, as heard after every fade. */
 const tapSound = () => {
 	const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode;
@@ -1160,6 +1204,7 @@ const SETUPS: Setup[] = [
 	["canvas edit knobs", { width: 1280, height: 720 }, turnKnobs],
 	["canvas hear keys", { width: 1280, height: 720 }, hearKeys],
 	["canvas drops of sound banks", { width: 1280, height: 720 }, swapFont],
+	["canvas drops cleaned up", { width: 1280, height: 720 }, cleanUp],
 	["pausing", { width: 1280, height: 720 }, pausing],
 	["ringing out", { width: 1280, height: 720 }, ringing],
 	["touch canvas", { width: 1280, height: 800 }, touchCanvas],

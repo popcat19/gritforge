@@ -9,6 +9,7 @@ import { editNote, readNoteEdit } from "../../src/note-edit.ts";
 import { editClips, readClipEdit } from "../../src/song-edit.ts";
 import { describeProblem, openSong, type ReadSong } from "../../src/song-file.ts";
 import { swapSoundFont } from "../../src/soundfont-edit.ts";
+import { moveBack, moveOut, namedIn } from "./clean-folder.ts";
 import { DROPPABLE, saveDrop, soundFontAt, soundFontsIn } from "./drop-folder.ts";
 import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
@@ -24,6 +25,11 @@ export type BankEdit = { kind: "soundfont"; track: number; bank: string };
 /** `problems` is what the song lost on the way in. */
 export type DropAnswer = { song?: SongName; bank?: string; problems: string[] };
 
+/** What may be moved out of the drop folder. `fonts` names the songs that need each SoundFont. */
+export type FilesAnswer = { songs: string[]; fonts: Record<string, string[]> };
+/** `batch` brings the files back. */
+export type CleanAnswer = { batch: string };
+
 type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; /** The drag that made the last edit. */ turn?: number; written?: string; answer: SongAnswer; /** What `answer` shows. */ read?: ReadSong; sound?: { version: number; made: Promise<Made> }; /** The last one that was finished. */ made?: Made };
 
 const SETTLE_MS = 30;
@@ -35,17 +41,25 @@ function findSongs(paths: string[]) {
 	const files = paths.flatMap((path) =>
 		statSync(path).isDirectory() ? readdirSync(path).filter((f) => f.endsWith(".kdl")).sort().map((f) => join(path, f)) : [path],
 	);
-	const songs: Entry[] = [];
+	const songs: Entry[] = [], gone = new Map<string, number>();
 	const add = (path: string): Entry => {
 		const name = basename(path, ".kdl"), taken = (id: string) => songs.some((s) => s.id === id);
 		let id = name;
 		for (let count = 2; taken(id); count++) id = `${name}-${count}`;
-		const song: Entry = { id, name, path: resolve(path), undo: [], redo: [], answer: { version: 0, problems: [] } };
+		const song: Entry = { id, name, path: resolve(path), undo: [], redo: [], answer: { version: gone.get(resolve(path)) ?? 0, problems: [] } };
 		songs.push(song);
 		return song;
 	};
 	for (const path of new Set(files.map((f) => resolve(f)))) add(path);
-	return { songs, add };
+	const drop = (song: Entry) => {
+		songs.splice(songs.indexOf(song), 1);
+		// Sounds are kept by path and version, so a new song of this name must not start over.
+		const version = song.answer.version + 1;
+		gone.set(song.path, version);
+		song.answer = { version, problems: [] };
+		song.made?.end();
+	};
+	return { songs, add, drop };
 }
 
 /** Keeps the last good picture when a save has mistakes. */
@@ -148,9 +162,10 @@ function soundOf(song: Entry): Promise<Made> {
 
 export function serve(paths: string[], hostname: string, port: number, editable = false, drops?: string) {
 	if (drops) mkdirSync(drops, { recursive: true });
-	const { songs, add } = findSongs(drops ? [...paths, drops] : paths);
+	const { songs, add, drop } = findSongs(drops ? [...paths, drops] : paths);
 	const listeners = new Set<ReadableStreamDefaultController<string>>();
-	const tell = (id: string) => {
+	/** Without an id, the list of songs is another one. */
+	const tell = (id: string | null) => {
 		for (const listener of listeners) listener.enqueue(`data: ${JSON.stringify(id)}\n\n`);
 	};
 	/** Reads a song again. Whoever finds a save first tells every page, because nobody after them will see it as new. */
@@ -184,7 +199,32 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 	const keys = createStarts(0, read);
 	const missing = () => new Response("no such song", { status: 404 });
 	/** Dropped songs are copies made here, so changing them is always fine. */
-	const canEdit = (song: Entry) => editable || (!!drops && dirname(song.path) === resolve(drops));
+	const isDropped = (song: Entry) => !!drops && dirname(song.path) === resolve(drops);
+	const canEdit = (song: Entry) => editable || isDropped(song);
+	/** The files a song mentions, now or after an undo. */
+	const needs = (song: Entry) => {
+		const texts = [...song.undo, ...song.redo];
+		try {
+			texts.push(readFileSync(song.path, "utf8"));
+		} catch {}
+		return new Set(texts.flatMap((text) => [...namedIn(text)]));
+	};
+	function filesAnswer(): FilesAnswer {
+		const needed = songs.map((song) => ({ id: song.id, names: needs(song) }));
+		const fonts = drops ? readdirSync(drops).filter((f) => f.endsWith(".sf2")) : [];
+		return { songs: songs.filter(isDropped).map((s) => s.id), fonts: Object.fromEntries(fonts.map((f) => [f, needed.filter(({ names }) => names.has(f)).map(({ id }) => id)])) };
+	}
+	function clean(folder: string, ids: string[], fonts: string[]): string {
+		const leaving = songs.filter((song) => ids.includes(song.id) && isDropped(song)), known = filesAnswer().fonts;
+		if (leaving.length !== new Set(ids).size) throw new RangeError("only songs from the drop folder can be removed");
+		const used = new Set(songs.filter((song) => !leaving.includes(song)).flatMap((song) => [...needs(song)]));
+		for (const font of fonts) if (!Object.hasOwn(known, font) || used.has(font)) throw new RangeError(`${font} is still needed by a song`);
+		// A recording goes with the last song that plays it. SoundFonts only go when asked to.
+		const own = new Set(leaving.flatMap((song) => [...needs(song)])), beside = readdirSync(folder).filter((f) => own.has(f) && !used.has(f) && !/\.(sf2|kdl)$/.test(f));
+		const batch = moveOut(folder, [...new Set([...leaving.map((song) => basename(song.path)), ...fonts, ...beside])]);
+		leaving.forEach(drop);
+		return batch;
+	}
 	const answerOf = (song: Entry): SongAnswer => (canEdit(song) ? { ...song.answer, edits: edits(song) } : song.answer);
 	const find = (id: string) => songs.find((s) => s.id === id);
 	const server = Bun.serve({
@@ -212,6 +252,24 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 				},
 			},
 			"/soundfonts": { GET: () => Response.json(drops ? soundFontsIn(drops) : []) },
+			"/files": {
+				GET: () => Response.json(filesAnswer()),
+				POST: async (request) => {
+					if (!drops) return new Response("this server has no drop folder", { status: 403 });
+					if (!own(request) || request.headers.get("content-type") !== "application/json") return new Response("not from this page", { status: 403 });
+					try {
+						const asked = (await request.json()) as { songs?: unknown; fonts?: unknown; back?: unknown };
+						const names = (list: unknown) => (Array.isArray(list) ? list.map(String) : []);
+						let batch = "";
+						if (typeof asked.back === "string") for (const name of moveBack(drops, asked.back)) name.endsWith(".kdl") && add(join(drops, name));
+						else batch = clean(drops, names(asked.songs), names(asked.fonts));
+						tell(null);
+						return Response.json({ batch } satisfies CleanAnswer);
+					} catch (error) {
+						return new Response((error as Error).message, { status: 409 });
+					}
+				},
+			},
 			"/songs/:id": {
 				GET: ({ params }) => {
 					const song = find(params.id);
@@ -309,6 +367,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 	const prepare = async () => {
 		for (const song of [...songs]) {
 			if (stopped) return;
+			if (!songs.includes(song)) continue;
 			if (song.text === undefined) look(song);
 			if (song.answer.picture) await starts.prepare(song.path, song.answer.version);
 		}

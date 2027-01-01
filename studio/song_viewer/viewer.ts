@@ -11,13 +11,13 @@ import { FRAMES_PER_SECOND, SOUND_FACTS } from "./loudness.ts";
 import { installNodes } from "./node-canvas.ts";
 import { button, filledIcon, glyph, icon, iconButton, relabel, tip } from "./node_kit/button.ts";
 import { withNote } from "./node_kit/draft-note.ts";
-import type { Choice, Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState, SoundFonts } from "./node_kit/node.ts";
+import type { Choice, Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState, Cleaner, Picks, SoundFonts } from "./node_kit/node.ts";
 import { barBeat, colors, pitchName, type Span } from "./node_kit/paint.ts";
 import { nodeModules } from "./nodes/registry.ts";
 import { BAR, noteAt, type Picture, openingTrack } from "./picture.ts";
 import { createPlayer } from "./player.ts";
 import { installProgress } from "./progress.ts";
-import type { BankEdit, DropAnswer, EditAnswer, SongAnswer, SongName } from "./server.ts";
+import type { BankEdit, CleanAnswer, DropAnswer, EditAnswer, SongAnswer, SongName } from "./server.ts";
 import { add, mix, orderOf, type Queue, readQueue, remove, step, unmix } from "./song-queue.ts";
 import { createStream } from "./song-stream.ts";
 import { createSpectrum, type Spectrum } from "./spectrum-parts.ts";
@@ -277,7 +277,7 @@ const host: Host = {
 			const all = songs.reduce<Queue>((made, { id }) => add(made, id, open), { ...queue, at: queue.at ?? open });
 			setQueue(queue.mixed ? mix(all) : all);
 		},
-		clear: () => setQueue(queue.mixed ? { songs: [], mixed: [] } : { songs: [] }),
+		clear: () => void cleaner.remove({ queue: [...queue.songs], songs: [], fonts: [] }),
 		shuffle: () => setQueue(queue.mixed ? unmix(queue) : mix(queue)),
 		play(id) {
 			if (id === open) return void (player.paused && !playWhenReady && play());
@@ -312,6 +312,7 @@ const host: Host = {
 	inTurn,
 	save: (edit) => (edit.kind === "note" ? saveNote(edit) : edit.kind === "knob" ? new Promise((done) => inTurn(() => save(edit).finally(done), true)) : save(edit)),
 	get soundFonts() { return soundFonts; },
+	get cleaner() { return cleaner; },
 	hear: (pitch) => void soundKey(pitch),
 	ready: (pitch) => player.paused && version >= 0 && void keySound(pitch),
 	problem: (text) => showProblem(text),
@@ -339,6 +340,61 @@ const soundFonts: SoundFonts = {
 		if (edits && active && active !== name) inTurn(() => save(swap), true);
 		draw();
 	},
+};
+
+let cleanable: Cleaner["files"];
+/** The last thing that was taken away. `after` is the queue it left. */
+let cleaned: { says: string; batch: string; before: Queue; after: Queue; ids: string[] } | undefined;
+async function listSongs() {
+	const answer = await fetch("/songs");
+	if (!answer.ok) return;
+	songs = await answer.json();
+	const known = new Set(songs.map((s) => s.id));
+	if (queue.songs.some((id) => !known.has(id))) setQueue(readQueue(JSON.stringify(queue), known));
+	if (!known.has(open) && songs[0]) openSong(songs[0].id);
+	if (cleanable) cleanable = await (await fetch("/files")).json();
+	await listFonts();
+}
+async function askFiles(what: object): Promise<string> {
+	const answer = await fetch("/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(what) });
+	if (!answer.ok) throw new Error(await answer.text());
+	return ((await answer.json()) as CleanAnswer).batch;
+}
+async function clean({ queue: ids, songs: gone, fonts: banks }: Picks) {
+	const before = queue, leaving = [...new Set([...ids, ...gone])].filter((id) => queue.songs.includes(id));
+	const batch = gone.length || banks.length ? await askFiles({ songs: gone, fonts: banks }) : "";
+	if (leaving.length) setQueue(leaving.reduce(remove, queue));
+	const s = (list: string[]) => (list.length === 1 ? "" : "s");
+	const says = [gone.length && `${gone.length} song${s(gone)}`, banks.length && `${banks.length} SoundFont${s(banks)}`, !gone.length && leaving.length && `${leaving.length} queued song${s(leaving)}`].filter(Boolean).join(", ");
+	cleaned = { says, batch, before, after: queue, ids: leaving };
+	if (batch) await listSongs();
+	draw();
+}
+async function bringBack() {
+	if (!cleaned) return;
+	const { batch, before, after, ids } = cleaned;
+	if (batch) {
+		await askFiles({ back: batch });
+		await listSongs();
+	}
+	cleaned = undefined;
+	// What was queued since stays queued.
+	const same = queue.songs === after.songs && queue.mixed === after.mixed;
+	if (ids.length) setQueue(same ? { ...before, at: queue.at ?? before.at } : ids.reduce((made, id) => add(made, id, open), queue));
+	draw();
+}
+let cleaning = Promise.resolve();
+/** One at a time, so two quick presses cannot mix. */
+const cleanNext = (job: () => Promise<void>) => void (cleaning = cleaning.then(job).catch((error: Error) => showProblem(`Not done: ${error.message}`)));
+const cleaner: Cleaner = {
+	get files() { return cleanable; },
+	get last() { return cleaned?.says ?? ""; },
+	look: () => cleanNext(async () => {
+		cleanable = await (await fetch("/files")).json();
+		draw();
+	}),
+	remove: (picks) => cleanNext(() => clean(picks)),
+	undo: () => cleanNext(bringBack),
 };
 
 /** Main nodes and those under them share one frame of the strip, with a line between them that moves. */
@@ -980,7 +1036,9 @@ async function start() {
 	show(panel, false);
 	const saves = new EventSource("/saves");
 	saves.onmessage = ({ data }) => {
-		if (JSON.parse(data) === open) loadSong().catch(report);
+		const id: string | null = JSON.parse(data);
+		if (id === null) listSongs().catch(report);
+		else if (id === open) loadSong().catch(report);
 	};
 	// A phone that slept may have missed a save.
 	saves.onopen = () => loadSong().catch(report);
