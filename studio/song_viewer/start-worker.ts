@@ -8,13 +8,15 @@ import { START_RATE } from "./song-stream.ts";
 
 /** A second of the song by number, or `track pitch` for one note. */
 export type Piece = number | `${number} ${number}`;
-/** First the path of a song, then the pieces wanted. */
-export type StartRequest = { path: string } | { piece: Piece };
-export type StartAnswer = "ready" | { piece: Piece; bytes?: Uint8Array<ArrayBuffer> };
+/** First the path of a song, then the pieces wanted. A new version is asked for the same way. */
+export type StartRequest = { path: string; version: number } | { piece: Piece };
+/** "ready" once the worker listens, and only a version once that song is open. */
+export type StartAnswer = "ready" | { version: number } | { version: number; piece: Piece; bytes?: Uint8Array<ArrayBuffer> };
 
 declare const self: Worker;
 const BLOCK = 256;
-let opened: Promise<{ song: Song; live: LiveSong } | undefined> | undefined;
+type Opened = Promise<{ song: Song; live: LiveSong } | undefined>;
+let opened: Opened | undefined, current = 0;
 
 async function open(path: string) {
 	const { song } = openSong(path);
@@ -34,8 +36,8 @@ function render(live: LiveSong, from: number, frames: number) {
 	return new Uint8Array(pairs.buffer);
 }
 
-async function make(piece: Piece) {
-	const made = await opened;
+async function make(piece: Piece, from: Opened | undefined) {
+	const made = await from;
 	if (!made) return undefined;
 	if (typeof piece === "number") {
 		const from = piece * START_RATE, frames = Math.min(START_RATE, made.live.totalSamples - from);
@@ -49,10 +51,14 @@ async function make(piece: Piece) {
 
 self.onmessage = async ({ data }: MessageEvent<StartRequest>) => {
 	if ("path" in data) {
+		const { version } = data;
+		current = version;
 		opened = open(data.path).catch(() => undefined);
+		await opened;
+		self.postMessage({ version } satisfies StartAnswer);
 		return;
 	}
-	const { piece } = data, bytes = await make(piece).catch(() => undefined);
-	self.postMessage({ piece, bytes } satisfies StartAnswer);
+	const { piece } = data, version = current, bytes = await make(piece, opened).catch(() => undefined);
+	self.postMessage({ version, piece, bytes } satisfies StartAnswer);
 };
 self.postMessage("ready" satisfies StartAnswer);

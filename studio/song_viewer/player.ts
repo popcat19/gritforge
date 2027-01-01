@@ -46,14 +46,19 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		single = undefined;
 	}
 
-	/** Only once something plays, because browsers keep sound off until the page was used. */
-	function connect(d: Deck): GainNode {
+	/** Starting the speakers takes a moment, and browsers only allow it once the page was used. */
+	function wake() {
 		context ??= new AudioContext({ latencyHint: "interactive", sampleRate: START_RATE });
+		context.resume().catch(() => {});
 		if (!room) {
 			room = new GainNode(context, { gain: 0 });
 			listener = new ConvolverNode(context, { buffer: makeRoom(context) });
 			listener.connect(room).connect(context.destination);
 		}
+		return context;
+	}
+	function connect(d: Deck): GainNode {
+		const context = wake();
 		if (!d.gain) {
 			d.gain = context.createGain();
 			d.gain.gain.value = 0;
@@ -112,6 +117,7 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		if (d === deck && d.whole && d.element.paused) put(file(d.whole), d.element.currentTime);
 	}
 	const player = {
+		wake,
 		get ready() {
 			return !!deck;
 		},
@@ -145,8 +151,7 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		},
 		/** Plays one note over the paused song, in place of the one before. */
 		note(bytes: ArrayBuffer) {
-			context ??= new AudioContext({ latencyHint: "interactive", sampleRate: START_RATE });
-			context.resume().catch(() => {});
+			const context = wake();
 			hush();
 			const source = new AudioBufferSourceNode(context, { buffer: readSecond(bytes) }), gain = new GainNode(context);
 			source.connect(gain).connect(context.destination);
@@ -174,7 +179,6 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			connect(d);
 			hush();
 			glide(room, 0, LEAVE);
-			context!.resume().catch(() => {});
 			if (d.held !== undefined && !d.element.paused) {
 				// Jumping back before it is silent would click.
 				glide(d.gain, 0, START);

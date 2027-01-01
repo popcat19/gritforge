@@ -100,7 +100,9 @@ export function createStream(length: number, fetchSecond: (second: number) => Pr
 		},
 		set currentTime(at: number) {
 			position = at;
-			get(Math.min(count - 1, Math.floor(at)));
+			const second = Math.min(count - 1, Math.floor(at));
+			get(second);
+			if (second + 1 < count) get(second + 1);
 			if (paused) return;
 			silence();
 			turn++;

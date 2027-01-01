@@ -13,7 +13,7 @@ import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
 import { SOUND_FACTS } from "./loudness.ts";
 import { type Made, makeSound } from "./sounds.ts";
-import { createStarts } from "./starts.ts";
+import { createStarts, OPENING } from "./starts.ts";
 
 export type SongAnswer = { version: number; picture?: Picture; problems: string[]; edits?: { undo: number; redo: number } };
 export type EditAnswer = { answer: SongAnswer; place: number };
@@ -169,7 +169,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		const origin = request.headers.get("origin");
 		return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
 	};
-	const starts = createStarts();
+	const starts = createStarts(OPENING);
 	/** Apart from `starts`, so drawing a note does not reopen the song before the next one is heard. */
 	const keys = createStarts();
 	const missing = () => new Response("no such song", { status: 404 });
@@ -206,6 +206,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					const song = find(params.id);
 					if (!song) return missing();
 					notice(song);
+					if (song.answer.picture) starts.open(song.path, song.answer.version);
 					return Response.json(answerOf(song));
 				},
 			},
@@ -232,6 +233,8 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					if (!song) return missing();
 					notice(song);
 					try {
+						// Being heard at once comes before the whole song, which would slow it down.
+						if (song.answer.picture) await starts.open(song.path, song.answer.version);
 						const { audio, type, version, frames, most } = await soundOf(song);
 						return new Response(audio, { headers: { "content-type": type, [SOUND_FACTS]: [version, frames, most].join(" ") } });
 					} catch (error) {
@@ -281,7 +284,17 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		},
 		fetch: () => new Response("not found", { status: 404 }),
 	});
+	let stopped = false;
+	/** Makes the first seconds of every song, one at a time, so that none has to be opened before it is heard. */
+	const prepare = async () => {
+		for (const song of [...songs]) {
+			if (stopped) return;
+			if (song.text === undefined) look(song);
+			if (song.answer.picture) await starts.prepare(song.path, song.answer.version);
+		}
+	};
 	const stop = async () => {
+		stopped = true;
 		clearInterval(ping);
 		for (const watcher of watchers) watcher.close();
 		for (const song of songs) song.made?.end();
@@ -289,7 +302,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		keys.stop();
 		await server.stop(true);
 	};
-	return { url: server.url.href, count: songs.length, stop };
+	return { url: server.url.href, count: songs.length, prepare, stop };
 }
 
 if (import.meta.main) {
@@ -304,6 +317,7 @@ if (import.meta.main) {
 		console.error(`no such file: ${wrong}`);
 		process.exit(1);
 	}
-	const { url, count } = serve(paths, values.host, Number(values.port), values.edit, values.drops);
+	const { url, count, prepare } = serve(paths, values.host, Number(values.port), values.edit, values.drops);
 	console.log(`${count} songs at ${url}${values.edit ? ", anyone who opens it can edit them" : ""}${values.drops ? `, dropped files are saved in ${values.drops}` : ""}`);
+	await prepare();
 }

@@ -402,6 +402,13 @@ function step(direction: number) {
 	revealNote();
 }
 
+function firstNote() {
+	const first = picture.tracks.reduce((least, { notes }) => notes.reduce((a, n) => Math.min(a, n[0]), least), Infinity);
+	return Number.isFinite(first) ? first : 0;
+}
+
+for (const event of ["pointerdown", "pointerup", "keydown"] as const) addEventListener(event, () => player.wake(), { capture: true, once: true });
+
 /** `on` keeps playing what plays already, after its sound was replaced. */
 async function play(on = false) {
 	if (!on && (playWhenReady || !player.paused)) {
@@ -410,7 +417,11 @@ async function play(on = false) {
 	} else if (!player.ready) {
 		playWhenReady = !soundProblem;
 	} else {
-		if (!on) moveTo(tick >= picture.length - 1 ? 0 : tick);
+		if (!on) {
+			const from = tick >= picture.length - 1 ? 0 : tick;
+			// From the top, a silent intro would only feel like a slow start. Going round the loop keeps it.
+			moveTo(from === 0 ? firstNote() : from);
+		}
 		try {
 			await player.play();
 			soundProblem = "";

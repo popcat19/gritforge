@@ -177,7 +177,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/player.ts`: Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on.
 - `studio/song_viewer/song-stream.ts`: Purpose: play a song second by second while the rest is still being made.
 - `studio/song_viewer/start-worker.ts`: Purpose: make one second of a song at a time, so it is heard long before the whole song is made.
-- `studio/song_viewer/starts.ts`: Purpose: keep songs that are being listened to ready to make any second or note of them at once.
+- `studio/song_viewer/starts.ts`: Purpose: keep the first seconds of every song, and make any other second or note of an open one at once.
+- `studio/song_viewer/starts.test.ts`: Purpose: check that the first seconds of a song are kept, and made again once it changes.
 - `studio/song_viewer/keys-list.ts`: Purpose: show every key and mouse action in one list.
 - `studio/song_viewer/steady-clock.ts`: Purpose: turn the browser's uneven song time into one that moves evenly from frame to frame.
 - `studio/song_viewer/steady-clock.test.ts`: Purpose: check that uneven song time is evened out, and that jumps and stalls still show.
