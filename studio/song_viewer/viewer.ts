@@ -13,6 +13,7 @@ import { button, filledIcon, glyph, icon, iconButton, relabel, tip } from "./nod
 import { withNote } from "./node_kit/draft-note.ts";
 import type { Choice, Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState, Cleaner, Picks, SoundFonts } from "./node_kit/node.ts";
 import { barBeat, colors, pitchName, type Span } from "./node_kit/paint.ts";
+import { installNotice } from "./notice.ts";
 import { nodeModules } from "./nodes/registry.ts";
 import { BAR, noteAt, type Picture, openingTrack } from "./picture.ts";
 import { createPlayer } from "./player.ts";
@@ -487,6 +488,7 @@ const nodes = installNodes({
 	},
 	draw,
 });
+const showProblem = installNotice(get("#problem"));
 /** Matches viewer.css. */
 const roomy = matchMedia("(min-width: 900px) and (min-height: 561px)");
 let wantsCanvas = (localStorage.getItem("layout") ?? (matchMedia("(pointer: coarse)").matches ? "panels" : "canvas")) === "canvas";
@@ -723,12 +725,6 @@ async function loadSound() {
 
 /** What dropped songs lost on the way in. */
 const lost = new Map<string, string[]>();
-let hiddenProblem = "";
-function showProblem(text: string) {
-	if (text !== hiddenProblem) hiddenProblem = "";
-	get("#problem").hidden = !text || text === hiddenProblem;
-	set(get("#problem p"), text);
-}
 
 async function loadSong() {
 	const id = open;
@@ -900,10 +896,6 @@ tip(get("#follow"), "Keep the place in the middle while playing (F).");
 tip(get("#layout"), "Panels as nodes on one canvas (C)");
 tip(get("#keys-button"), "Every key and mouse action (?)");
 get("#play").addEventListener("click", () => play());
-get("#problem button").addEventListener("click", () => {
-	hiddenProblem = get("#problem p").textContent!;
-	showProblem(hiddenProblem);
-});
 
 const along = (event: PointerEvent) => (beside.matches ? event.clientX : event.clientY);
 let grabbed: { at: number; share: number; moved: boolean } | undefined;

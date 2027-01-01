@@ -84,8 +84,13 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 #full { display: none; }
 #hints { min-height: 18px; padding: 0 var(--spacing-px-0xl) var(--spacing-px-0md); color: var(--base04); font-size: var(--font-px-0lg); }
 :root[data-input="touch"] #hints { display: none; }
-#problem { display: flex; align-items: center; gap: var(--spacing-px-0md); margin: var(--spacing-px-0md) var(--spacing-px-0md) 0; padding-left: var(--spacing-px-0md); border-radius: var(--radius-px-0md); background: var(--base01); color: var(--base07); outline: 2px solid var(--base07); outline-offset: -2px; }
-#problem p { flex: 1; max-height: 3.75em; overflow: auto; overflow-wrap: anywhere; }
+/* 2px more than the gap around it, for the line PMD draws outside the panel. */
+#problem { margin: 10px 10px 2px; }
+#problem p { max-height: 3.75em; padding-inline: 4px; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; }
+/* Beside the dock and never taller, so no node moves or is covered. Sizes from notice.ts. */
+#problem[data-beside] { position: fixed; z-index: 90000; left: calc(var(--left) + 18px); bottom: var(--under); width: max-content; max-width: var(--room); margin: 0; }
+/* The title bar takes 36px and PMD's padding 16px. */
+#problem[data-beside] p { max-height: calc(var(--tall) - 52px); }
 
 #pair { display: grid; grid-template-rows: var(--shares); }
 #pair section { width: auto; min-height: 0; padding-block: 4px; }
@@ -127,7 +132,7 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 	#split::after { inset: calc(50% - 48px) -12px calc(50% - 48px) -4px; }
 	#strip { padding-block: 4px; }
 	section { padding-block: 4px; }
-	#problem { margin-top: 4px; }
+	#problem:not([data-beside]) { margin-top: 6px; }
 	#problem p { max-height: 2.5em; }
 }
 

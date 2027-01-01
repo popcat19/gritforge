@@ -629,11 +629,23 @@ async function drops(page: Page) {
 	await toNode(page, "Songs");
 	await toNode(page, "Spectrum");
 	await panelIs(page, "spectrum");
+	// Wide enough for a message beside the dock.
+	await page.setViewportSize({ width: 1700, height: 950 });
+	await page.waitForTimeout(400);
+	const nodesAt = () => page.locator("#strip section:visible").evaluateAll((all) => all.map((n) => { const { x, y, width, height } = n.getBoundingClientRect(); return [x, y, width, height].map(Math.round).join(" "); }));
 	assert.deepEqual(await drop(["mine.kdl", "tune.xm"], text), [true, true, true], "the page says it takes files, and stays open");
 	await until("the song is open", async () => new URL(page.url()).hash === "#mine");
 	assert.equal(await panel(page), "spectrum", "a dropped file leaves you where you were");
-	const problem = page.locator("#problem p");
-	await until("the other file is named", async () => (await problem.innerText()).includes("tune.xm: cannot open .xm"));
+	const problem = page.locator("#problem");
+	await until("the other file is named", async () => /^tune\.xm\s+cannot open \.xm/.test(await problem.innerText()));
+	const told = (await problem.boundingBox())!, dock = (await page.locator(".node-dock").boundingBox())!;
+	assert(told.x + told.width < dock.x && told.y >= dock.y - 2 && told.y + told.height <= dock.y + dock.height + 2, `beside the dock, no taller: ${JSON.stringify([told, dock])}`);
+	if (shots) await page.screenshot({ path: `${shots}/notice.png` });
+	const during = await nodesAt();
+	await problem.getByRole("button", { name: "Hide" }).click();
+	await problem.waitFor({ state: "hidden" });
+	await page.waitForTimeout(300);
+	assert.deepEqual(during, await nodesAt(), "a message moves no node");
 	assert.equal(await page.locator(".songs-list .songs-name").count(), 3);
 	assert.equal(readFileSync(join(dir, "in/mine.kdl"), "utf8"), text);
 	await page.locator(".songs-file").setInputFiles({ name: "picked.kdl", mimeType: "", buffer: Buffer.from(text) });
