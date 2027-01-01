@@ -355,8 +355,38 @@ async function split(page: Page) {
 	assert(Math.abs((await size("#song")) - (await size("#notes"))) <= 1, "then even again");
 }
 
+/** A phone has little room, so a message moves nothing, knobs keep their names, and controls end where the bar does. */
+async function phone(page: Page) {
+	const box = async (what: string) => (await page.locator(what).boundingBox())!;
+	const text = readFileSync(file, "utf8"), before = await box("#strip"), width = page.viewportSize()!.width;
+	writeFileSync(file, text.replace("length=7680", "lenth=7680"));
+	await page.locator("#problem").waitFor({ state: "visible" });
+	assert.deepEqual(await box("#strip"), before, "a message moves no panel");
+	const told = await box("#problem");
+	assert(told.x >= 0 && told.x + told.width <= (await page.evaluate(() => innerWidth)) && told.y > before.y + before.height / 3, `a message is low on the screen: ${JSON.stringify(told)}`);
+	if (shots) await page.screenshot({ path: `${shots}/phone-${width}-message.png` });
+	await page.locator("#problem button").tap();
+	await page.locator("#problem").waitFor({ state: "hidden" });
+	writeFileSync(file, text);
+	await page.locator("#overview").tap();
+	await until("every panel shows", async () => (await page.locator("#strip[data-overview]").count()) === 1);
+	for (const name of await page.locator("#sound .number-slider > .field-label").all()) {
+		const { width, height } = (await name.boundingBox())!;
+		assert(width >= 40 && height <= 45, `${await name.innerText()} is readable: ${width} by ${height}`);
+	}
+	if (shots) await page.screenshot({ path: `${shots}/phone-${width}-all.png` });
+	const tapped = await page.locator("#overview").evaluate((n) => [getComputedStyle(n).backgroundColor, getComputedStyle(document.querySelector("#follow")!).backgroundColor]);
+	assert.equal(tapped[0], tapped[1], "no hover colour stays on what was tapped");
+	await page.locator("#overview").tap();
+	await until("one panel shows", async () => (await page.locator("#strip[data-overview]").count()) === 0);
+	const ends = [];
+	for (const what of width < 640 ? ["#zooms", "#overview", "#skip"] : ["#skip"]) { const b = await box(what); ends.push(Math.round(b.x + b.width)); }
+	assert(Math.max(...ends) - Math.min(...ends) <= 1, `the bar has one right edge: ${ends}`);
+}
+
 async function touch(page: Page) {
 	assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+	await phone(page);
 	for (const [name, id] of [["Spectrum", "spectrum"], ["Songs", "songs"], ["Tracks", "song"]] as const) {
 		await page.locator("#tabs").getByRole("button", { name, exact: true }).tap();
 		await panelIs(page, id);

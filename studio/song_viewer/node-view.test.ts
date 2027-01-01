@@ -20,6 +20,7 @@ test("tidy shows every node at full size, without overlaps", () => {
 		}
 		expect(boxes.notes!.height).toBeGreaterThan(boxes.song!.height);
 		expect(boxes.notes!.y).toBeLessThan(boxes.song!.y);
+		expect(boxes.spectrum!.width).toBeGreaterThanOrEqual(least.width);
 		const all = bounds(Object.values(boxes));
 		expect([all.width, all.height + BAR_HEIGHT]).toEqual([view.width - 32, view.height - 32]);
 	}

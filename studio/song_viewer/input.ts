@@ -59,9 +59,13 @@ export function installInput(keys: Record<string, string>, run: (command: string
 		event.preventDefault();
 		if (!event.repeat || ["left", "right", "up", "down"].includes(command)) run(command, "keyboard");
 	});
+	// Browsers leave :hover on what a finger tapped last. PMD drops it while this is set.
+	const byFinger = (event: PointerEvent) => document.documentElement.toggleAttribute("data-touch-active", event.pointerType === "touch");
+	window.addEventListener("pointermove", byFinger, { passive: true });
 	window.addEventListener("pointerdown", (event) => {
+		byFinger(event);
 		if (event.pointerType === "touch") document.documentElement.dataset.input = "touch";
-	});
+	}, true);
 	if (typeof navigator.getGamepads !== "function") return false;
 	const pad = (command: string | undefined) => command && run(command, "gamepad");
 	installGamepad(

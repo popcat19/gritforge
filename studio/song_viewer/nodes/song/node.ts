@@ -182,7 +182,7 @@ export const song: NodeModule = {
 			}
 			brushes.root.hidden = !!inline || !names.length;
 			hint.hidden = block;
-			const text = inline ? "This track has notes but no clips" : "Click a gap to add";
+			const text = inline ? "This track has notes but no clips" : host.touch ? "Tap a gap to add" : "Click a gap to add";
 			if (hint.textContent !== text) hint.textContent = text;
 		}
 

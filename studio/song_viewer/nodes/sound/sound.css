@@ -2,3 +2,8 @@
 
 .sound-stage { display: grid; align-content: start; gap: 8px; padding: var(--pad, 0); overflow: hidden auto; }
 .sound-stage p { padding: 4px; color: var(--base04); }
+/* Half a phone is too narrow for a knob and its name. Later panels fill the hole this leaves. */
+@media (max-width: 639px) {
+	#strip[data-overview]:has(.sound-stage) { grid-auto-flow: dense; }
+	#strip[data-overview] section:has(> .sound-stage) { grid-column: 1 / -1; }
+}
