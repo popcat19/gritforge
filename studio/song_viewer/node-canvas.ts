@@ -1,7 +1,7 @@
 // Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas. Ported from JukeBox-Exp's node canvas. LLM-built.
 
 import { button, icon, iconButton } from "./node_kit/button.ts";
-import { type Boxes, bounds, type Camera, fill, frame, inside, type Place, readSaved, resize, type Sides, tidy, zoomAt } from "./node-view.ts";
+import { type Boxes, bounds, type Camera, fill, frame, inside, type Place, readSaved, resize, type Scales, scaleNode, type Sides, tidy, zoomAt } from "./node-view.ts";
 
 const STORED = "nodes", FOCUSED = "focused";
 const GRID = 8;
@@ -32,6 +32,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	/** Untouched nodes are arranged again when the window or the song changes. */
 	let untouched = !saved;
 	let { boxes, camera } = saved ?? tidy({ width: 1280, height: 640 }, places());
+	let scales: Scales = saved?.scales ?? {};
 	let focused: string | undefined, before: { boxes: Boxes; camera: Camera } | undefined;
 	const focusScales: Record<string, number> = {};
 	let current = NODES[0]!, order = 0, resting = 0, saving = 0, altUsed = false;
@@ -76,13 +77,15 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	function place() {
 		if (!on) return;
 		const { x, y, scale } = camera, keep = focused ? 1 / scale : Math.max(1, 1 / scale);
-		stage.style.setProperty("--keep", String(keep));
-		stage.style.setProperty("--unit", `${1 / scale}px`);
 		for (const id of NODES) {
-			const box = boxes[id]!, { style } = sections[id]!;
-			style.transform = `translate(${Math.round((box.x - x) * scale)}px, ${Math.round((box.y - y) * scale)}px) scale(${scale})`;
-			style.width = `${box.width}px`;
-			style.height = `${box.height}px`;
+			const box = boxes[id]!, { style } = sections[id]!, own = focused ? 1 : (scales[id] ?? 1);
+			style.transform = `translate(${Math.round((box.x - x) * scale)}px, ${Math.round((box.y - y) * scale)}px) scale(${scale * own})`;
+			style.width = `${box.width / own}px`;
+			style.height = `${box.height / own}px`;
+			// The frame and title bar stay as they are around larger or smaller insides.
+			style.setProperty("--own", String(1 / own));
+			style.setProperty("--keep", String(keep / own));
+			style.setProperty("--unit", `${1 / scale / own}px`);
 			sections[id]!.toggleAttribute("data-away", !!focused && id !== focused);
 			goTo[id]!.ariaPressed = String(id === current);
 		}
@@ -97,7 +100,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	const save = () => {
 		clearTimeout(saving);
 		if (untouched) localStorage.removeItem(STORED);
-		else localStorage.setItem(STORED, JSON.stringify(before ?? { boxes, camera }));
+		else localStorage.setItem(STORED, JSON.stringify({ ...(before ?? { boxes, camera }), scales }));
 	};
 	function changed() {
 		place();
@@ -116,6 +119,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 	function arrange() {
 		focus(undefined);
 		({ boxes, camera } = tidy(view(), places()));
+		scales = {};
 		untouched = true;
 		changed();
 		draw();
@@ -140,6 +144,15 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 		const { box, camera: next } = fill(view(), focusScales[id] ?? 1);
 		boxes[id] = box;
 		camera = next;
+	}
+	const leastOf = (id: string) => places().find((p) => p.id === id)!.least;
+	/** Draws what is in one node larger or smaller. The node keeps its place and size. */
+	function zoomNode(id: string, factor: number) {
+		if (focused) return zoomBy(factor, 0, 0);
+		scales[id] = scaleNode(boxes[id]!, leastOf(id), scales[id] ?? 1, factor);
+		untouched = false;
+		changed();
+		draw();
 	}
 	function zoomBy(factor: number, x: number, y: number) {
 		if (!focused) return look(zoomAt(camera, factor, x, y));
@@ -186,7 +199,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 		},
 	});
 	function resizing(id: string, sides: Sides): Drag {
-		const from = boxes[id]!, { least } = places().find((p) => p.id === id)!;
+		const from = boxes[id]!, own = Math.max(1, scales[id] ?? 1), least = { width: leastOf(id).width * own, height: leastOf(id).height * own };
 		let x = 0, y = 0;
 		return {
 			cursor: cursorOf(sides),
@@ -281,8 +294,10 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 		event.preventDefault();
 		event.stopPropagation();
 		if (focused && !canvasZoom) return;
-		const { x, y } = at(event);
-		zoomBy(Math.exp((-event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1)) / 500), x, y);
+		const { x, y } = at(event), factor = Math.exp((-event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1)) / 500);
+		const id = target.closest(".stage, .node-bar") ? nodeOf(target) : undefined;
+		if (id) zoomNode(id, factor);
+		else zoomBy(factor, x, y);
 	}, { capture: true, passive: false });
 
 	const alt = (down: boolean) => stage.toggleAttribute("data-alt", down && on && !focused);
@@ -335,6 +350,8 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 		},
 		all,
 		arrange,
+		/** The current node, by one step. */
+		scale: (direction: number) => on && zoomNode(current, 1.25 ** direction),
 		toggleFocus: () => focus(focused ? undefined : current),
 		/** The window or the song changed. */
 		resized() {

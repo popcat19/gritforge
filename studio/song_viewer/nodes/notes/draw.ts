@@ -1,5 +1,6 @@
 // Purpose: draw the notes of one track on a piano roll, with other tracks and the sound behind them. LLM-built.
 
+import { rgbToHex, safeOklchToRgb } from "pmd-base16/oklch";
 import { PPQ } from "../../../../src/kernel.ts";
 import type { Point } from "../../../../src/pattern.ts";
 import { rampColors } from "../../node_kit/heat.ts";
@@ -10,6 +11,8 @@ import { bentBy, notesBetween, type Picture, type PictureNote, type PictureTrack
 import { pitchLine } from "./bend-shape.ts";
 
 const { base00, base01, base02, base03, base04, base05, base06, base07 } = colors as Record<string, string>;
+/** Rows of every C and G, in the hues JukeBox gives its root and fifth. */
+const ROOT = rgbToHex(safeOklchToRgb(0.32, 0.064, 340)), FIFTH = rgbToHex(safeOklchToRgb(0.288, 0.048, 60));
 /** How strong the sound is over the notes. */
 const GLOW = 0.4;
 /** One hue, and never as light as a playing note. */
@@ -53,8 +56,9 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 		const y = top + (high - pitch) * step;
 		if (y > height || y + step < RULER) continue;
 		const black = !sliced && [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
+		const octaves = track.kind === "keys", note = ((pitch % 12) + 12) % 12;
 		if (!black) {
-			g.fillStyle = base01!;
+			g.fillStyle = octaves && note === 0 ? ROOT : octaves && note === 7 ? FIFTH : base01!;
 			g.fillRect(area.left, y, area.width, Math.max(1, step - 1));
 		}
 		const played = sounding.has(pitch);

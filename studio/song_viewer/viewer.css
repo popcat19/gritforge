@@ -147,8 +147,8 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 	inset: 0 auto auto 0;
 	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	gap: 0;
-	padding: 0 2px 2px;
-	border-radius: 0 0 var(--radius-px-0xl) var(--radius-px-0xl);
+	padding: 0 calc(2px * var(--own)) calc(2px * var(--own));
+	border-radius: 0 0 calc(var(--radius-px-0xl) * var(--own)) calc(var(--radius-px-0xl) * var(--own));
 	outline: none;
 	background: var(--frame);
 	transform-origin: 0 0;
@@ -161,15 +161,16 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 #strip[data-canvas] section:has(> .node-bar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
 #strip[data-canvas] .node-bar { padding: 0 4px 4px; }
 /* The frame shows around the round stage, which gives the title bar its concave corners. */
-#strip[data-canvas] .stage { border-radius: var(--radius-px-0xl) var(--radius-px-0xl) 14px 14px; background: var(--base00); }
+#strip[data-canvas] .stage { --round: calc(var(--radius-px-0xl) * var(--own)); border-radius: var(--round) var(--round) calc(14px * var(--own)) calc(14px * var(--own)); background: var(--base00); }
 #strip[data-canvas] header {
 	position: absolute;
 	inset: auto 0 100%;
 	display: flex;
 	min-height: 0;
 	height: calc(28px * var(--keep));
+	gap: calc(var(--spacing-px-0md) * var(--keep));
 	padding: 0 calc(var(--spacing-px-0lg) * var(--keep));
-	border-radius: var(--radius-px-0xl) var(--radius-px-0xl) 0 0;
+	border-radius: calc(var(--radius-px-0xl) * var(--own)) calc(var(--radius-px-0xl) * var(--own)) 0 0;
 	background: var(--frame);
 	cursor: grab;
 	touch-action: none;

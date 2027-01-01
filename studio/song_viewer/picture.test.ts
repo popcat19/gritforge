@@ -108,19 +108,30 @@ test("a third of a semitone is one band, low and high", () => {
 		const loudest = [0, 1 / 3, 2 / 3, 1].map((part) => {
 			const hz = 440 * 2 ** ((key + part - 69) / 12), wave = Float32Array.from({ length: rate / 2 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / rate));
 			const frame = [...loudness(wave, wave, rate).subarray(10 * BANDS, 11 * BANDS)];
-			expect(Math.max(...frame)).toBeGreaterThan(225);
 			return frame.indexOf(Math.max(...frame)) - bandAt(440 * 2 ** ((key - 69) / 12));
 		});
 		expect(loudest).toEqual([0, 1, 2, 3]);
 	}
 });
 
-test("a very low tone is loudest where it belongs, though its peak is wide", () => {
+test("tones are as loud as an ear hears them", () => {
+	const rate = 48000, level = (near: number) => {
+		// In the middle of its band. Between two bands a tone loses up to 2 dB.
+		const hz = 440 * 2 ** ((24 + (bandAt(near) - 1) / 3 - 69) / 12);
+		const wave = Float32Array.from({ length: rate / 2 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / rate));
+		return (loudness(wave, wave, rate)[10 * BANDS + bandAt(hz)]! * 72) / 255 - 72;
+	};
+	// Half of full scale is -6 dB. The rest is the A-weighting table of IEC 61672.
+	for (const [hz, weight] of [[100, -19.1], [200, -10.9], [500, -3.2], [1000, 0], [4000, 1], [10_000, -2.5]] as const) expect(Math.abs(level(hz) + 6 - weight)).toBeLessThan(0.5);
+});
+
+test("a very low tone is loudest within two bands of where it belongs", () => {
 	const rate = 48000;
 	for (let key = 24; key < 45; key += 1 / 3) {
 		const hz = 440 * 2 ** ((key - 69) / 12), wave = Float32Array.from({ length: rate / 2 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / rate));
 		const frame = loudness(wave, wave, rate).subarray(10 * BANDS, 11 * BANDS);
-		expect(frame[bandAt(hz)]).toBe(Math.max(...frame));
+		// Its peak is wide, and the weighting favours the upper side of it.
+		expect(Math.abs(frame.indexOf(Math.max(...frame)) - bandAt(hz))).toBeLessThanOrEqual(2);
 	}
 });
 

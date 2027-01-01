@@ -58,6 +58,13 @@ export function zoomAt(camera: Camera, factor: number, x: number, y: number): Ca
 	return { x: camera.x + x / camera.scale - x / scale, y: camera.y + y / camera.scale - y / scale, scale };
 }
 
+/** How large the inside of each node is drawn. 1 when missing. */
+export type Scales = Record<string, number>;
+/** Larger only while what it needs still fits, smaller down to a quarter. */
+export function scaleNode(box: Box, least: View, before: number, factor: number): number {
+	return clamp(before * factor, 0.25, Math.max(1, Math.min(MAX_SCALE, box.width / least.width, box.height / least.height)));
+}
+
 /** Shows a box with its title bar in the middle of the view, at most `most` times its size. */
 export function frame(box: Box, view: View, most: number): Camera {
 	const height = view.height - 2 * MARGIN;
@@ -92,11 +99,11 @@ export function resize(box: Box, sides: Sides, dx: number, dy: number, least: Vi
 }
 
 /** Nothing when there is no usable arrangement, which asks for a tidy one. Nodes it does not know yet go beside the others. */
-export function readSaved(text: string | null, places: Place[]): { boxes: Boxes; camera: Camera } | undefined {
+export function readSaved(text: string | null, places: Place[]): { boxes: Boxes; camera: Camera; scales: Scales } | undefined {
 	const finite = (values: unknown[]) => values.every(Number.isFinite);
 	try {
-		const { boxes: saved, camera } = JSON.parse(text ?? "null");
-		const boxes: Boxes = {}, missing: Place[] = [];
+		const { boxes: saved, camera, scales: kept = {} } = JSON.parse(text ?? "null");
+		const boxes: Boxes = {}, scales: Scales = {}, missing: Place[] = [];
 		for (const place of places) {
 			if (!saved[place.id]) {
 				missing.push(place);
@@ -105,13 +112,14 @@ export function readSaved(text: string | null, places: Place[]): { boxes: Boxes;
 			const { x, y, width, height } = saved[place.id], { least } = place;
 			if (!finite([x, y, width, height])) return undefined;
 			boxes[place.id] = { x, y, width: Math.max(least.width, width), height: Math.max(least.height, height) };
+			if (Number.isFinite(kept[place.id])) scales[place.id] = scaleNode(boxes[place.id]!, least, 1, kept[place.id]);
 		}
 		if (missing.length === places.length || !finite([camera.x, camera.y, camera.scale])) return undefined;
 		for (const { id, least } of missing) {
 			const { x, y, width } = bounds(Object.values(boxes));
 			boxes[id] = { x: x + width + GAP, y, width: Math.max(480, least.width), height: Math.max(360, least.height) };
 		}
-		return { boxes, camera: { x: camera.x, y: camera.y, scale: clamp(camera.scale, MIN_SCALE, MAX_SCALE) } };
+		return { boxes, camera: { x: camera.x, y: camera.y, scale: clamp(camera.scale, MIN_SCALE, MAX_SCALE) }, scales };
 	} catch {
 		return undefined;
 	}

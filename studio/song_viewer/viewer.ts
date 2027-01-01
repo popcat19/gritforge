@@ -415,6 +415,8 @@ const commands: Commands = {
 		localStorage.setItem("layout", wantsCanvas ? "canvas" : "panels");
 		setLayout();
 	},
+	smaller: () => nodes.scale(-1),
+	larger: () => nodes.scale(1),
 	tidy: () => nodes.on && nodes.arrange(),
 	follow: () => setFollow(!following),
 	loop: () => setLoop(!player.loop),
@@ -461,7 +463,9 @@ const KEYS: KeyGroup[] = [
 		{ keys: "S or F4", does: "Focus one node", on: { s: "split", F4: "split" } },
 		{ keys: "T", does: "Tidy", on: { t: "tidy" } },
 		{ keys: "C", does: "Canvas or panels", on: { c: "canvas" } },
-		{ keys: "Ctrl+wheel", does: "Zoom the canvas" },
+		{ keys: "Ctrl+wheel on a node", does: "Smaller or larger inside it" },
+		{ keys: "{ }", does: "The same for the current node", on: { "{": "smaller", "}": "larger" } },
+		{ keys: "Ctrl+wheel beside it", does: "Zoom the canvas" },
 		{ keys: "Alt+drag", does: "Move a node from anywhere" },
 	] },
 	...nodeModules.flatMap(({ keys }) => (keys ? [keys] : [])),

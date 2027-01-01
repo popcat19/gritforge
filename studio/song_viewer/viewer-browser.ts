@@ -508,7 +508,25 @@ async function canvas(page: Page) {
 	near(await boxOf(page, "notes"), [x, y, width, height], "Tidy puts nodes back", 1);
 
 	const song = (await boxOf(page, "song")) as [number, number, number, number];
-	await page.mouse.move(song[0] + 300, song[1] + 60);
+	const inside = () => page.locator("#notes canvas").evaluate((c) => c.getBoundingClientRect().width / c.clientWidth);
+	await page.mouse.move(x + 200, y + 150);
+	await page.keyboard.down("Control");
+	await page.mouse.wheel(0, 200);
+	await page.keyboard.up("Control");
+	await until("Ctrl and the wheel make what is in a node smaller", async () => (await inside()) < 0.75);
+	near(await boxOf(page, "notes"), [x, y, width, height], "and the node stays", 1);
+	near(await boxOf(page, "song"), song, "like the others", 1);
+	await page.reload();
+	await placeHas(page, "Pluck fm-ratio");
+	assert((await inside()) < 0.75, "that is remembered");
+	await page.locator("#notes header").click();
+	for (let i = 0; i < 2; i++) await page.keyboard.press("}");
+	assert((await inside()) > 0.95, "keys do the same");
+	await page.keyboard.press("t");
+	assert.equal(await inside(), 1, "Tidy undoes it");
+	await page.keyboard.press("q");
+	await panelIs(page, "song");
+	await page.mouse.move(song[0] + 300, song[1] - 14);
 	await page.keyboard.down("Control");
 	await page.mouse.wheel(0, -200);
 	await page.keyboard.up("Control");

@@ -1,7 +1,7 @@
 // Purpose: check where nodes land on the canvas, what the camera shows, and how a saved arrangement is read. LLM-built.
 
 import { expect, test } from "bun:test";
-import { BAR_HEIGHT, bounds, fill, frame, inside, MAX_SCALE, MIN_SCALE, type Place, readSaved, resize, tidy, zoomAt } from "./node-view.ts";
+import { BAR_HEIGHT, bounds, fill, frame, inside, MAX_SCALE, MIN_SCALE, type Place, readSaved, resize, scaleNode, tidy, zoomAt } from "./node-view.ts";
 
 const least = { width: 240, height: 120 };
 const places = (rows: number): Place[] => [{ id: "songs", slot: "side", least: { width: 160, height: 120 } }, { id: "song", slot: "top", least, rows }, { id: "notes", slot: "main", least }, { id: "spectrum", slot: "end", least }];
@@ -52,7 +52,7 @@ test("a resize leaves the other sides alone and stops at the least size", () => 
 
 test("a broken save is the same as none", () => {
 	const saved = tidy(VIEWS[1]!, places(5));
-	expect(readSaved(JSON.stringify(saved), places(5))).toEqual(saved);
+	expect(readSaved(JSON.stringify(saved), places(5))).toEqual({ ...saved, scales: {} });
 	for (const text of [null, "", "{}", "5", JSON.stringify({ ...saved, boxes: { ...saved.boxes, notes: { x: 1 } } }), JSON.stringify({ boxes: saved.boxes })]) expect(readSaved(text, places(5))).toBeUndefined();
 });
 
@@ -72,4 +72,13 @@ test("any set of nodes fits, and a new one joins a saved arrangement", () => {
 	const saved = tidy(VIEWS[1]!, places(5)), next = readSaved(JSON.stringify(saved), all)!;
 	expect(next.boxes).toMatchObject(saved.boxes);
 	expect(next.boxes.mixer!.x).toBeGreaterThan(bounds(Object.values(saved.boxes)).width);
+});
+
+test("the inside of a node shrinks to a quarter and grows only while it fits", () => {
+	const box = { x: 0, y: 0, width: 480, height: 360 };
+	expect(scaleNode(box, least, 1, 0.01)).toBe(0.25);
+	expect(scaleNode(box, least, 1, 9)).toBe(2);
+	expect(scaleNode({ ...box, width: 240 }, least, 1, 9)).toBe(1);
+	const saved = { ...tidy(VIEWS[1]!, places(5)), scales: { notes: 0.5, song: "x", gone: 2 } };
+	expect(readSaved(JSON.stringify(saved), places(5))!.scales).toEqual({ notes: 0.5 });
 });
