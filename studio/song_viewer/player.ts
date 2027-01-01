@@ -1,4 +1,4 @@
-// Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on. LLM-built.
+// Purpose: play a song's sound, let it ring out over its end, and on pause stop it and let a reverb of its last moments ring on. LLM-built.
 
 import { readSecond, type SongStream, START_RATE } from "./song-stream.ts";
 
@@ -24,7 +24,17 @@ function makeRoom(context: BaseAudioContext): AudioBuffer {
 	return sound;
 }
 
+/** Seconds before the end at which its ring is lined up, and milliseconds between looks at how far that is. */
+const LEAD = 0.5, LOOK_MS = 150;
+
 type Deck = { element: HTMLAudioElement | SongStream; url?: string; /** The finished sound, for when a stream next stops or jumps. A swap while it is heard could stutter. */ whole?: Blob; /** It starts where it is, not where the one before it was. */ jumped?: true; gain?: GainNode; fading?: number; /** Where a paused song waits, in seconds. */ held?: number };
+
+/** When the deck next reaches its end, on the clock of `context`. `length` is the song's, because a compressed file claims a little more. */
+function endOf({ element }: Deck, context: AudioContext, length: number): number | undefined {
+	if (!(element instanceof HTMLMediaElement)) return element.endsAt;
+	const left = Math.min(element.duration, length) - element.currentTime;
+	return left > 0 ? context.currentTime + left : undefined;
+}
 
 export function createPlayer(changed: () => void, ended: () => void) {
 	let context: AudioContext | undefined, deck: Deck | undefined, loop = true;
@@ -37,13 +47,51 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		leaving = undefined;
 	};
 
-	/** One note heard on its own, and its gain. */
-	let single: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+	type Single = { source: AudioBufferSourceNode; gain: GainNode };
+	function quiet(sound: Single | undefined, time: number) {
+		if (!sound || !context) return;
+		glide(sound.gain, 0, time);
+		sound.source.stop(context.currentTime + time * GONE);
+	}
+	/** One note heard on its own. */
+	let single: Single | undefined;
 	function hush() {
-		if (!single || !context) return;
-		glide(single.gain, 0, SWAP);
-		single.source.stop(context.currentTime + SWAP * GONE);
+		quiet(single, SWAP);
 		single = undefined;
+	}
+
+	/** What rings after the song's end, and the song's length. */
+	let ending: AudioBuffer | undefined, length = Infinity;
+	/** The ring that was lined up last, perhaps still to start, and the end it belongs to. */
+	let ring: (Single & { at: number }) | undefined, looking: number | undefined;
+	function unring(time: number) {
+		clearInterval(looking);
+		quiet(ring, time);
+		ring = undefined;
+	}
+	function forget() {
+		unring(SWAP);
+		ending = undefined;
+	}
+	/** Lines up the ring when the end is near. It lies over the next round, or over silence when the song stops. */
+	function look() {
+		if (!deck || !context || player.paused) return clearInterval(looking);
+		const at = ending && endOf(deck, context, length);
+		// The end that was already taken care of is a little off when it is asked for again.
+		if (!at || at - context.currentTime > LEAD || (ring && at - ring.at < Math.min(length, LEAD) / 2)) return;
+		const source = new AudioBufferSourceNode(context, { buffer: ending }), exact = !(deck.element instanceof HTMLMediaElement);
+		const gain = new GainNode(context, { gain: exact ? 1 : 0 });
+		// Nobody knows a file's end to the sample, and a ring that starts beside it would click.
+		if (!exact) gain.gain.setValueAtTime(0, at).linearRampToValueAtTime(1, at + START);
+		source.connect(gain).connect(context.destination);
+		gain.connect(listener!);
+		source.start(at);
+		ring = { source, gain, at };
+	}
+	function startLooking() {
+		clearInterval(looking);
+		looking = window.setInterval(look, LOOK_MS);
+		look();
 	}
 
 	/** Starting the speakers takes a moment, and browsers only allow it once the page was used. */
@@ -137,10 +185,14 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		},
 		/** Replaces the sound. The old one plays on until the new one starts. */
 		load(sound: Blob, at: number) {
+			forget();
+			length = Infinity;
 			put(file(sound), at);
 		},
 		/** Like `load`, for a sound that is still being made. */
 		stream(element: SongStream, at: number) {
+			forget();
+			length = element.length;
 			put({ element }, at);
 		},
 		/** The finished sound of the stream that was loaded last. */
@@ -148,6 +200,10 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			if (!deck) return;
 			deck.whole = sound;
 			if (deck.held === undefined) finish(deck);
+		},
+		/** What rings after the end of the song that was loaded last, as bytes like those of a second. */
+		ending(bytes: ArrayBuffer) {
+			ending = bytes.byteLength ? readSecond(bytes) : undefined;
 		},
 		/** Plays one note over the paused song, in place of the one before. */
 		note(bytes: ArrayBuffer) {
@@ -159,12 +215,15 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			single = { source, gain };
 		},
 		unload() {
+			forget();
 			leave(LEAVE);
 			if (deck) drop(deck, LEAVE);
 			deck = undefined;
 		},
 		seek(at: number) {
 			if (!deck) return;
+			// A song that ended goes back to its start by itself, and rings on.
+			if (!this.paused || at > 0) unring(SWAP);
 			if (deck.whole && !this.paused) {
 				put({ ...file(deck.whole), jumped: true }, at);
 				this.play();
@@ -172,12 +231,14 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			}
 			if (deck.held !== undefined) deck.held = at;
 			else deck.element.currentTime = at;
+			if (!this.paused) startLooking();
 		},
 		async play() {
 			const d = deck;
 			if (!d) return;
 			connect(d);
 			hush();
+			unring(LEAVE);
 			glide(room, 0, LEAVE);
 			if (d.held !== undefined && !d.element.paused) {
 				// Jumping back before it is silent would click.
@@ -196,10 +257,12 @@ export function createPlayer(changed: () => void, ended: () => void) {
 				if (d === deck) leave(SWAP);
 			}
 			if (d === deck && d.held === undefined) glide(d.gain, 1, START);
+			if (d === deck) startLooking();
 		},
 		pause() {
 			const d = deck;
 			leave(SWAP);
+			unring(SWAP);
 			if (!d || d.held !== undefined || d.element.paused) return;
 			d.held = d.element.currentTime;
 			glide(room, WET, SWAP);

@@ -4,7 +4,7 @@ export const START_RATE = 48000;
 /** Seconds kept ready ahead, seconds kept behind, and how long a missing one is waited for before asking again. */
 const AHEAD = 4, KEPT = 8, AGAIN_MS = 1000;
 
-type Played = { from: number; at: number; length: number; source: AudioBufferSourceNode };
+type Played = { from: number; at: number; length: number; source: AudioBufferSourceNode; /** It ends with the song. */ last: boolean };
 
 /** Interleaved 16-bit stereo. */
 export function readSecond(bytes: ArrayBuffer): AudioBuffer {
@@ -18,7 +18,8 @@ export function readSecond(bytes: ArrayBuffer): AudioBuffer {
 
 /** `fetchSecond` gives nothing when a second cannot be made now. */
 export function createStream(length: number, fetchSecond: (second: number) => Promise<ArrayBuffer | undefined>, changed: () => void, ended: () => void) {
-	const count = Math.max(1, Math.ceil(length)), sounds = new Map<number, Promise<AudioBuffer | undefined>>();
+	// Rounded to whole samples first, or a length like 120.00000000000001 waits for a second that is never made.
+	const count = Math.max(1, Math.ceil(Math.round(length * START_RATE) / START_RATE)), sounds = new Map<number, Promise<AudioBuffer | undefined>>();
 	let context: AudioContext | undefined, output: GainNode | undefined;
 	let paused = true, position = 0, turn = 0, played: Played[] = [], stopWaiting = () => {};
 
@@ -66,7 +67,7 @@ export function createStream(length: number, fetchSecond: (second: number) => Pr
 			const source = new AudioBufferSourceNode(context!, { buffer: sound }), rest = Math.max(0, sound.duration - offset);
 			source.connect(output!);
 			source.start(at, offset);
-			played = [...played.filter((p) => p.at + p.length > context!.currentTime - 1), { from: next + offset, at, length: rest, source }];
+			played = [...played.filter((p) => p.at + p.length > context!.currentTime - 1), { from: next + offset, at, length: rest, source, last: next === count - 1 }];
 			end = at + rest;
 			offset = 0;
 			if (first) {
@@ -77,8 +78,11 @@ export function createStream(length: number, fetchSecond: (second: number) => Pr
 			if (++next >= count) {
 				if (stream.loop) next = 0;
 				else {
-					await wait((end - context!.currentTime) * 1000);
-					if (mine !== turn) return;
+					// Timers run a little early, and stopping then would cut the last moment.
+					while (context!.currentTime < end) {
+						await wait((end - context!.currentTime) * 1000 + 1);
+						if (mine !== turn) return;
+					}
 					stream.pause();
 					return ended();
 				}
@@ -91,12 +95,19 @@ export function createStream(length: number, fetchSecond: (second: number) => Pr
 		}
 	}
 	const stream = {
+		/** Seconds. */
+		length,
 		loop: true,
 		get paused() {
 			return paused;
 		},
 		get currentTime() {
 			return now();
+		},
+		/** When the song next ends, on the clock of its context. Known once its last second is lined up. */
+		get endsAt(): number | undefined {
+			const last = played.find((p) => p.last && p.at + p.length > (context?.currentTime ?? Infinity));
+			return last && last.at + last.length;
 		},
 		set currentTime(at: number) {
 			position = at;

@@ -102,3 +102,13 @@ test("every page hears of a save, also when a request finds it first", async () 
 	expect(await Promise.race([news, late])).toBe('data: "song"');
 	await reader.cancel();
 });
+
+test("the ending of a song is served for the version on screen only", async () => {
+	const { version } = await get(), ending = await fetch(`${open.url}songs/song/ending/${version}`);
+	expect(ending.status).toBe(200);
+	const size = (await ending.arrayBuffer()).byteLength;
+	expect(size).toBeGreaterThan(0);
+	expect(size % 4).toBe(0);
+	expect((await fetch(`${open.url}songs/song/ending/${version + 1}`)).status).toBe(404);
+	expect((await fetch(`${open.url}songs/other/ending/1`)).status).toBe(404);
+});

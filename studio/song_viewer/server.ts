@@ -250,6 +250,15 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					return bytes ? new Response(bytes) : new Response("no such second", { status: 404 });
 				},
 			},
+			"/songs/:id/ending/:version": {
+				GET: async ({ params }) => {
+					const song = find(params.id);
+					if (!song || song.answer.version !== Number(params.version)) return missing();
+					// Empty for a song that ends silent.
+					const bytes = await starts.piece(song.path, song.answer.version, "ending");
+					return bytes ? new Response(bytes) : new Response("no such ending", { status: 404 });
+				},
+			},
 			"/songs/:id/notes/:version/:track/:pitch": {
 				GET: async ({ params }) => {
 					const song = find(params.id), track = Number(params.track), pitch = Number(params.pitch);

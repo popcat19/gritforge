@@ -5,7 +5,7 @@ import type { Piece, StartAnswer, StartRequest } from "./start-worker.ts";
 type Bytes = Uint8Array<ArrayBuffer>;
 /** An open song holds its SoundFont in memory, so it closes this long after the last second was asked for. */
 const IDLE_MS = 60_000;
-/** Seconds kept after a song closes. Longer than the slowest song takes to open again, and about 1 MB. */
+/** Seconds kept after a song closes, next to its ending. Longer than the slowest song takes to open again, and about 1 MB. */
 export const OPENING = 6;
 
 /** `opening` is how many seconds from the start are made without being asked for, and kept. */
@@ -70,7 +70,7 @@ export function createStarts(opening = 0) {
 			if (!("piece" in data)) return settle();
 			const { piece, bytes } = data, answers = waiting.get(piece), kept = openings.get(path);
 			waiting.delete(piece);
-			if (bytes && typeof piece === "number" && piece < opening && kept?.version === start.version) kept.seconds.set(piece, bytes);
+			if (bytes && (piece === "ending" || (typeof piece === "number" && piece < opening)) && kept?.version === start.version) kept.seconds.set(piece, bytes);
 			for (const answer of answers ?? []) answer(bytes);
 		};
 		worker.onerror = start.end;

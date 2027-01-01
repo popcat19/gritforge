@@ -31,13 +31,15 @@ function prepareTracks(p: Project, sampleRate: number): PreparedTrack[] {
 }
 
 export type BlockRenderer = {
+	/** The length of the song, without what may ring after it. */
 	totalSamples: number;
 	out: Float32Array;
 	process: (blockStart: number, frames: number) => number;
 };
 
 // All allocation happens here. process() only writes into the two preallocated buffers.
-export function createBlockRenderer(p: Project, sampleRate: number, maxBlock: number): BlockRenderer {
+/** `after` is how many samples past the end can still be heard. */
+export function createBlockRenderer(p: Project, sampleRate: number, maxBlock: number, after = 0): BlockRenderer {
 	const tracks = prepareTracks(p, sampleRate);
 	const totalSamples = projectLength(p, sampleRate);
 	const out = new Float32Array(maxBlock);
@@ -48,7 +50,7 @@ export function createBlockRenderer(p: Project, sampleRate: number, maxBlock: nu
 		for (let t = 0; t < tracks.length; t++) {
 			const tr = tracks[t]!;
 			scratch.fill(0, 0, frames);
-			renderInto(scratch, blockStart, tr.events, totalSamples, sampleRate, tr.voice, { frames });
+			renderInto(scratch, blockStart, tr.events, totalSamples + after, sampleRate, tr.voice, { frames });
 			for (let i = 0; i < frames; i++) out[i] += scratch[i]!;
 		}
 		return frames;

@@ -179,6 +179,7 @@ export async function readsSoundFont(wasm: Uint8Array, bytes: Uint8Array): Promi
 	return giveSoundFont(x, bytes) >= 0;
 }
 
+/** `after` is how many samples past the end can still be heard. */
 export async function createWasmRenderer(
 	wasm: Uint8Array,
 	p: Project,
@@ -186,11 +187,12 @@ export async function createWasmRenderer(
 	maxBlock: number,
 	soundfonts: WasmSoundFontMap = {},
 	samples: SampleMap = {},
+	after = 0,
 ): Promise<StereoBlockRenderer> {
 	const { instance } = await WebAssembly.instantiate(wasm);
 	const x = instance.exports as unknown as Exports;
 	const totalSamples = projectLength(p, sampleRate);
-	x.gf_init(sampleRate, maxBlock, totalSamples);
+	x.gf_init(sampleRate, maxBlock, totalSamples + after);
 
 	const sfIdByName: Record<string, number> = {};
 	for (const id of Object.keys(soundfonts).sort()) {
