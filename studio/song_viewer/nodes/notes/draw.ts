@@ -72,6 +72,12 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 			g.fillStyle = trackColor(picture, current);
 			g.fillRect(0, y, black ? KEYS * 0.6 : KEYS - 2, Math.max(1, step - 1));
 		}
+	}
+	// After every key, because a thin one is lower than its name.
+	for (let pitch = low; pitch <= high; pitch++) {
+		const y = top + (high - pitch) * step;
+		if (y > height || y + step < RULER) continue;
+		const black = !sliced && [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12), played = sounding.has(pitch);
 		const named = sliced ? pitch >= 0 && pitch % label === 0 : pitch % 12 === 0 || (label === 1 && !black);
 		if (named) {
 			g.fillStyle = sliced && !played ? base05! : base00!;
