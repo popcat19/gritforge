@@ -758,6 +758,41 @@ async function pausing(page: Page) {
 	assert((await loud()) < 0.001, "quick presses end where the last one says");
 }
 
+/** One beat with an echo, because the ring has to be longer than a busy machine is late. */
+const ECHOES = `gritforge-project version=1 tempo=120
+track { voice "fm4"; effect "echo" beats=0.25; pattern length=1920 { note start=0 length=1920 pitch=69; }; }
+`;
+
+async function ringing(page: Page) {
+	await page.goto(`${new URL(page.url()).origin}/#echoes`);
+	// The address is only read when the page opens.
+	await page.reload();
+	await until("the echoes are open", () => page.evaluate(() => performance.getEntriesByType("resource").some((e) => e.name.includes("/echoes/ending/"))));
+	await soundReady(page);
+	const loops = () => page.locator("#loop").getAttribute("aria-pressed");
+	const loud = () => page.evaluate(() => (window as unknown as { loud(): number }).loud());
+	if ((await loops()) === "true") await page.keyboard.press("l");
+	assert.equal(await loops(), "false");
+	await page.locator("#play").click();
+	await until("it is heard", async () => (await loud()) > 0.01);
+	const levels = await page.evaluate(async () => {
+		const { loud } = window as unknown as { loud(): number }, play = document.querySelector("#play")!, out: [number, number][] = [];
+		let ended = 0;
+		const from = performance.now();
+		while (performance.now() - from < 60_000 && (!ended || performance.now() < ended + 9000)) {
+			if (!ended && play.ariaLabel === "Play") ended = performance.now();
+			out.push([performance.now(), loud()]);
+			await new Promise((done) => setTimeout(done, 5));
+		}
+		return ended ? out.map(([at, level]): [number, number] => [at - ended, level]) : [];
+	});
+	assert(levels.length, "the song ends");
+	const most = (from: number, to: number) => Math.max(...levels.filter(([at]) => at >= from && at < to).map(([, level]) => level));
+	if (shots) console.log([-300, -200, -100, -50, 0, 50, 100, 200, 400, 800, 1600, 3200, 8500].map((at) => `${at} ms: ${most(at, at + 50).toFixed(4)}`).join(", "));
+	assert(most(100, 400) > most(-300, -50) * 0.1, "it rings on over the end");
+	assert(most(8500, 9000) < 0.001, "and becomes silent");
+}
+
 async function touchCanvas(page: Page) {
 	assert.equal(await page.locator("#strip").getAttribute("data-canvas"), null, "touch starts with panels");
 	await page.locator("#layout").tap();
@@ -790,6 +825,7 @@ const SETUPS: Setup[] = [
 	["canvas hear keys", { width: 1280, height: 720 }, hearKeys],
 	["canvas drops of sound banks", { width: 1280, height: 720 }, swapFont],
 	["pausing", { width: 1280, height: 720 }, pausing],
+	["ringing out", { width: 1280, height: 720 }, ringing],
 	["touch canvas", { width: 1280, height: 800 }, touchCanvas],
 	["touch 360", { width: 360, height: 740 }, touch],
 	["touch 320", { width: 320, height: 640 }, touch],
@@ -802,6 +838,7 @@ const SETUPS: Setup[] = [
 ];
 
 async function runOne([name, viewport, check, screen]: Setup) {
+	if (name === "ringing out") writeFileSync(join(dir, "echoes.kdl"), ECHOES);
 	const server = serve([dir], "127.0.0.1", 0, name.includes("edit"), name.includes("drops") ? join(dir, "in") : undefined);
 	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? Bun.which("chromium") ?? undefined });
 	try {
@@ -810,7 +847,7 @@ async function runOne([name, viewport, check, screen]: Setup) {
 		page.setDefaultTimeout(5000);
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
-		if (name === "pausing") await page.addInitScript(tapSound);
+		if (name === "pausing" || name === "ringing out") await page.addInitScript(tapSound);
 		if (name.includes("hear keys")) await page.addInitScript(() => {
 			const counted = window as unknown as { starts: number }, start = AudioBufferSourceNode.prototype.start;
 			counted.starts = 0;

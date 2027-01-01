@@ -508,6 +508,13 @@ function streamSound(id: string, made: number) {
 	else isHeard();
 }
 
+/** What rings after the end. Without it the song only stops sooner. */
+async function loadEnding(id: string, made: number, stale: () => boolean) {
+	const answer = await fetch(`/songs/${encodeURIComponent(id)}/ending/${made}`).catch(() => undefined);
+	const bytes = answer?.ok ? await answer.arrayBuffer().catch(() => undefined) : undefined;
+	if (bytes && !stale()) player.ending(bytes);
+}
+
 async function loadSound() {
 	const id = open, wanted = version;
 	const stale = () => id !== open || wanted !== version;
@@ -522,6 +529,8 @@ async function loadSound() {
 		player.complete(music);
 		const next = createSpectrum(`/songs/${encodeURIComponent(id)}/loudness/${made}`, frames, most, sound?.bytes, () => sound === next && draw());
 		sound = next;
+		// Last, because a song with echoes is played through once more to find it.
+		loadEnding(id, wanted, stale);
 	} catch (error) {
 		if (stale()) return;
 		soundProblem = `no sound: ${(error as Error).message}`;

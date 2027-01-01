@@ -130,6 +130,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/one-note.ts`: Purpose: a song with one note of one track, to hear what a key sounds like.
 - `src/one-note.test.ts`: Purpose: check that one note keeps its track's sound and loudness.
 - `src/live-song.ts`: Purpose: make any moment of an opened song on demand, without rendering what comes before.
+- `src/live-song.test.ts`: Purpose: check that what rings after a song's end can be played on, and is the same as in a full render.
 - `src/song-file.ts`: Purpose: open a song file with everything a render needs, or list its problems with line numbers.
 - `src/live-player.ts`: Purpose: loop a song and swap in an edited version without stopping or clicking.
 - `src/play-cli.ts`: Purpose: loop a song through the speakers and play edits as soon as the file is saved. Needs PipeWire's `pw-cat`.
@@ -197,7 +198,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/drop-folder.ts`: Purpose: save a dropped song or sound bank, converted to what the engine reads, without replacing anything.
 - `studio/song_viewer/drop-folder.test.ts`: Purpose: check that dropped files become songs in their own folder, and nothing else is written.
 - `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.
-- `studio/song_viewer/player.ts`: Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on.
+- `studio/song_viewer/player.ts`: Purpose: play a song's sound, let it ring out over its end, and on pause stop it and let a reverb of its last moments ring on.
+- `studio/song_viewer/player.test.ts`: Purpose: check when a song's ending is heard and when it is taken back, with a pretend sound card that only keeps time.
 - `studio/song_viewer/song-stream.ts`: Purpose: play a song second by second while the rest is still being made.
 - `studio/song_viewer/start-worker.ts`: Purpose: make one second of a song at a time, so it is heard long before the whole song is made.
 - `studio/song_viewer/starts.ts`: Purpose: keep the first seconds of every song, and make any other second or note of an open one at once.
