@@ -9,7 +9,7 @@ import { editNote, readNoteEdit } from "../../src/note-edit.ts";
 import { editClips, readClipEdit } from "../../src/song-edit.ts";
 import { describeProblem, openSong, type ReadSong } from "../../src/song-file.ts";
 import { swapSoundFont } from "../../src/soundfont-edit.ts";
-import { clean, DROPPABLE, saveDrop } from "./drop-folder.ts";
+import { DROPPABLE, saveDrop, soundFontAt, soundFontsIn } from "./drop-folder.ts";
 import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
 import { SOUND_FACTS } from "./loudness.ts";
@@ -19,7 +19,7 @@ import { createStarts, OPENING } from "./starts.ts";
 export type SongAnswer = { version: number; picture?: Picture; problems: string[]; edits?: { undo: number; redo: number } };
 export type EditAnswer = { answer: SongAnswer; place: number };
 export type SongName = { id: string; name: string };
-/** `bank` is the name of a sound bank in the folder for dropped files. */
+/** `bank` is the name of a SoundFont from `/soundfonts`. */
 export type BankEdit = { kind: "soundfont"; track: number; bank: string };
 /** `problems` is what the song lost on the way in. */
 export type DropAnswer = { song?: SongName; bank?: string; problems: string[] };
@@ -101,9 +101,9 @@ function make(song: Entry, text: string, edit: unknown, drops?: string) {
 	if (kind === "knob") return turnKnob(text, readKnobEdit(edit));
 	if (kind !== "soundfont") return editClips(text, readClipEdit(edit));
 	if (!drops || typeof bank !== "string" || typeof track !== "number") throw new RangeError("unknown edit");
-	const path = resolve(drops, clean(bank));
-	if (!existsSync(path)) throw new RangeError(`no sound bank ${bank}`);
-	return swapSoundFont(text, track, relative(dirname(realpathSync(song.path)), path));
+	const path = soundFontAt(drops, bank);
+	if (!path) throw new RangeError(`no sound bank ${bank}`);
+	return swapSoundFont(text, track, relative(dirname(realpathSync(song.path)), resolve(path)));
 }
 
 function change(song: Entry, version: unknown, edit: unknown, drops?: string): number {
@@ -211,6 +211,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					}
 				},
 			},
+			"/soundfonts": { GET: () => Response.json(drops ? soundFontsIn(drops) : []) },
 			"/songs/:id": {
 				GET: ({ params }) => {
 					const song = find(params.id);

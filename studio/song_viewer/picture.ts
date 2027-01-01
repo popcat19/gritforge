@@ -31,7 +31,7 @@ function movesOf({ bend, vibrato }: Note): [] | [Moves] {
 	return bends || swings ? [{ ...(bends && { bend }), ...(swings && { vibrato }) }] : [];
 }
 /** Tracks of one `kind` mean the same thing by a pitch, so their notes can be compared. */
-export type PictureTrack = { name: string; sound: string; kind: string; silent: boolean; inline?: true; line?: number; blocks: Block[]; notes: PictureNote[]; knobs: KnobGroup[] };
+export type PictureTrack = { name: string; sound: string; kind: string; silent: boolean; /** File name of its SoundFont. */ font?: string; inline?: true; line?: number; blocks: Block[]; notes: PictureNote[]; knobs: KnobGroup[] };
 /** `clips` are what a track can place. An `inline` track holds its own notes and places none. */
 export type Picture = { tempo: number; length: number; clips: { name: string; length: number }[]; tracks: PictureTrack[] };
 
@@ -67,6 +67,12 @@ export function noteAt(notes: PictureNote[], tick: number): number {
 }
 
 /** `text` is the KDL that `project` was read from. */
+/** The track a song opens with: the first melody that can be heard, as in BeepBox, before any drums. */
+export function openingTrack({ tracks }: Picture): number {
+	const played = (t: PictureTrack) => t.notes.length > 0, tries = [(t: PictureTrack) => played(t) && t.kind === "keys" && !t.silent, (t: PictureTrack) => played(t) && !t.silent, played];
+	return Math.max(0, tries.map((fits) => tracks.findIndex(fits)).find((i) => i >= 0) ?? 0);
+}
+
 export function makePicture(project: Project, text: string): Picture {
 	const nodes = readDocument(text).findNodesByName("track");
 	const tracks = project.tracks.map((track, i): PictureTrack => {
@@ -88,6 +94,7 @@ export function makePicture(project: Project, text: string): Picture {
 			sound: moduleId,
 			kind: kindOf(track),
 			silent: moduleId !== "sf2" && !findVoiceModule(moduleId),
+			...(track.soundfont !== undefined && { font: project.soundfonts?.[track.soundfont]?.path.split("/").pop() }),
 			...(!blocks && { inline: true as const }),
 			line,
 			blocks: blocks ?? [{ name: "", at: 0, length: track.pattern!.length, line }],

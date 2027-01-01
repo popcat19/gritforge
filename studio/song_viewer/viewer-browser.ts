@@ -985,6 +985,16 @@ async function swapFont(page: Page) {
 	await until("no problem is left", () => page.locator("#problem").isHidden());
 	await page.keyboard.press("Control+z");
 	await until("undo brings the old one back", async () => kdl().includes('path="old.sf2"'));
+	await toNode(page, "Songs");
+	const fonts = page.locator(".songs-fonts"), entry = (name: string) => fonts.getByRole("button", { name: new RegExp(`^${name} `) });
+	await until("the one this song plays is marked", async () => (await entry("old").innerText()).includes("this song") && (await entry("new").innerText()).includes("new imports"));
+	if (shots) await page.screenshot({ path: `${shots}/fonts.png` });
+	await entry("old").click();
+	await until("one press picks it for new imports", async () => (await entry("old").innerText()).includes("new imports"));
+	await page.reload();
+	await until("the page is back", async () => (await entry("old").innerText()).includes("new imports"));
+	await pick(["later.mid", midi]);
+	await until("a later import keeps the chosen SoundFont", async () => new URL(page.url()).hash === "#later" && readFileSync(join(dir, "in/later.kdl"), "utf8").includes('path="old.sf2"'));
 }
 
 /** How loud the page is right now, as heard after every fade. */

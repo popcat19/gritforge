@@ -125,7 +125,10 @@ export const sound: NodeModule = {
 					row.pair.setSilent((row.value = values[i]!));
 				});
 			},
-			about: () => song.picture.tracks[song.track]?.name ?? "",
+			about: () => {
+				const track = song.picture.tracks[song.track];
+				return [track?.name, track?.font?.replace(/\.sf2$/, "")].filter(Boolean).join(" · ");
+			},
 			hints: () => ["↑ ↓ knob", "← → turn"],
 		};
 	},

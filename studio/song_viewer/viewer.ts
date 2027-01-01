@@ -11,10 +11,10 @@ import { FRAMES_PER_SECOND, SOUND_FACTS } from "./loudness.ts";
 import { installNodes } from "./node-canvas.ts";
 import { button, filledIcon, icon, iconButton } from "./node_kit/button.ts";
 import { withNote } from "./node_kit/draft-note.ts";
-import type { Choice, Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState } from "./node_kit/node.ts";
+import type { Choice, Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState, SoundFonts } from "./node_kit/node.ts";
 import { barBeat, colors, pitchName, type Span } from "./node_kit/paint.ts";
 import { nodeModules } from "./nodes/registry.ts";
-import { BAR, noteAt, type Picture } from "./picture.ts";
+import { BAR, noteAt, type Picture, openingTrack } from "./picture.ts";
 import { createPlayer } from "./player.ts";
 import { installProgress } from "./progress.ts";
 import type { BankEdit, DropAnswer, EditAnswer, SongAnswer, SongName } from "./server.ts";
@@ -307,11 +307,34 @@ const host: Host = {
 	run: (command) => commandNamed(command)?.(),
 	inTurn,
 	save: (edit) => (edit.kind === "note" ? saveNote(edit) : edit.kind === "knob" ? new Promise((done) => inTurn(() => save(edit).finally(done), true)) : save(edit)),
+	get soundFonts() { return soundFonts; },
 	hear: (pitch) => void soundKey(pitch),
 	ready: (pitch) => player.paused && version >= 0 && void keySound(pitch),
 	problem: (text) => showProblem(text),
 	openSong: (id) => openSong(id, { go: true }),
 	openFiles: (files) => takeFiles?.(files),
+};
+
+const NEXT_FONT = "soundfont";
+let fonts: SoundFonts["all"] = [];
+async function listFonts() {
+	const answer = await fetch("/soundfonts");
+	if (answer.ok) fonts = await answer.json();
+	draw();
+}
+const soundFonts: SoundFonts = {
+	get all() { return fonts; },
+	get active() { return picture.tracks[track]?.font ?? picture.tracks.find((t) => t.font)?.font; },
+	get next() {
+		const kept = localStorage.getItem(NEXT_FONT);
+		return (fonts.find((f) => f.name === kept) ?? fonts[0])?.name;
+	},
+	use(name) {
+		localStorage.setItem(NEXT_FONT, name);
+		const { active } = soundFonts, swap: BankEdit = { kind: "soundfont", track, bank: name };
+		if (edits && active && active !== name) inTurn(() => save(swap), true);
+		draw();
+	},
 };
 
 /** Main nodes and those under them share one frame of the strip, with a line between them that moves. */
@@ -618,6 +641,8 @@ async function loadSound() {
 	const id = open, wanted = version;
 	const stale = () => id !== open || wanted !== version;
 	streamSound(id, wanted);
+	// Early, because a jump can reach the end at any time.
+	loadEnding(id, wanted, stale);
 	try {
 		const answer = await fetch(`/songs/${encodeURIComponent(id)}/audio`);
 		if (!answer.ok) throw new Error(await answer.text());
@@ -628,8 +653,6 @@ async function loadSound() {
 		player.complete(music);
 		const next = createSpectrum(`/songs/${encodeURIComponent(id)}/loudness/${made}`, frames, most, sound?.bytes, () => sound === next && draw());
 		sound = next;
-		// Last, because a song with echoes is played through once more to find it.
-		loadEnding(id, wanted, stale);
 	} catch (error) {
 		if (stale()) return;
 		soundProblem = `no sound: ${(error as Error).message}`;
@@ -682,7 +705,7 @@ function take(answer: SongAnswer): boolean {
 	// A save can move notes, so the old choice may now be another one. A clip is the same one if it kept its name and place.
 	chosen = { ...NOTHING, block: kept ? (picture.tracks[track]?.blocks.findIndex((b) => b.name === kept.name && b.at === kept.at) ?? -1) : -1 };
 	if (fresh) openedCount++;
-	pickTrack(track);
+	pickTrack(fresh ? openingTrack(picture) : track);
 	if (fresh) {
 		setShare(share);
 		nodes.resized();
@@ -898,16 +921,21 @@ document.documentElement.dataset.input = matchMedia("(pointer: coarse)").matches
 
 /** Opens the last file that could be read, and says what went wrong with the others. */
 async function dropFiles(files: File[]) {
-	const wrong: string[] = [], isBank = (file: File) => /\.(sf[23]|dls)$/i.test(file.name);
+	const wrong: string[] = [], chosenFont = soundFonts.next, isBank = (file: File) => /\.(sf[23]|dls)$/i.test(file.name);
 	let last: string | undefined, bank: string | undefined;
+	const plays = () => bank ?? chosenFont;
 	// Sound banks go first, so the MIDI files dropped with them can use them.
 	for (const file of files.toSorted((a, b) => Number(isBank(b)) - Number(isBank(a)))) {
 		showProblem(`Opening ${file.name}`);
 		try {
-			const response = await fetch(`/songs?name=${encodeURIComponent(file.name)}${bank === undefined ? "" : `&bank=${encodeURIComponent(bank)}`}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+			const response = await fetch(`/songs?name=${encodeURIComponent(file.name)}${plays() === undefined ? "" : `&bank=${encodeURIComponent(plays()!)}`}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
 			if (!response.ok) throw new Error(response.status === 413 ? "larger than 1 GB" : await response.text());
 			const { song, bank: saved, problems }: DropAnswer = await response.json();
-			bank = saved ?? bank;
+			if (saved) {
+				bank = saved;
+				localStorage.setItem(NEXT_FONT, saved);
+				await listFonts();
+			}
 			if (!song) continue;
 			songs.push(song);
 			lost.set(song.id, problems.slice(0, 4).map((p) => `${file.name}: ${p}`));
@@ -931,6 +959,7 @@ async function dropFiles(files: File[]) {
 }
 
 async function start() {
+	listFonts().catch(report);
 	const list = await fetch("/songs");
 	songs = await list.json();
 	queue = readQueue(localStorage.getItem("queue"), new Set(songs.map((s) => s.id)));

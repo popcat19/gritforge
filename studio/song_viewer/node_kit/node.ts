@@ -49,6 +49,16 @@ export type SongQueue = {
 	shuffle(): void;
 	play(id: string): void;
 };
+/** The SoundFonts songs here can play. */
+export type SoundFonts = {
+	readonly all: readonly { name: string; size: number }[];
+	/** What the open song plays, if it plays one. */
+	readonly active?: string;
+	/** What the next MIDI file will play. */
+	readonly next?: string;
+	/** For the open song where it can be changed, and for every MIDI file from now on. */
+	use(name: string): void;
+};
 export const FITS = ["off", "used", "all"] as const;
 /** The rows a timeline keeps in view: as they were left, those in use, or every one. */
 export type Fit = (typeof FITS)[number];
@@ -58,6 +68,7 @@ export type Host = {
 	readonly song: SongState;
 	readonly songs: readonly { id: string; name: string }[];
 	readonly queue: SongQueue;
+	readonly soundFonts: SoundFonts;
 	/** The stretches of the song in view, far off and close up. Nodes that show the same one scroll together. */
 	readonly far: Span;
 	readonly near: Span;

@@ -17,6 +17,8 @@ declare const self: Worker;
 const BLOCK = 256;
 /** Longest ending in seconds, and how long it fades when it still sounds then. */
 const LONGEST = 8, FADE = 0.5;
+/** Seconds played before the end, so echoes are as full as they would be there. */
+const FILL = 30;
 /** About -70 dB of full scale. */
 const SILENT = 10;
 /** The ending is made in turns this long, so seconds asked for meanwhile do not wait. */
@@ -46,10 +48,10 @@ function render(live: LiveSong, from: number, frames: number) {
 async function renderEnding(song: Song, wanted: () => boolean) {
 	// An engine of its own, because one that jumps back and forth starts over each time.
 	const most = LONGEST * START_RATE, live = await createLiveSong(song, readEngine, START_RATE, BLOCK, most), end = live.totalSamples;
-	// Echoes and EQs forget all at a jump, and a SoundFont plays up to it in one go.
-	const remembers = song.project.tracks.some((t) => t.voice.moduleId === "sf2" || t.eq?.length || t.effects?.length);
+	// Echoes and EQs forget all at a jump. Notes do not, whichever voice plays them.
+	const remembers = song.project.tracks.some((t) => t.eq?.length || t.effects?.length);
 	let turn = performance.now();
-	for (let at = remembers ? 0 : end; at < end; at += BLOCK) {
+	for (let at = remembers ? Math.max(0, end - FILL * START_RATE) : end; at < end; at += BLOCK) {
 		live.render(at, Math.min(BLOCK, end - at));
 		if (performance.now() - turn < TURN_MS) continue;
 		await new Promise((done) => setTimeout(done));

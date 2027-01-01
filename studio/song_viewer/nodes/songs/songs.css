@@ -5,10 +5,12 @@
 .songs-row > .button { flex: 1 1 auto; }
 .songs-row h3 { flex: 1 1 100%; margin: 0; padding: 4px 8px; color: var(--base06); font-size: 12px; font-weight: 600; }
 .songs-queue { margin-block: 8px; padding: 4px; border-radius: 16px; outline: 2px solid var(--base02); outline-offset: -2px; }
-.songs-lined, .songs-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.songs-lined, .songs-list, .songs-fontlist { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .songs-lined:not(:empty) { margin-top: 8px; }
-.songs-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.songs-list, .songs-fontlist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
 .songs-stage li { display: flex; gap: 4px; min-width: 0; }
 .songs-stage li > .icon-only { flex: none; }
 .button.songs-name { flex: 1; min-width: 0; justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
 .songs-notice { padding: 12px 8px; color: var(--base04); }
+.songs-fonts { margin-top: 8px; padding: 4px; border-radius: 16px; outline: 2px solid var(--base02); outline-offset: -2px; }
+.songs-fonts summary { padding: 4px 8px; color: var(--base06); font-size: 12px; font-weight: 600; line-height: 20px; cursor: pointer; overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { parseProjectKdl } from "../../src/project-kdl.ts";
-import { makePicture, notesBetween, type PictureNote } from "./picture.ts";
+import { makePicture, notesBetween, type PictureNote, openingTrack } from "./picture.ts";
 import { getRelativeLuminance, isInGamut, suggestElectronTick } from "pmd-base16";
 import { HEAT, heatColors } from "./node_kit/heat.ts";
 import { BANDS, FRAMES_PER_SECOND, PART, bandAt, listen } from "./loudness.ts";
@@ -147,4 +147,13 @@ test("hot colours sit on the PMD ruler and only get lighter", () => {
 	const colors = heatColors("#110A0A");
 	const light = Array.from({ length: 256 }, (_, i) => getRelativeLuminance({ r: colors[i * 3]!, g: colors[i * 3 + 1]!, b: colors[i * 3 + 2]! }));
 	expect(light.every((v, i) => i === 0 || v >= light[i - 1]! - 0.002)).toBe(true);
+});
+
+test("a song opens on its first melody that can be heard, not on drums", () => {
+	const track = (kind: string, silent = false, notes = 1) => ({ name: "", sound: "", kind, silent, blocks: [], knobs: [], notes: Array.from({ length: notes }, (): [number, number, number, number] => [0, 1, 60, 0]) });
+	const opens = (...tracks: ReturnType<typeof track>[]) => openingTrack({ tempo: 120, length: 1, clips: [], tracks });
+	expect(opens(track("drums"), track("keys", true), track("keys", false, 0), track("keys"))).toBe(3);
+	expect(opens(track("keys", true), track("drums"))).toBe(1);
+	expect(opens(track("drums", true, 0), track("keys", true))).toBe(1);
+	expect(opens()).toBe(0);
 });

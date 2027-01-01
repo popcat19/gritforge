@@ -70,4 +70,6 @@ test("a sound bank is kept once, and plays the MIDI files that name it", async (
 	const played = await fetch(`${open.url}songs?name=note.mid&bank=${encodeURIComponent("../tiny.sf2")}`, { method: "POST", headers: { "content-type": "application/octet-stream", origin: new URL(open.url).origin }, body: midi });
 	expect(((await played.json()) as DropAnswer).song!.id).toBe("note");
 	expect(readFileSync(join(folder, "note.kdl"), "utf8")).toContain('soundfont "gm" path="tiny.sf2"');
+	const listed = (await (await fetch(`${open.url}soundfonts`)).json()) as { name: string; size: number }[];
+	expect(listed).toContainEqual({ name: "tiny.sf2", size: font.length });
 });
