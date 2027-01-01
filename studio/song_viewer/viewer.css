@@ -55,7 +55,7 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 /* One bar on top: on a narrow phone the tabs get a row of their own. */
 #bar {
 	display: grid;
-	grid-template: "play where zooms zooms zooms" auto "progress progress progress progress loop" auto "tabs tabs follow overview keys" auto / auto minmax(0, 1fr) auto auto auto;
+	grid-template: "play where zooms zooms zooms" auto "progress progress progress loop follow" auto "tabs tabs tabs overview keys" auto / auto minmax(0, 1fr) auto auto auto;
 	align-items: center;
 	gap: var(--spacing-px-0sm) var(--spacing-px-0md);
 	padding: max(var(--spacing-px-0md), env(safe-area-inset-top)) var(--spacing-px-0md) 0;
@@ -81,7 +81,7 @@ header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 #keys-button { grid-area: keys; }
 /* Fingers have no keys, and a narrow bar no room. */
 @media (pointer: coarse) { #keys-button { display: none; } }
-@media (pointer: coarse) and (max-width: 639px) { #overview { grid-column: overview-start / keys-end; justify-self: end; } }
+@media (pointer: coarse) and (max-width: 639px) { #bar { grid-template-areas: "play where zooms zooms zooms" "progress progress progress loop follow" "tabs tabs tabs tabs overview"; } }
 #full { display: none; }
 #hints { min-height: 18px; padding: 0 var(--spacing-px-0xl) var(--spacing-px-0md); color: var(--base04); font-size: var(--font-px-0lg); }
 :root[data-input="touch"] #hints { display: none; }
@@ -114,9 +114,6 @@ body:not(:has(#strip[data-canvas])) #problem { position: fixed; z-index: 90000; 
 #strip[data-overview] #pair { display: contents; }
 #strip[data-overview] #split { display: none; }
 
-@media (max-width: 479px) {
-	#bar { grid-template: "play where zooms zooms zooms" auto "progress progress progress progress progress" auto "tabs tabs tabs tabs tabs" auto "loop loop follow overview keys" auto / auto minmax(0, 1fr) auto auto auto; }
-}
 @media (min-width: 640px) {
 	#bar { grid-template: "play where tabs zooms loop follow full layout overview keys" auto "progress progress progress progress progress progress progress progress progress progress" auto / auto minmax(0, 1fr) auto auto auto auto auto auto auto auto; }
 }

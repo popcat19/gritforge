@@ -217,9 +217,9 @@ async function fingers(page: Page, from: number[][], to: number[][]) {
 	const send = (type: "touchStart" | "touchMove" | "touchEnd", points: number[][]) =>
 		cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x: x!, y: y!, id })) });
 	await send("touchStart", from);
+	// The browser answers each move after a frame, so they need no wait in between.
 	for (let i = 1; i <= 8; i++) {
 		await send("touchMove", from.map(([x, y], f) => [x! + ((to[f]![0]! - x!) * i) / 8, y! + ((to[f]![1]! - y!) * i) / 8]));
-		await page.waitForTimeout(16);
 	}
 	// Holding still first means no glide.
 	await page.waitForTimeout(100);
@@ -380,7 +380,9 @@ async function phone(page: Page) {
 	await page.locator("#overview").tap();
 	await until("one panel shows", async () => (await page.locator("#strip[data-overview]").count()) === 0);
 	const ends = [];
-	for (const what of width < 640 ? ["#zooms", "#overview", "#skip"] : ["#skip"]) { const b = await box(what); ends.push(Math.round(b.x + b.width)); }
+	for (const what of width < 640 ? ["#zooms", "#overview", "#follow"] : ["#skip"]) { const b = await box(what); ends.push(Math.round(b.x + b.width)); }
+	if (width < 480) assert((await box("#bar")).height <= 110, "the bar leaves the room to the music");
+	for (const [id, name] of [["#loop", "Loop on"], ["#follow", "Follow"], ["#overview", "All"]] as const) assert.equal(await page.locator(id).evaluate((n) => n.ariaLabel ?? n.textContent), name, "a picture keeps its name");
 	assert(Math.max(...ends) - Math.min(...ends) <= 1, `the bar has one right edge: ${ends}`);
 }
 
@@ -1360,7 +1362,9 @@ async function runOne([name, viewport, check, screen]: Setup) {
 
 /** Each setup gets a process, so no two share a song file, server or browser. */
 async function runApart(setups: Setup[]) {
-	const waiting = [...setups], failed: string[] = [];
+	// The long ones first, so none is left running alone at the end.
+	const long = (name: string) => Number(/^touch|bends|ringing|pausing|saving/.test(name));
+	const waiting = setups.toSorted(([a], [b]) => long(b) - long(a)), failed: string[] = [];
 	const worker = async () => {
 		for (let next = waiting.shift(); next; next = waiting.shift()) {
 			const [name] = next, start = performance.now();

@@ -9,7 +9,7 @@ import { type InputKind, installInput } from "./input.ts";
 import { installKeysList } from "./keys-list.ts";
 import { FRAMES_PER_SECOND, SOUND_FACTS } from "./loudness.ts";
 import { installNodes } from "./node-canvas.ts";
-import { button, filledIcon, glyph, icon, iconButton, relabel, tip } from "./node_kit/button.ts";
+import { button, filledIcon, glyph, icon, iconButton, pictured, relabel, tip } from "./node_kit/button.ts";
 import { withNote } from "./node_kit/draft-note.ts";
 import type { Choice, Chosen, Commands, Host, KeyGroup, Mounted, Setting, SongState, Cleaner, Picks, SoundFonts } from "./node_kit/node.ts";
 import { barBeat, colors, pitchName, type Span } from "./node_kit/paint.ts";
@@ -233,11 +233,21 @@ function setQueue(next: Queue) {
 	showLoop();
 	draw();
 }
+/** Three rows of words would take a fifth of a phone. Matches viewer.css. */
+const short = matchMedia("(max-width: 639px)");
+function showShort() {
+	pictured(get("#loop"), short.matches ? glyph(looping.value === "queue" ? "loopQueue" : "loop") : undefined);
+	pictured(get("#follow"), short.matches ? glyph("follow") : undefined);
+	pictured(get("#overview"), short.matches ? icon("grid") : undefined);
+	pictured(get("#keys-button"), short.matches ? glyph("help") : undefined);
+}
+short.addEventListener("change", showShort);
 function showLoop() {
 	const { value } = looping;
 	// A queue with nothing else in it goes round like a song, without a gap.
 	player.loop = value === "on" || (value === "queue" && queue.songs.every((id) => id === open));
 	relabel(get("#loop"), `Loop ${value}`);
+	showShort();
 	get("#loop").ariaPressed = String(value !== "off");
 	get<HTMLButtonElement>("#skip").disabled = !step(queue, value !== "off");
 }
@@ -893,6 +903,7 @@ tip(get("#play"), "Play or pause (Space)");
 tip(get("#skip"), "Next song in the queue (N)");
 tip(get("#loop"), "Loop the song, nothing or the queue (L)");
 tip(get("#follow"), "Keep the place in the middle while playing (F).");
+tip(get("#overview"), "Every panel at once (O)");
 tip(get("#layout"), "Panels as nodes on one canvas (C)");
 tip(get("#keys-button"), "Every key and mouse action (?)");
 get("#play").addEventListener("click", () => play());

@@ -30,6 +30,9 @@ const GLYPHS = {
 	pencil: "M4 20h4L18.5 9.5a2.83 2.83 0 1 0-4-4L4 16v4M13.5 6.5l4 4",
 	sound: "M4 10v4M8 6v12M12 3v18M16 8v8M20 10v4",
 	ghost: "M5 11a7 7 0 0 1 14 0v7a1.78 1.78 0 0 1-3.1 1.4 1.65 1.65 0 0 0-2.6 0 1.65 1.65 0 0 1-2.6 0 1.65 1.65 0 0 0-2.6 0A1.78 1.78 0 0 1 5 18zM10 10h.01M14 10h.01",
+	loop: "M4 12V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H4M7 21l-3-3 3-3",
+	loopQueue: "M4 12V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H4M7 21l-3-3 3-3M9 12h.01M12 12h.01M15 12h.01",
+	follow: "M12 3v18M3 12h5M6 9.5L8.5 12 6 14.5M21 12h-5M18 9.5L15.5 12l2.5 2.5",
 	skip: "M5 4l10 8-10 8zM19 5v14",
 	help: "M8 8a3.5 3 0 0 1 3.5-3h1a3.5 3 0 0 1 3.5 3 3 3 0 0 1-2 3 3 4 0 0 0-2 4M12 19v.01",
 	tidy: "M4 4h6v8H4zM4 16h6v4H4zM14 12h6v8h-6zM14 4h6v4h-6z",
@@ -38,6 +41,15 @@ export function glyph(name: keyof typeof GLYPHS): SVGSVGElement {
 	const made = icon("plus");
 	made.querySelector("path")!.setAttribute("d", GLYPHS[name]);
 	return made;
+}
+/** Shows a button made with words as its picture, or as its words again. The words stay its name. */
+export function pictured(made: HTMLElement, picture: SVGSVGElement | undefined) {
+	const label = made.querySelector<HTMLElement>(".button-label")!;
+	made.querySelector("svg")?.remove();
+	label.hidden = !!picture;
+	made.classList.toggle("icon-only", !!picture);
+	if (picture) made.append(picture);
+	made.ariaLabel = picture ? label.textContent : null;
 }
 export function iconButton(picture: SVGSVGElement, press: () => void, name: string, title?: string): HTMLButtonElement {
 	const made = pmdButton("", press, false, { ariaLabel: name, iconOnly: true });
