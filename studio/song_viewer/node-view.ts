@@ -13,7 +13,7 @@ export type Place = { id: string; slot: Slot; least: Size; rows?: number; extra?
 export type Sides = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 
 /** On screen the title bar never gets smaller than this. */
-export const BAR_HEIGHT = 28;
+export const BAR_HEIGHT = 36;
 export const MIN_SCALE = 0.2, MAX_SCALE = 4;
 const MARGIN = 16;
 /** Wide enough for the grab edges of two neighbours. */

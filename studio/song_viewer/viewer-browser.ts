@@ -511,7 +511,7 @@ async function canvas(page: Page) {
 	assert((await boxOf(page, "notes"))[2]! < alone, "the others make room for a new node");
 	for (const id of ["songs", "song", "notes", "spectrum"]) {
 		const [left, top, wide, tall] = (await boxOf(page, id)) as [number, number, number, number];
-		assert(left >= 0 && top >= 28 && left + wide <= 1280 && top + tall <= 720, `${id} is in view`);
+		assert(left >= 0 && top >= 36 && left + wide <= 1280 && top + tall <= 720, `${id} is in view`);
 	}
 	await page.reload();
 	await placeHas(page, "Pluck fm-ratio");
