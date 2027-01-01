@@ -6,7 +6,8 @@ import { findEffectModule, findVoiceModule, leftOut, leftOutEffects } from "./mo
 import { normalizeParamValue, type ParamSpec } from "./modules/voice-module.ts";
 import { hasMoves } from "./pattern.ts";
 import { type Project, type ProjectSoundFont, type ProjectTrack, resolveTrackPattern } from "./project.ts";
-import { EQ_NODES, MOVE_NODES, ProjectKdlError, parseProjectDocument } from "./project-kdl.ts";
+import { EQ_NODES, MOVE_NODES, ProjectKdlError } from "./project-kdl.ts";
+import { projectIn } from "./song-text.ts";
 import type { SoundFontProblem } from "./soundfont-file.ts";
 
 // SF2 uses trackSpecs directly rather than the built-in module registry.
@@ -131,7 +132,7 @@ function checkSlices(track: Node, p: Project, index: number): Issue[] {
 export function checkProject(document: Document, options: CheckOptions = {}): CheckResult {
 	let project: Project;
 	try {
-		project = parseProjectDocument(document);
+		project = projectIn(document);
 	} catch (error) {
 		if (!(error instanceof ProjectKdlError)) throw error;
 		return { issues: [{ element: error.element, message: error.message, severity: 1 }], stereo: !!options.stereo };

@@ -1,14 +1,13 @@
 // Purpose: turn one knob of a track in a song's text, leaving every other character alone. LLM-built.
 
 import { isDeepStrictEqual } from "node:util";
-import { parse } from "@bgotink/kdl";
 import { hasWasmVoice } from "./dsp-wasm.ts";
 import { type KnobPart, knobsOf } from "./knobs.ts";
 import { findVoiceModule } from "./modules/registry.ts";
 import { normalizeParamValue } from "./modules/voice-module.ts";
 import type { Project, ProjectTrack } from "./project.ts";
-import { parseProjectDocument } from "./project-kdl.ts";
 import { count, type Edited, span } from "./song-edit.ts";
+import { projectIn, readDocument } from "./song-text.ts";
 
 export type KnobEdit = { kind: "knob"; track: number; part: KnobPart; id: string; value: number };
 
@@ -27,7 +26,7 @@ function turned(track: ProjectTrack, part: KnobPart, id: string, value: number):
 }
 
 export function turnKnob(text: string, { track: t, part, id, value }: KnobEdit): Edited {
-	const doc = parse(text, { storeLocations: true }), before = parseProjectDocument(doc);
+	const doc = readDocument(text), before = projectIn(doc);
 	const track = before.tracks[t], trackNode = doc.findNodesByName("track")[t];
 	if (!track || !trackNode) throw new RangeError(`no track ${t + 1}`);
 	const knob = knobsOf(track).find((group) => group.part === part)?.knobs.find((k) => k.id === id);
@@ -48,6 +47,6 @@ export function turnKnob(text: string, { track: t, part, id, value }: KnobEdit):
 	}
 	// Reading it back proves that only this knob changed.
 	const wanted: Project = { ...before, tracks: before.tracks.with(t, turned(track, part, id, next)) };
-	if (!isDeepStrictEqual(parseProjectDocument(parse(made)), wanted)) throw new Error("this edit would change something else, so it was not saved");
+	if (!isDeepStrictEqual(projectIn(readDocument(made)), wanted)) throw new Error("this edit would change something else, so it was not saved");
 	return { text: made, place: -1 };
 }

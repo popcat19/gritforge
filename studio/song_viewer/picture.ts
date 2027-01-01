@@ -1,11 +1,12 @@
 // Purpose: turn a song into the blocks, notes and line numbers the viewer draws. LLM-built.
 
-import { getLocation, parse } from "@bgotink/kdl";
+import { getLocation } from "@bgotink/kdl";
 import { PPQ } from "../../src/kernel.ts";
 import { type KnobGroup, knobsOf } from "../../src/knobs.ts";
 import { findVoiceModule } from "../../src/modules/registry.ts";
 import type { Note, Point, Vibrato } from "../../src/pattern.ts";
 import type { Project, ProjectTrack } from "../../src/project.ts";
+import { readDocument } from "../../src/song-text.ts";
 
 /** Songs do not store a meter yet, so every bar is drawn as 4 beats. */
 export const BAR = 4 * PPQ;
@@ -67,7 +68,7 @@ export function noteAt(notes: PictureNote[], tick: number): number {
 
 /** `text` is the KDL that `project` was read from. */
 export function makePicture(project: Project, text: string): Picture {
-	const nodes = parse(text, { storeLocations: true }).findNodesByName("track");
+	const nodes = readDocument(text).findNodesByName("track");
 	const tracks = project.tracks.map((track, i): PictureTrack => {
 		const node = nodes[i], { moduleId } = track.voice;
 		const places = node?.children?.findNodesByName("place") ?? [];

@@ -1,5 +1,6 @@
 // Purpose: keep the first seconds of every song, and make any other second or note of an open one at once. LLM-built.
 
+import type { ReadSong } from "../../src/song-file.ts";
 import type { Piece, StartAnswer, StartRequest } from "./start-worker.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -8,8 +9,8 @@ const IDLE_MS = 60_000;
 /** Seconds kept after a song closes, next to its ending. Longer than the slowest song takes to open again, and about 1 MB. */
 export const OPENING = 6;
 
-/** `opening` is how many seconds from the start are made without being asked for, and kept. */
-export function createStarts(opening = 0) {
+/** `opening` is how many seconds from the start are made without being asked for, and kept. `read` gives a song that was already read. */
+export function createStarts(opening = 0, read?: (path: string, version: number) => ReadSong | undefined) {
 	type Start = { version: number; used: boolean; ready: Promise<void>; change(version: number): void; piece(at: Piece): Promise<Bytes | undefined>; end(): void };
 	const starts = new Map<string, Start>(), openings = new Map<string, { version: number; seconds: Map<Piece, Bytes> }>();
 
@@ -25,7 +26,7 @@ export function createStarts(opening = 0) {
 			for (const answers of all) for (const answer of answers) answer();
 		};
 		const begin = () => {
-			ask({ path, version: start.version });
+			ask({ path, version: start.version, read: read?.(path, start.version) });
 			for (const piece of waiting.keys()) ask({ piece });
 		};
 		const rest = () => {
@@ -89,9 +90,12 @@ export function createStarts(opening = 0) {
 		const known = openings.get(path);
 		return known?.version === version ? known.seconds : undefined;
 	};
-	function makeOpening(path: string, version: number, start: Start) {
-		const known = openingOf(path, version);
-		return Promise.all(Array.from({ length: opening }, (_, at) => known?.has(at) || start.piece(at)));
+	/** One at a time, so a second that is waited for comes in between. */
+	async function makeOpening(path: string, version: number, start: Start) {
+		for (let at = 0; at < opening; at++) {
+			if (starts.get(path) !== start || start.version !== version) return;
+			if (!openingOf(path, version)?.has(at)) await start.piece(at);
+		}
 	}
 	return {
 		/** Opens the song, for when it will soon be played. Done when it can make sound. */

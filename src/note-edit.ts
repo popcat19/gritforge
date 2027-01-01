@@ -1,13 +1,13 @@
 // Purpose: add, change, bend and delete one note in a song's text, leaving every other character alone. LLM-built.
 
 import { isDeepStrictEqual } from "node:util";
-import { parse, type Node } from "@bgotink/kdl";
+import type { Node } from "@bgotink/kdl";
 import { hasWasmVoice } from "./dsp-wasm.ts";
 import { findVoiceModule } from "./modules/registry.ts";
 import { moveProblem, type Point } from "./pattern.ts";
 import type { Project, ProjectNote } from "./project.ts";
-import { parseProjectDocument } from "./project-kdl.ts";
 import { count, cutOut, type Edited, putAfter, span } from "./song-edit.ts";
+import { projectIn, readDocument } from "./song-text.ts";
 import { sameTone, type Tone, TONE_KEYS } from "./tone.ts";
 
 /** Changes the clip at `place`, everywhere it plays. Without `from` a note is added, without `to` it is deleted. `bend` replaces every bend of the note, and an empty one takes them away. */
@@ -86,7 +86,7 @@ function putBends(text: string, note: Node, bend: Point[]): string {
 }
 
 export function editNote(text: string, { track: t, place, from, to, bend }: NoteEdit): Edited {
-	const doc = parse(text, { storeLocations: true }), before = parseProjectDocument(doc);
+	const doc = readDocument(text), before = projectIn(doc);
 	const track = before.tracks[t], trackNode = doc.findNodesByName("track")[t];
 	if (!track || !trackNode) throw new RangeError(`no track ${t + 1}`);
 	const name = track.placements?.[place]?.clip;
@@ -109,7 +109,7 @@ export function editNote(text: string, { track: t, place, from, to, bend }: Note
 			const { bend: old, ...rest } = notes[index]!, kept = bend ?? old;
 			next = notes.with(index, { ...rest, ...to, ...(kept?.length && { bend: kept }) });
 			if (bend) {
-				const again = parse(made, { storeLocations: true });
+				const again = readDocument(made);
 				const inside = name === undefined ? again.findNodesByName("track")[t]!.children!.findNodeByName("pattern") : again.findNodesByName("clip").find((n) => n.getArgument(0) === name);
 				made = putBends(made, inside!.children!.findNodesByName("note")[index]!, bend);
 			}
@@ -152,6 +152,6 @@ export function editNote(text: string, { track: t, place, from, to, bend }: Note
 	const wanted: Project = name === undefined
 		? { ...before, tracks: before.tracks.with(t, { ...track, pattern: filled }) }
 		: { ...before, clips: { ...before.clips, [name]: filled } };
-	if (!isDeepStrictEqual(parseProjectDocument(parse(made)), wanted)) throw new Error("this edit would change something else, so it was not saved");
+	if (!isDeepStrictEqual(projectIn(readDocument(made)), wanted)) throw new Error("this edit would change something else, so it was not saved");
 	return { text: made, place: -1 };
 }

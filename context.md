@@ -128,6 +128,8 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/tone.ts`: Purpose: where a note sits in its clip, shared by the page that draws notes and the server that saves them.
 - `src/sound-bank.ts`: Purpose: turn SF3, DLS and slightly broken SF2 sound banks into SF2 files the engine reads, and open RMI songs.
 - `src/sound-bank.test.ts`: Purpose: check that converted sound banks play, and that RMI songs play their own bank.
+- `src/song-text.ts`: Purpose: read a song's text once, however many steps of an edit ask for it.
+- `src/song-text.test.ts`: Purpose: check that a song's text is read once, and that edits leave what was read alone.
 - `src/soundfont-edit.ts`: Purpose: play a song through another SoundFont by changing one path in its text.
 - `src/soundfont-edit.test.ts`: Purpose: check that a SoundFont swap changes one path and keeps everything else.
 - `src/one-note.ts`: Purpose: a song with one note of one track, to hear what a key sounds like.

@@ -3,13 +3,13 @@
 import { createLiveSong } from "../../src/live-song.ts";
 import type { LiveSong } from "../../src/live-player.ts";
 import { oneNote } from "../../src/one-note.ts";
-import { openSong, readEngine, type Song } from "../../src/song-file.ts";
+import { loadSounds, openSong, readEngine, type ReadSong, type Song } from "../../src/song-file.ts";
 import { START_RATE } from "./song-stream.ts";
 
 /** A second of the song by number, what rings after its end, or `track pitch` for one note. */
 export type Piece = number | "ending" | `${number} ${number}`;
-/** First the path of a song, then the pieces wanted. A new version is asked for the same way. */
-export type StartRequest = { path: string; version: number } | { piece: Piece };
+/** First the path of a song, then the pieces wanted. A new version is asked for the same way. With `read` the file is not read again. */
+export type StartRequest = { path: string; version: number; read?: ReadSong } | { piece: Piece };
 /** "ready" once the worker listens, and only a version once that song is open. */
 export type StartAnswer = "ready" | { version: number } | { version: number; piece: Piece; bytes?: Uint8Array<ArrayBuffer> };
 
@@ -24,8 +24,8 @@ const TURN_MS = 15;
 type Opened = Promise<{ song: Song; live: LiveSong } | undefined>;
 let opened: Opened | undefined, current = 0;
 
-async function open(path: string) {
-	const { song } = openSong(path);
+async function open(path: string, read?: ReadSong) {
+	const song = read ? loadSounds(read, path) : openSong(path).song;
 	return song && { song, live: await createLiveSong(song, readEngine, START_RATE, BLOCK) };
 }
 
@@ -81,7 +81,7 @@ self.onmessage = async ({ data }: MessageEvent<StartRequest>) => {
 	if ("path" in data) {
 		const { version } = data;
 		current = version;
-		opened = open(data.path).catch(() => undefined);
+		opened = open(data.path, data.read).catch(() => undefined);
 		await opened;
 		self.postMessage({ version } satisfies StartAnswer);
 		return;

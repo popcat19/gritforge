@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { readKnobEdit, turnKnob } from "../../src/knob-edit.ts";
 import { editNote, readNoteEdit } from "../../src/note-edit.ts";
 import { editClips, readClipEdit } from "../../src/song-edit.ts";
-import { describeProblem, openSong } from "../../src/song-file.ts";
+import { describeProblem, openSong, type ReadSong } from "../../src/song-file.ts";
 import { swapSoundFont } from "../../src/soundfont-edit.ts";
 import { clean, DROPPABLE, saveDrop } from "./drop-folder.ts";
 import page from "./index.html";
@@ -24,7 +24,7 @@ export type BankEdit = { kind: "soundfont"; track: number; bank: string };
 /** `problems` is what the song lost on the way in. */
 export type DropAnswer = { song?: SongName; bank?: string; problems: string[] };
 
-type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; written?: string; answer: SongAnswer; sound?: { version: number; made: Promise<Made> }; /** The last one that was finished. */ made?: Made };
+type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; written?: string; answer: SongAnswer; /** What `answer` shows. */ read?: ReadSong; sound?: { version: number; made: Promise<Made> }; /** The last one that was finished. */ made?: Made };
 
 const SETTLE_MS = 30;
 
@@ -62,7 +62,10 @@ function look(song: Entry): boolean {
 	try {
 		const { problems, song: opened } = openSong(song.path);
 		const picture = opened && makePicture(opened.project, text);
-		if (picture) song.good = text;
+		if (picture) {
+			song.good = text;
+			song.read = { project: opened.project, stereo: opened.stereo };
+		}
 		song.answer = {
 			version: picture ? last.version + 1 : last.version,
 			picture: picture ?? last.picture,
@@ -171,9 +174,10 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		const origin = request.headers.get("origin");
 		return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
 	};
-	const starts = createStarts(OPENING);
+	const read = (path: string, version: number) => songs.find((s) => s.path === path && s.answer.version === version)?.read;
+	const starts = createStarts(OPENING, read);
 	/** Apart from `starts`, so drawing a note does not reopen the song before the next one is heard. */
-	const keys = createStarts();
+	const keys = createStarts(0, read);
 	const missing = () => new Response("no such song", { status: 404 });
 	/** Dropped songs are copies made here, so changing them is always fine. */
 	const canEdit = (song: Entry) => editable || (!!drops && dirname(song.path) === resolve(drops));

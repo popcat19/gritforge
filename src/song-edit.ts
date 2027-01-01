@@ -1,10 +1,10 @@
 // Purpose: move, copy, add and delete clips in a song's text, leaving every other character alone. LLM-built.
 
 import { isDeepStrictEqual } from "node:util";
-import { getLocation, parse, type Node } from "@bgotink/kdl";
+import { getLocation, type Node } from "@bgotink/kdl";
 import { PPQ } from "./kernel.ts";
 import type { Project, ProjectClipPlacement } from "./project.ts";
-import { parseProjectDocument } from "./project-kdl.ts";
+import { projectIn, readDocument } from "./song-text.ts";
 
 /** `track` and `place` count from 0 in file order. `at` is in ticks. */
 export type ClipEdit =
@@ -68,8 +68,7 @@ export function putAfter(text: string, start: number, end: number, line: string)
 }
 
 export function editClips(text: string, edit: ClipEdit): Edited {
-	const doc = parse(text, { storeLocations: true });
-	const before = parseProjectDocument(doc);
+	const doc = readDocument(text), before = projectIn(doc);
 	const track = before.tracks[edit.track], node = doc.findNodesByName("track")[edit.track];
 	if (!track || !node) throw new RangeError(`no track ${edit.track + 1}`);
 	const places = track.placements, nodes = node.children?.findNodesByName("place") ?? [];
@@ -101,6 +100,6 @@ export function editClips(text: string, edit: ClipEdit): Edited {
 
 	// Reading it back proves that only this clip changed.
 	const wanted: Project = { ...before, tracks: before.tracks.with(edit.track, { ...track, placements: next }) };
-	if (!isDeepStrictEqual(parseProjectDocument(parse(made)), wanted)) throw new Error("this edit would change something else, so it was not saved");
+	if (!isDeepStrictEqual(projectIn(readDocument(made)), wanted)) throw new Error("this edit would change something else, so it was not saved");
 	return { text: made, place };
 }

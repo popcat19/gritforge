@@ -1084,7 +1084,7 @@ const SETUPS: Setup[] = [
 	["canvas", { width: 1280, height: 720 }, canvas],
 	["canvas drops", { width: 1280, height: 720 }, drops],
 	["canvas listening and drops", { width: 1280, height: 720 }, listening],
-	["canvas edit notes", { width: 1280, height: 900 }, drawNotes],
+	["canvas edit notes", { width: 1280, height: 940 }, drawNotes],
 	["canvas follow", { width: 1280, height: 720 }, follow],
 	["canvas first play", { width: 1280, height: 720 }, firstPlay],
 	["canvas edit bends", { width: 1280, height: 720 }, bendNotes],

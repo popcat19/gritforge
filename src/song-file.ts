@@ -2,12 +2,13 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { getLocation, InvalidKdlError, parse } from "@bgotink/kdl";
+import { getLocation, InvalidKdlError } from "@bgotink/kdl";
 import "./modules/load-voices.ts";
 import type { SampleMap, WasmSoundFontMap } from "./dsp-wasm.ts";
 import type { Project } from "./project.ts";
 import { checkProject } from "./project-check.ts";
 import type { Stereo } from "./ring-split.ts";
+import { readDocument } from "./song-text.ts";
 import { soundFontProblem } from "./soundfont-file.ts";
 import { readWavChannels } from "./wav-read.ts";
 
@@ -32,12 +33,23 @@ function readRecording(id: string, file: string): Stereo {
 	}
 }
 
+/** A song that was read and checked, before its SoundFonts and recordings are. */
+export type ReadSong = Pick<Song, "project" | "stereo">;
+
+/** Mono renders never read SoundFonts, so a missing file is not reported there. */
+export function loadSounds({ project, stereo }: ReadSong, path: string): Song {
+	const baseDir = dirname(resolve(path)), entries = <T>(all: Record<string, T> | undefined) => (stereo ? Object.entries(all ?? {}) : []);
+	const soundfonts = Object.fromEntries(entries(project.soundfonts).map(([id, spec]) => [id, new Uint8Array(readFileSync(resolve(baseDir, spec.path)))]));
+	const samples = Object.fromEntries(entries(project.samples).map(([id, { path: file }]) => [id, readRecording(id, resolve(baseDir, file))]));
+	return { project, stereo, soundfonts, samples };
+}
+
 /** `song` is missing when a problem has severity 1. */
 export function openSong(path: string, stereo = false): { problems: SongProblem[]; song?: Song } {
 	const baseDir = dirname(resolve(path));
 	const text = readFileSync(path, "utf8");
 	try {
-		const checked = checkProject(parse(text, { storeLocations: true }), {
+		const checked = checkProject(readDocument(text), {
 			stereo,
 			soundFontProblem: (spec, what) => soundFontProblem(spec, baseDir, what),
 		});
@@ -47,14 +59,7 @@ export function openSong(path: string, stereo = false): { problems: SongProblem[
 		});
 		const { project } = checked;
 		if (!project || problems.some((p) => p.severity === 1)) return { problems };
-		// Mono renders never read SoundFonts, so a missing file is not reported there.
-		const files = checked.stereo ? Object.entries(project.soundfonts ?? {}) : [];
-		const soundfonts = Object.fromEntries(
-			files.map(([id, spec]) => [id, new Uint8Array(readFileSync(resolve(baseDir, spec.path)))]),
-		);
-		const recorded = checked.stereo ? Object.entries(project.samples ?? {}) : [];
-		const samples = Object.fromEntries(recorded.map(([id, { path: file }]) => [id, readRecording(id, resolve(baseDir, file))]));
-		return { problems, song: { project, stereo: checked.stereo, soundfonts, samples } };
+		return { problems, song: loadSounds({ project, stereo: checked.stereo }, path) };
 	} catch (error) {
 		if (!(error instanceof InvalidKdlError)) throw error;
 		const problems = [...error.flat()].map(
