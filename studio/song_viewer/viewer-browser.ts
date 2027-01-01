@@ -632,6 +632,27 @@ async function follow(page: Page) {
 	assert.equal(await thumb(), 0, "a drag scrolls to the start");
 }
 
+/** The whole sound never comes here, so what is heard is made second by second. */
+async function firstPlay(page: Page) {
+	await page.locator("#play").click();
+	await until("it plays before the whole song is made", async () => !(await page.locator("#place").innerText()).startsWith("bar 1.1"));
+	await page.locator("#play").click();
+	const waits = await place(page);
+	await page.waitForTimeout(300);
+	assert.equal(await place(page), waits, "and pauses");
+	const dock = (await page.locator(".node-dock").boundingBox())!;
+	for (const id of ["#play", "#ghosts", "#glow", "#loop", "#follow", "#keys-button"]) {
+		const box = (await page.locator(id).boundingBox())!;
+		assert(box.x >= dock.x && box.y >= dock.y && box.x + box.width <= dock.x + dock.width && box.y + box.height <= dock.y + dock.height, `${id} is in the dock`);
+	}
+	await page.keyboard.press("?");
+	assert(await page.locator("#keys").isVisible(), "? lists the keys");
+	if (shots) await page.screenshot({ path: `${shots}/keys.png` });
+	await page.keyboard.press(" ");
+	await page.keyboard.press("Escape");
+	assert(!(await page.locator("#keys").isVisible()), "Esc closes the list");
+}
+
 async function swapFont(page: Page) {
 	const font = Buffer.from(createTestSf2()), midi = Buffer.from([...Buffer.from("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, ...Buffer.from("MTrk"), 0, 0, 0, 12, 0, 0x90, 60, 100, 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0]);
 	const pick = (...files: [string, Buffer][]) => page.locator("#file").setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer })));
@@ -691,9 +712,9 @@ async function pausing(page: Page) {
 	const most = (from: number, to: number) => Math.max(...levels.out.filter(([at]) => at >= from && at < to).map(([, level]) => level));
 	if (shots) console.log([0, 50, 100, 150, 200, 300, 500, 1000, 1500, 2000, 2700].map((at) => `${at} ms: ${most(at, at + 50).toFixed(3)}`).join(", "));
 	assert(most(0, 30) > 0.1, "a pause does not stop dead");
-	assert(most(300, 500) > 0.03, "a reverb rings on");
-	assert(most(1000, 1300) < most(200, 500) / 2, "and dies away");
-	assert(most(2700, 3000) < 0.005, "until it is silent");
+	assert(most(200, 400) > 0.02, "a reverb rings on");
+	assert(most(600, 900) < most(200, 400) / 2, "and dies away");
+	assert(most(1500, 3000) < 0.005, "until it is silent");
 	assert.equal(await label(), "Play");
 	const waits = await place(page);
 	await page.waitForTimeout(200);
@@ -734,6 +755,7 @@ const SETUPS: Setup[] = [
 	["canvas drops", { width: 1280, height: 720 }, drops],
 	["canvas edit notes", { width: 1280, height: 900 }, drawNotes],
 	["canvas follow", { width: 1280, height: 720 }, follow],
+	["canvas first play", { width: 1280, height: 720 }, firstPlay],
 	["canvas drops of sound banks", { width: 1280, height: 720 }, swapFont],
 	["pausing", { width: 1280, height: 720 }, pausing],
 	["touch canvas", { width: 1280, height: 800 }, touchCanvas],
@@ -757,6 +779,7 @@ async function runOne([name, viewport, check, screen]: Setup) {
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
 		if (name === "pausing") await page.addInitScript(tapSound);
+		if (name.includes("first play")) await page.route("**/audio", () => {});
 		// The other setups check the panels themselves.
 		if (!name.includes("canvas")) await page.addInitScript(() => localStorage.setItem("layout", "panels"));
 		if (name === "gamepad") {

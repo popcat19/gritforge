@@ -96,7 +96,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 /* One bar on top: on a narrow phone the tabs get a row of their own. */
 #bar {
 	display: grid;
-	grid-template: "play where where zooms zooms" auto "tabs tabs loop overview overview" auto / auto minmax(0, 1fr) auto auto auto;
+	grid-template: "play where where zooms zooms" auto "tabs tabs loop overview keys" auto / auto minmax(0, 1fr) auto auto auto;
 	align-items: center;
 	gap: 4px 8px;
 	padding: max(8px, env(safe-area-inset-top)) 8px 0;
@@ -107,7 +107,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #play[aria-label="Wait"] { opacity: 0.5; }
 #where { grid-area: where; }
 #where p, #hints { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#title { color: var(--base04); font-size: 12px; }
+#title { min-height: 15px; color: var(--base04); font-size: 12px; }
 #place { min-height: 18px; color: var(--base06); font-variant-numeric: tabular-nums; }
 #tabs { grid-area: tabs; flex-wrap: nowrap; }
 #tabs .button { flex: 1 1 auto; }
@@ -116,6 +116,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #overview { grid-area: overview; }
 #layout { grid-area: layout; }
 #follow { grid-area: follow; }
+#keys-button { grid-area: keys; }
+/* Fingers have no keys, and a narrow bar no room. */
+@media (pointer: coarse) { #keys-button { display: none; } }
+#history { display: flex; flex: none; gap: 4px; }
 #full { display: none; }
 #hints { min-height: 18px; padding: 0 16px 8px; color: var(--base04); font-size: 12px; }
 :root[data-input="touch"] #hints { display: none; }
@@ -148,7 +152,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #strip[data-overview] #split { display: none; }
 
 @media (min-width: 640px) {
-	#bar { grid-template: "play where tabs zooms loop follow full layout overview" auto / auto minmax(0, 1fr) auto auto auto auto auto auto auto; }
+	#bar { grid-template: "play where tabs zooms loop follow full layout overview keys" auto / auto minmax(0, 1fr) auto auto auto auto auto auto auto auto; }
 }
 /* Tall enough too: a phone on its side can be over 1300px wide. */
 @media (min-width: 900px) and (min-height: 561px) {
@@ -171,7 +175,14 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
 /* Panels as nodes on one canvas. Placed by node-canvas.ts. */
 .node-dots, .node-dock, .node-edge, .node-corner { display: none; }
-body:has(#strip[data-canvas]) :is(#tabs, #overview) { display: none; }
+body:has(#strip[data-canvas]) #bar { display: none; }
+:root:not([data-input="gamepad"]) body:has(#strip[data-canvas]) #hints { display: none; }
+.node-tools, .node-views { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+/* Always as wide, so the buttons beside it stay where they are. */
+.node-tools #where { width: 220px; padding-inline: 4px 8px; }
+.node-tools :is(#zooms, #loop, #keys-button, #draw) { margin-left: 8px; }
+#strip[data-canvas] .node-tools :is(#ghosts, #glow, #draw):not([hidden]) { position: static; }
+#strip[data-canvas] .node-tools #ghosts { width: auto; padding: 0 12px; }
 #strip[data-canvas] { position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
 #strip[data-canvas] :is(#pair) { display: contents; }
 #strip[data-canvas] #split { display: none; }
@@ -224,14 +235,12 @@ body:has(#strip[data-canvas]) :is(#tabs, #overview) { display: none; }
 #strip[data-canvas]:has(section[data-away]) :is(.node-edge, .node-corner) { display: none; }
 #strip[data-canvas]:has(section[data-away]) header { cursor: default; }
 #strip[data-canvas] .node-dock {
-	display: flex;
+	display: grid;
 	position: absolute;
 	z-index: 90000;
 	bottom: 8px;
 	left: 50%;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 4px;
+	gap: 8px;
 	width: max-content;
 	max-width: calc(100% - 16px);
 	padding: 8px;
@@ -245,3 +254,13 @@ body:has(#strip[data-canvas]) :is(#tabs, #overview) { display: none; }
 
 /* Shown while a file is held over the page. */
 #drop { position: fixed; z-index: 100000; inset: 8px; display: grid; place-items: center; border-radius: 16px; outline: 2px solid var(--base06); outline-offset: -2px; background: color-mix(in srgb, var(--base00) 80%, transparent); color: var(--base06); font-size: 16px; font-weight: 600; pointer-events: none; }
+
+#keys { width: min(880px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 16px; overflow: auto; border: 2px solid var(--base03); border-radius: 16px; background: var(--base00); color: var(--base05); }
+#keys::backdrop { background: color-mix(in srgb, var(--base00) 60%, transparent); }
+#keys > h2 { margin-bottom: 8px; color: var(--base06); }
+#keys > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-bottom: 8px; }
+#keys section { display: block; padding: 12px; }
+#keys h3 { margin: 0 0 8px; color: var(--base06); font-size: 14px; font-weight: 600; }
+#keys dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 12px; }
+#keys dt { color: var(--base07); white-space: nowrap; }
+#keys dd { margin: 0; }

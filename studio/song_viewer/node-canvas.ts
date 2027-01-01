@@ -39,13 +39,14 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 	const pointers = new Map<number, Point>();
 
 	const make = (tag: string, className: string) => Object.assign(document.createElement(tag), { className });
-	const dots = make("div", "node-dots"), dock = make("div", "node-dock");
+	const dots = make("div", "node-dots"), dock = make("div", "node-dock"), tools = make("div", "node-tools"), views = make("div", "node-views");
+	dock.append(tools, views);
 	dock.role = "toolbar";
-	dock.ariaLabel = "Canvas";
+	dock.ariaLabel = "Controls";
 	const press = (text: string, title: string, act: () => void) => {
 		const made = Object.assign(document.createElement("button"), { className: "button", type: "button", textContent: text, title });
 		made.addEventListener("click", act);
-		dock.append(made);
+		views.append(made);
 		return made;
 	};
 	const goTo = Object.fromEntries(NODES.map((id) => [id, press(titles[id], `Go to ${titles[id]}`, () => {
@@ -289,6 +290,8 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 	window.addEventListener("pagehide", () => on && save());
 
 	return {
+		/** Room for the page's own controls, so all of them are in one place. */
+		tools,
 		get on() {
 			return on;
 		},

@@ -13,6 +13,7 @@ import page from "./index.html";
 import { makePicture, type Picture } from "./picture.ts";
 import { SOUND_FACTS } from "./loudness.ts";
 import { type Made, makeSound } from "./sounds.ts";
+import { createStarts } from "./starts.ts";
 
 export type SongAnswer = { version: number; picture?: Picture; problems: string[]; edits?: { undo: number; redo: number } };
 export type EditAnswer = { answer: SongAnswer; place: number };
@@ -163,6 +164,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		const origin = request.headers.get("origin");
 		return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
 	};
+	const starts = createStarts();
 	const missing = () => new Response("no such song", { status: 404 });
 	/** Dropped songs are copies made here, so changing them is always fine. */
 	const canEdit = (song: Entry) => editable || (!!drops && dirname(song.path) === resolve(drops));
@@ -229,6 +231,14 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 					}
 				},
 			},
+			"/songs/:id/seconds/:version/:second": {
+				GET: async ({ params }) => {
+					const song = find(params.id), second = Number(params.second);
+					if (!song || song.answer.version !== Number(params.version) || !Number.isInteger(second) || second < 0) return missing();
+					const bytes = await starts.second(song.path, song.answer.version, second);
+					return bytes ? new Response(bytes) : new Response("no such second", { status: 404 });
+				},
+			},
 			"/songs/:id/loudness/:version/:part": {
 				GET: async ({ params }) => {
 					const made = find(params.id)?.made, bytes = made?.version === Number(params.version) ? await made.part(Number(params.part)) : undefined;
@@ -257,6 +267,7 @@ export function serve(paths: string[], hostname: string, port: number, editable 
 		clearInterval(ping);
 		for (const watcher of watchers) watcher.close();
 		for (const song of songs) song.made?.end();
+		starts.stop();
 		await server.stop(true);
 	};
 	return { url: server.url.href, count: songs.length, stop };

@@ -1,11 +1,13 @@
 // Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on. LLM-built.
 
+import { type SongStream, START_RATE } from "./song-stream.ts";
+
 /** Seconds for the sound to fall to a third. A swap or a pause only hides the seam. */
 const LEAVE = 0.09, SWAP = 0.012, START = 0.004;
 /** After this many of those it is 60 dB down. */
 const GONE = 7;
-/** Seconds until the reverb is 60 dB down, and its level. */
-const RING = 2.2, WET = 0.8;
+/** Seconds until the reverb is 60 dB down, and its level. Short and quiet: a small space, not a hall. */
+const RING = 1.2, WET = 0.65;
 
 /** A room as decaying noise, different in each ear. Highs die first, as they do in air. */
 function makeRoom(context: BaseAudioContext): AudioBuffer {
@@ -22,7 +24,7 @@ function makeRoom(context: BaseAudioContext): AudioBuffer {
 	return sound;
 }
 
-type Deck = { element: HTMLAudioElement; url: string; gain?: GainNode; fading?: number; /** Where a paused song waits, in seconds. */ held?: number };
+type Deck = { element: HTMLAudioElement | SongStream; url?: string; /** The finished sound, for when a stream next stops or jumps. A swap while it is heard could stutter. */ whole?: Blob; /** It starts where it is, not where the one before it was. */ jumped?: true; gain?: GainNode; fading?: number; /** Where a paused song waits, in seconds. */ held?: number };
 
 export function createPlayer(changed: () => void, ended: () => void) {
 	let context: AudioContext | undefined, deck: Deck | undefined, loop = true;
@@ -37,7 +39,7 @@ export function createPlayer(changed: () => void, ended: () => void) {
 
 	/** Only once something plays, because browsers keep sound off until the page was used. */
 	function connect(d: Deck): GainNode {
-		context ??= new AudioContext({ latencyHint: "interactive" });
+		context ??= new AudioContext({ latencyHint: "interactive", sampleRate: START_RATE });
 		if (!room) {
 			room = new GainNode(context, { gain: 0 });
 			listener = new ConvolverNode(context, { buffer: makeRoom(context) });
@@ -46,7 +48,8 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		if (!d.gain) {
 			d.gain = context.createGain();
 			d.gain.gain.value = 0;
-			context.createMediaElementSource(d.element).connect(d.gain).connect(context.destination);
+			const from = d.element instanceof HTMLMediaElement ? context.createMediaElementSource(d.element) : d.element.connect(context);
+			from.connect(d.gain).connect(context.destination);
 			d.gain.connect(listener!);
 		}
 		return d.gain;
@@ -67,7 +70,7 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		const gone = () => {
 			d.element.pause();
 			d.gain?.disconnect();
-			URL.revokeObjectURL(d.url);
+			if (d.url) URL.revokeObjectURL(d.url);
 		};
 		if (d.element.paused) gone();
 		else fadeOut(d, time, gone);
@@ -78,9 +81,28 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			d.element.pause();
 			d.element.currentTime = d.held ?? d.element.currentTime;
 			d.held = undefined;
+			finish(d);
 		});
 	}
-	return {
+	function put(next: Deck, at: number) {
+		leave(SWAP);
+		if (deck && !player.paused) leaving = deck;
+		else if (deck) drop(deck, SWAP);
+		next.element.loop = loop;
+		next.element.currentTime = at;
+		deck = next;
+	}
+	function file(sound: Blob): Deck {
+		const url = URL.createObjectURL(sound), element = new Audio(url), next: Deck = { element, url };
+		for (const event of ["play", "pause", "seeked"]) element.addEventListener(event, changed);
+		element.addEventListener("ended", () => deck === next && next.held === undefined && ended());
+		return next;
+	}
+	/** A stream that stopped makes way for the finished sound. */
+	function finish(d: Deck) {
+		if (d === deck && d.whole && d.element.paused) put(file(d.whole), d.element.currentTime);
+	}
+	const player = {
 		get ready() {
 			return !!deck;
 		},
@@ -100,15 +122,17 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		},
 		/** Replaces the sound. The old one plays on until the new one starts. */
 		load(sound: Blob, at: number) {
-			leave(SWAP);
-			if (deck && !this.paused) leaving = deck;
-			else if (deck) drop(deck, SWAP);
-			const url = URL.createObjectURL(sound), element = new Audio(url), next: Deck = { element, url };
-			element.loop = loop;
-			element.currentTime = at;
-			for (const event of ["play", "pause", "seeked"]) element.addEventListener(event, changed);
-			element.addEventListener("ended", () => deck === next && next.held === undefined && ended());
-			deck = next;
+			put(file(sound), at);
+		},
+		/** Like `load`, for a sound that is still being made. */
+		stream(element: SongStream, at: number) {
+			put({ element }, at);
+		},
+		/** The finished sound of the stream that was loaded last. */
+		complete(sound: Blob) {
+			if (!deck) return;
+			deck.whole = sound;
+			if (deck.held === undefined) finish(deck);
 		},
 		unload() {
 			leave(LEAVE);
@@ -117,6 +141,11 @@ export function createPlayer(changed: () => void, ended: () => void) {
 		},
 		seek(at: number) {
 			if (!deck) return;
+			if (deck.whole && !this.paused) {
+				put({ ...file(deck.whole), jumped: true }, at);
+				this.play();
+				return;
+			}
 			if (deck.held !== undefined) deck.held = at;
 			else deck.element.currentTime = at;
 		},
@@ -133,10 +162,12 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			}
 			clearTimeout(d.fading);
 			if (d.held !== undefined) d.element.currentTime = d.held;
-			else if (leaving) d.element.currentTime = leaving.element.currentTime;
+			const from = d.jumped || d.held !== undefined ? undefined : leaving;
+			if (from) d.element.currentTime = from.element.currentTime;
+			d.jumped = undefined;
 			d.held = undefined;
 			try {
-				await d.element.play();
+				await d.element.play(from && (() => from.element.currentTime));
 			} finally {
 				if (d === deck) leave(SWAP);
 			}
@@ -152,4 +183,5 @@ export function createPlayer(changed: () => void, ended: () => void) {
 			changed();
 		},
 	};
+	return player;
 }

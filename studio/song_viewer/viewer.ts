@@ -4,6 +4,7 @@ import { PPQ, ticksToSeconds } from "../../src/kernel.ts";
 import { colors, drawNotes, forgetSong, drawSong, drawSpectrum, noteArea, noteRange, pitchName, pitchRange, rowHeight, RULER, songArea, SPLIT, type Area, type Down, type Loudness, type Span } from "./draw.ts";
 import { installGestures } from "./gestures.ts";
 import { type Command, type InputKind, installInput } from "./input.ts";
+import { installKeysList } from "./keys-list.ts";
 import { installNodes } from "./node-canvas.ts";
 import { withNote } from "./note-drag.ts";
 import { installNoteTool } from "./note-tool.ts";
@@ -11,6 +12,7 @@ import { BAR, notesBetween, type Picture } from "./picture.ts";
 import { createPlayer } from "./player.ts";
 import { FRAMES_PER_SECOND, SOUND_FACTS } from "./loudness.ts";
 import { createSpectrum, type Spectrum } from "./spectrum-parts.ts";
+import { createStream } from "./song-stream.ts";
 import { createSteadyClock } from "./steady-clock.ts";
 import { installScrollBars } from "./scroll-bars.ts";
 import type { NoteEdit } from "../../src/note-edit.ts";
@@ -347,8 +349,20 @@ const nodes = installNodes({
 /** Matches viewer.css. */
 const roomy = matchMedia("(min-width: 900px) and (min-height: 561px)");
 let wantsCanvas = (localStorage.getItem("layout") ?? (matchMedia("(pointer: coarse)").matches ? "panels" : "canvas")) === "canvas";
+/** On the canvas every control sits in the one dock. Panels keep them where a thumb or the panel needs them. */
+const homes = ["#play", "#where", "#history", "#draw", "#ghosts", "#glow", "#zooms", "#loop", "#follow", "#layout", "#keys-button"].map((selector) => {
+	const node = get(selector), mark = document.createComment(selector);
+	node.before(mark);
+	return { node, mark };
+});
+function placeControls(inDock: boolean) {
+	if (inDock === (homes[0]!.node.parentElement === nodes.tools)) return;
+	for (const { node, mark } of homes) inDock ? nodes.tools.append(node) : mark.after(node);
+}
+
 function setLayout() {
 	if (roomy.matches && wantsCanvas && overview) setOverview(false);
+	placeControls(roomy.matches && wantsCanvas);
 	nodes.set(roomy.matches && wantsCanvas);
 	get("#layout").hidden = !roomy.matches;
 	get("#layout").setAttribute("aria-pressed", String(nodes.on));
@@ -384,14 +398,15 @@ function step(direction: number) {
 	revealNote();
 }
 
-async function play() {
-	if (playWhenReady || !player.paused) {
+/** `on` keeps playing what plays already, after its sound was replaced. */
+async function play(on = false) {
+	if (!on && (playWhenReady || !player.paused)) {
 		playWhenReady = false;
 		player.pause();
 	} else if (!player.ready) {
 		playWhenReady = !soundProblem;
 	} else {
-		moveTo(tick >= picture.length - 1 ? 0 : tick);
+		if (!on) moveTo(tick >= picture.length - 1 ? 0 : tick);
 		try {
 			await player.play();
 			soundProblem = "";
@@ -466,13 +481,14 @@ const commands: Record<Command, () => void> = {
 	draw: () => edits && noteTool.toggle(),
 	follow: () => setFollow(!following),
 	loop: () => setLoop(!player.loop),
-	play,
+	play: () => play(),
 	earlier: () => inTurn(() => nudge(-1)),
 	later: () => inTurn(() => nudge(1)),
 	copy: () => inTurn(copyBlock),
 	delete: () => inTurn(deleteBlock),
 	undo: () => inTurn(() => save("undo"), true),
 	redo: () => inTurn(() => save("redo"), true),
+	keys: installKeysList(),
 	overview: () => (nodes.on ? nodes.all() : setOverview(!overview)),
 };
 
@@ -499,23 +515,37 @@ function run(command: Command, from: InputKind) {
 	pickSong(picked);
 }
 
+/** Heard within moments, while the whole song is still being made. */
+function streamSound(id: string, made: number) {
+	const url = `/songs/${encodeURIComponent(id)}/seconds/${made}`, playing = !player.paused || playWhenReady;
+	const fetchSecond = async (second: number) => {
+		const answer = await fetch(`${url}/${second}`);
+		return answer.ok ? answer.arrayBuffer() : undefined;
+	};
+	player.stream(createStream(seconds(picture.length), fetchSecond, draw, () => moveTo(0)), seconds(tick));
+	playWhenReady = false;
+	const isHeard = () => {
+		if (id === open && made === version) heard = made;
+		draw();
+	};
+	if (playing) play(true).then(isHeard);
+	else isHeard();
+}
+
 async function loadSound() {
 	const id = open, wanted = version;
 	const stale = () => id !== open || wanted !== version;
+	streamSound(id, wanted);
 	try {
 		const answer = await fetch(`/songs/${encodeURIComponent(id)}/audio`);
 		if (!answer.ok) throw new Error(await answer.text());
 		const [made, frames, most] = answer.headers.get(SOUND_FACTS)!.split(" ").map(Number) as [number, number, number];
 		const music = await answer.blob();
 		if (stale()) return;
-		const playing = !player.paused || playWhenReady;
 		// The whole file is here, so jumping around needs no network.
-		player.load(music, seconds(tick));
+		player.complete(music);
 		const next = createSpectrum(`/songs/${encodeURIComponent(id)}/loudness/${made}`, frames, most, sound?.bytes, () => sound === next && draw());
 		sound = next;
-		heard = wanted;
-		playWhenReady = false;
-		if (playing) await play();
 	} catch (error) {
 		if (stale()) return;
 		soundProblem = `no sound: ${(error as Error).message}`;
@@ -681,7 +711,8 @@ const editButtons = ([["←", "Move earlier", "earlier"], ["→", "Move later", 
 	([text, name, command]) => {
 		const made = button(text, () => commands[command]());
 		made.ariaLabel = name;
-		get("#edit").append(made);
+		made.title = `${name} (${{ earlier: ",", later: ".", copy: "D", delete: "Delete", undo: "Ctrl+Z", redo: "Ctrl+Y" }[command]})`;
+		get(command === "undo" || command === "redo" ? "#history" : "#edit").append(made);
 		return { made, command };
 	},
 );
@@ -693,7 +724,7 @@ adder.addEventListener("change", () => {
 });
 
 function showEdits() {
-	get("#edit").hidden = !edits;
+	get("#edit").hidden = get("#history").hidden = !edits;
 	if (!edits) return;
 	const current = picture.tracks[track], block = chosen.block >= 0 && !current?.inline, adding = chosen.spot >= 0 && !current?.inline;
 	for (const { made, command } of editButtons) {
@@ -881,7 +912,7 @@ for (const p of PANELS) {
 			zoomAt(p, wide, tall, Math.max(0, Math.min(1, across(x))), Math.max(0, Math.min(1, (y - RULER) / heights(p).room))),
 	});
 }
-get("#play").addEventListener("click", play);
+get("#play").addEventListener("click", () => play());
 get("#problem button").addEventListener("click", () => {
 	hiddenProblem = get("#problem p").textContent!;
 	showProblem(hiddenProblem);
@@ -931,13 +962,14 @@ get("#glow").addEventListener("click", commands.glow);
 setGlow(glowing);
 get("#draw").addEventListener("click", commands.draw);
 get("#overview").addEventListener("click", commands.overview);
+get("#keys-button").addEventListener("click", commands.keys);
 get("#layout").addEventListener("click", commands.canvas);
 roomy.addEventListener("change", setLayout);
 setLayout();
 for (const [text, name, command] of [["−", "Zoom out", "less"], ["+", "Zoom in", "more"]] as const) {
 	const made = button(text, () => commands[command]());
 	made.ariaLabel = name;
-	made.title = `${name} inside the panel`;
+	made.title = `${name} inside the panel (${command === "less" ? "-" : "+"})`;
 	get("#zooms").append(made);
 }
 const swipe = ({ target }: Event) => {

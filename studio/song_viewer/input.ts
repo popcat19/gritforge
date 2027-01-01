@@ -2,12 +2,12 @@
 
 import { installGamepad, type GamepadInput } from "pmd-base16/gamepad";
 
-export type Command = "left" | "right" | "up" | "down" | "open" | "back" | "previous" | "next" | "less" | "more" | "shorter" | "taller" | "split" | "canvas" | "tidy" | "ghosts" | "glow" | "draw" | "follow" | "loop" | "play" | "overview" | "earlier" | "later" | "copy" | "delete" | "undo" | "redo";
+export type Command = "left" | "right" | "up" | "down" | "open" | "back" | "previous" | "next" | "less" | "more" | "shorter" | "taller" | "split" | "canvas" | "tidy" | "ghosts" | "glow" | "draw" | "follow" | "loop" | "play" | "overview" | "earlier" | "later" | "copy" | "delete" | "undo" | "redo" | "keys";
 export type InputKind = "keyboard" | "gamepad" | "touch";
 
 const KEYS: Record<string, Command> = {
 	ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
-	Enter: "open", Escape: "back", q: "previous", e: "next", "-": "less", "=": "more", "+": "more", "[": "shorter", "]": "taller", s: "split", F4: "split", c: "canvas", t: "tidy", g: "ghosts", h: "glow", p: "draw", f: "follow", l: "loop", ",": "earlier", ".": "later", d: "copy", Delete: "delete", Backspace: "delete", " ": "play", o: "overview",
+	Enter: "open", Escape: "back", q: "previous", e: "next", "-": "less", "=": "more", "+": "more", "[": "shorter", "]": "taller", s: "split", F4: "split", c: "canvas", t: "tidy", g: "ghosts", h: "glow", p: "draw", f: "follow", l: "loop", ",": "earlier", ".": "later", d: "copy", Delete: "delete", Backspace: "delete", " ": "play", o: "overview", "?": "keys",
 };
 const PAD: Partial<Record<GamepadInput, Command>> = {
 	ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",

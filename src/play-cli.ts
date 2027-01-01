@@ -5,11 +5,8 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, openSync, readFileSync, rmSync, watch, write } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { createWasmRenderer, hasWasmVoice } from "./dsp-wasm.ts";
-import { findVoiceModule } from "./modules/registry.ts";
+import { createLiveSong } from "./live-song.ts";
 import { createLivePlayer, type LiveSong } from "./live-player.ts";
-import { createBlockRenderer } from "./render-project.ts";
-import { prepareRecordings } from "./ring-background.ts";
 import { describeProblem, openSong, readEngine, type Song } from "./song-file.ts";
 
 const SR = 48000;
@@ -20,26 +17,6 @@ const path = process.argv[2];
 if (!path || !existsSync(path)) {
 	console.error(path ? `no such file: ${path}` : "usage: bun run play <song.kdl>");
 	process.exit(1);
-}
-
-async function load({ project, stereo, soundfonts, samples }: Song): Promise<LiveSong> {
-	const { tempo } = project;
-	const ids = project.tracks.map((t) => t.voice.moduleId);
-	if (ids.some((id) => findVoiceModule(id) && !hasWasmVoice(id))) {
-		const mono = createBlockRenderer(project, SR, FRAMES);
-		const render = (start: number, frames: number) => {
-			mono.process(start, frames);
-			return { left: mono.out, right: mono.out };
-		};
-		return { totalSamples: mono.totalSamples, tempo, render };
-	}
-	await prepareRecordings(project, samples, SR);
-	const r = await createWasmRenderer(engine, project, SR, FRAMES, soundfonts, samples);
-	const render = (start: number, frames: number) => {
-		r.process(start, frames);
-		return stereo ? { left: r.outL, right: r.outR } : { left: r.out, right: r.out };
-	};
-	return { totalSamples: r.totalSamples, tempo, render };
 }
 
 function say(line: string) {
@@ -75,7 +52,7 @@ async function reload() {
 			say(length > 0 ? "✗ not playing this edit, the last good version continues" : "✗ fix the song and save to hear it");
 			return;
 		}
-		const next = await load(song);
+		const next = await createLiveSong(song, () => engine, SR, FRAMES);
 		// SoundFonts must play up to the current moment. One second at a time keeps the sound going meanwhile.
 		for (let at = SR; at < player.startOf(next); at += SR) {
 			next.render(at, 1);
