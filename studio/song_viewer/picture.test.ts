@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { parseProjectKdl } from "../../src/project-kdl.ts";
 import { makePicture, notesBetween, type PictureNote } from "./picture.ts";
 import { getRelativeLuminance, isInGamut, suggestElectronTick } from "pmd-base16";
-import { HEAT, heatColors } from "./heat.ts";
+import { HEAT, heatColors } from "./node_kit/heat.ts";
 import { BANDS, FRAMES_PER_SECOND, PART, bandAt, listen } from "./loudness.ts";
 import { partsFor } from "./spectrum-parts.ts";
 

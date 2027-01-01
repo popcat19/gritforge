@@ -56,43 +56,6 @@ h2 { font-size: 16px; font-weight: 600; }
 section[data-current] h2 { color: var(--base06); }
 header p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
 .stage { position: relative; min-height: 0; overflow: hidden; background: var(--base00); border-radius: 8px; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.playhead { position: absolute; inset: 0 auto var(--bar, 0px) 0; width: 2px; background: var(--base07); pointer-events: none; }
-
-/* Fingers scroll the panel itself, so only a mouse gets bars. */
-.scroll-bar { display: none; }
-@media (pointer: fine) {
-	.stage:has(canvas) { --bar: 16px; padding: 0 var(--bar) var(--bar) 0; }
-	.scroll-bar { display: block; position: absolute; background: var(--base01); touch-action: none; }
-	.scroll-across { right: var(--bar); bottom: 0; left: 0; height: var(--bar); }
-	.scroll-down { top: 28px; right: 0; width: var(--bar); height: calc((100% - var(--bar)) * var(--tall, 1) - 28px); }
-	.scroll-bar i { position: absolute; border-radius: 4px; background: var(--base03); }
-	.scroll-bar:is(:hover, :active) i { background: var(--base04); }
-	.scroll-across i { top: 4px; bottom: 4px; min-width: 16px; }
-	.scroll-down i { right: 4px; left: 4px; min-height: 16px; }
-	.scroll-across b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--base07); }
-}
-#strip[data-overview] .scroll-bar { pointer-events: none; }
-
-/* The way back when the view has moved off the place. */
-.stage .here { position: absolute; right: calc(8px + var(--bar, 0px)); bottom: calc(8px + var(--bar, 0px)); }
-.stage .here[data-before] { right: auto; left: 8px; }
-
-/* Sits in the corner above the piano keys, where nothing else reacts to a tap. */
-#ghosts { position: absolute; inset: 0 auto auto 0; width: 44px; padding: 0; }
-/* Narrower than the keys: browsers move a tap just beside a button onto it, and notes start where the keys end. */
-#draw { inset: 56px auto auto 0; }
-#glow { inset: 28px auto auto 0; }
-:is(#glow, #draw):not([hidden]) { position: absolute; display: grid; place-items: center; width: 28px; padding: 0; }
-:is(#glow, #draw) svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#strip[data-overview] :is(#ghosts, #glow, #draw) { display: none; }
-
-#songs .stage { overflow-y: auto; background: none; }
-#song-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 4px; list-style: none; }
-#song-list .button { width: 100%; justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
-#add { width: 100%; margin-bottom: 8px; }
-#songs .note { padding: 12px 8px; color: var(--base04); }
-
 /* One bar on top: on a narrow phone the tabs get a row of their own. */
 #bar {
 	display: grid;
@@ -119,7 +82,6 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #keys-button { grid-area: keys; }
 /* Fingers have no keys, and a narrow bar no room. */
 @media (pointer: coarse) { #keys-button { display: none; } }
-#history { display: flex; flex: none; gap: 4px; }
 #full { display: none; }
 #hints { min-height: 18px; padding: 0 16px 8px; color: var(--base04); font-size: 12px; }
 :root[data-input="touch"] #hints { display: none; }
@@ -133,18 +95,12 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #split::before { content: ""; position: absolute; inset: 4px calc(50% - 32px); border-radius: 2px; background: var(--base04); }
 #split::after { content: ""; position: absolute; inset: -12px calc(50% - 48px) -4px; }
 
-/* Above the song, because the handle of the line below reaches up into it. */
-#edit { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-#edit .button { flex: none; }
-#edit .button:disabled { opacity: 0.4; }
-#edit p { flex: 1; align-self: center; min-width: 0; padding-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
-#edit select { flex: 1 1 0; min-width: 96px; color: inherit; font: inherit; }
-#strip[data-overview] #edit { display: none; }
+#strip[data-overview] :is(.node-bar, .node-tool) { display: none; }
 
 /* Panel names are only needed when every panel shows at once. */
 #strip:not([data-overview]) header { display: none; }
 #strip:not([data-overview]) section { grid-template-rows: minmax(0, 1fr); }
-#strip:not([data-overview]) #song:has(#edit:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+#strip:not([data-overview]) section:has(> .node-bar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
 /* Zoomed out: every panel at once. */
 #strip[data-overview] { display: grid; padding-inline: 8px; scroll-snap-type: none; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
 #strip[data-overview] section { width: auto; min-height: 0; }
@@ -180,10 +136,8 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 .node-tools, .node-views { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
 /* Always as wide, so the buttons beside it stay where they are. */
 .node-tools #where { width: 220px; padding-inline: 4px 8px; }
-.node-tools :is(#zooms, #loop, #keys-button, #draw) { margin-left: 8px; }
-#strip[data-canvas] .node-tools :is(#ghosts, #glow, #draw):not([hidden]) { position: static; }
-#strip[data-canvas] .node-tools #ghosts { width: auto; padding: 0 12px; }
-#strip[data-canvas] { position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
+.node-tools :is(#zooms, #loop, #keys-button, .node-tool-first) { margin-left: 8px; }
+#strip[data-canvas] { --pad: 8px; position: relative; display: block; padding: 0; overflow: clip; cursor: grab; touch-action: none; }
 #strip[data-canvas] :is(#pair) { display: contents; }
 #strip[data-canvas] #split { display: none; }
 #strip > .node-dots { width: auto; }
@@ -205,11 +159,10 @@ body:has(#strip[data-canvas]) #bar { display: none; }
 #strip[data-canvas] section[data-current] header p { color: var(--base06); }
 :root[data-gamepad-active] #strip[data-canvas] section[data-current] { --frame: var(--base04); }
 #strip[data-canvas] section[data-away] { visibility: hidden; }
-#strip[data-canvas] #song:has(#edit:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
-#strip[data-canvas] #edit { padding: 0 4px 4px; }
+#strip[data-canvas] section:has(> .node-bar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+#strip[data-canvas] .node-bar { padding: 0 4px 4px; }
 /* The frame shows around the round stage, which gives the title bar its concave corners. */
 #strip[data-canvas] .stage { border-radius: 16px 16px 14px 14px; background: var(--base00); }
-#strip[data-canvas] #songs .stage { padding: 8px; }
 #strip[data-canvas] header {
 	position: absolute;
 	inset: auto 0 100%;

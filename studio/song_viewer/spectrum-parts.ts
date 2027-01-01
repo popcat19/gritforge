@@ -1,6 +1,6 @@
 // Purpose: fetch only the parts of a song's spectrum that are in view, those nearest the place first. LLM-built.
 
-import type { Loudness } from "./draw.ts";
+import type { Loudness } from "./node_kit/loudness-paint.ts";
 import { BANDS, PART } from "./loudness.ts";
 
 /** Parts asked for at once, and milliseconds before a failed one is tried again. */

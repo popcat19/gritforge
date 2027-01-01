@@ -1,12 +1,14 @@
 // Purpose: where the viewer's nodes sit on their canvas, and what a camera shows of them. Ported from JukeBox-Exp's node canvas. LLM-built.
 
-export const NODES = ["songs", "song", "notes", "spectrum"] as const;
-export type NodeId = (typeof NODES)[number];
+import type { Size, Slot } from "./node_kit/node.ts";
+
 /** Without the title bar, which sits on top of it. */
 export type Box = { x: number; y: number; width: number; height: number };
-export type Boxes = Record<NodeId, Box>;
+export type Boxes = Record<string, Box>;
 export type Camera = { x: number; y: number; scale: number };
-export type View = { width: number; height: number };
+export type View = Size;
+/** What the canvas knows of a node. `rows` is how many it would like to show. */
+export type Place = { id: string; slot: Slot; least: Size; rows?: number };
 /** Which sides a resize moves: -1 is left or top, 1 is right or bottom, 0 is neither. */
 export type Sides = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 
@@ -19,25 +21,35 @@ const GAP = 24;
 const ROW = 28;
 
 const clamp = (v: number, least: number, most: number) => Math.max(least, Math.min(most, v));
-export const leastSize = (id: NodeId): View => ({ width: id === "songs" ? 160 : 240, height: 120 });
 
-/** Fills the view at full size. Song gets a row per track, Notes the rest. An upright view puts Spectrum below. */
-export function tidy(view: View, tracks: number): { boxes: Boxes; camera: Camera } {
-	const across = Math.max(640, view.width - 2 * MARGIN), down = Math.max(400, view.height - 2 * MARGIN), upright = view.width < view.height;
-	const side = Math.round(clamp(across * 0.13, 168, 280)), beside = upright ? 0 : Math.round(clamp(across * 0.22, 200, 560));
-	const x = side + GAP, width = across - x - (upright ? 0 : beside + GAP), step = GAP + BAR_HEIGHT;
-	const room = down - BAR_HEIGHT - step - (upright ? step : 0);
-	const song = Math.round(clamp((tracks + 1) * ROW, 120, room * (upright ? 0.38 : 0.42))), low = upright ? Math.round((room - song) * 0.35) : 0, notes = room - song - low;
-	const top = BAR_HEIGHT, below = top + song + step;
-	return {
-		boxes: {
-			songs: { x: 0, y: top, width: side, height: down - BAR_HEIGHT },
-			song: { x, y: top, width, height: song },
-			notes: { x, y: below, width, height: notes },
-			spectrum: upright ? { x, y: below + notes + step, width, height: low } : { x: x + width + GAP, y: top, width: beside, height: down - BAR_HEIGHT },
-		},
-		camera: { x: -MARGIN, y: -MARGIN, scale: 1 },
-	};
+/** Nodes over each other with the same height. */
+function stack(places: Place[], x: number, top: number, width: number, height: number): [string, Box][] {
+	const step = GAP + BAR_HEIGHT, each = Math.round((height - step * (places.length - 1)) / places.length);
+	return places.map(({ id }, i) => [id, { x, y: top + i * (each + step), width, height: i === places.length - 1 ? height - i * (each + step) : each }]);
+}
+
+/** Fills the view at full size, whichever nodes there are. Top nodes get the rows they ask for, main ones the rest. An upright view puts the end below. */
+export function tidy(view: View, places: Place[]): { boxes: Boxes; camera: Camera } {
+	const across = Math.max(640, view.width - 2 * MARGIN), down = Math.max(400, view.height - 2 * MARGIN), step = GAP + BAR_HEIGHT, top = BAR_HEIGHT;
+	const [sides, tops, mains, ends] = (["side", "top", "main", "end"] as const).map((slot) => places.filter((p) => p.slot === slot)) as [Place[], Place[], Place[], Place[]];
+	const middle = tops.length + mains.length > 0, upright = view.width < view.height && middle;
+	const side = sides.length ? Math.round(clamp(across * 0.13, 168, 280)) : 0, x = side && side + GAP;
+	const beside = upright || !ends.length ? 0 : middle ? Math.round(clamp(across * 0.22, 200, 560)) : across - x;
+	const width = across - x - (beside && beside + GAP), lows = upright ? ends : [];
+	const groups = [tops, mains, lows].filter((group) => group.length);
+	const room = down - BAR_HEIGHT - step * (groups.length - 1);
+	const asked = tops.reduce((sum, { rows = 4 }) => sum + (rows + 1) * ROW, step * (tops.length - 1));
+	const high = !tops.length ? 0 : groups.length === 1 ? room : Math.round(clamp(asked, 120, room * (upright ? 0.38 : 0.42)));
+	const low = !lows.length ? 0 : mains.length ? Math.round((room - high) * 0.35) : room - high;
+	const boxes: [string, Box][] = [...stack(sides, 0, top, side, down - BAR_HEIGHT)];
+	let y = top;
+	for (const [group, height] of [[tops, high], [mains, room - high - low], [lows, low]] as const) {
+		if (!group.length) continue;
+		boxes.push(...stack(group, x, y, width, height));
+		y += height + step;
+	}
+	if (beside) boxes.push(...stack(ends, across - beside, top, beside, down - BAR_HEIGHT));
+	return { boxes: Object.fromEntries(boxes), camera: { x: -MARGIN, y: -MARGIN, scale: 1 } };
 }
 
 /** Zooms while the point under `x, y` on screen stays there. */
@@ -79,18 +91,27 @@ export function resize(box: Box, sides: Sides, dx: number, dy: number, least: Vi
 	return { x: sides.x < 0 ? box.x + box.width - width : box.x, y: sides.y < 0 ? box.y + box.height - height : box.y, width, height };
 }
 
-/** Nothing when there is no usable arrangement, which asks for a tidy one. */
-export function readSaved(text: string | null): { boxes: Boxes; camera: Camera } | undefined {
+/** Nothing when there is no usable arrangement, which asks for a tidy one. Nodes it does not know yet go beside the others. */
+export function readSaved(text: string | null, places: Place[]): { boxes: Boxes; camera: Camera } | undefined {
 	const finite = (values: unknown[]) => values.every(Number.isFinite);
 	try {
-		const { boxes, camera } = JSON.parse(text ?? "null");
-		const read = NODES.map((id): [NodeId, Box] => {
-			const { x, y, width, height } = boxes[id], least = leastSize(id);
-			if (!finite([x, y, width, height])) throw new Error("not a box");
-			return [id, { x, y, width: Math.max(least.width, width), height: Math.max(least.height, height) }];
-		});
-		if (!finite([camera.x, camera.y, camera.scale])) return undefined;
-		return { boxes: Object.fromEntries(read) as Boxes, camera: { x: camera.x, y: camera.y, scale: clamp(camera.scale, MIN_SCALE, MAX_SCALE) } };
+		const { boxes: saved, camera } = JSON.parse(text ?? "null");
+		const boxes: Boxes = {}, missing: Place[] = [];
+		for (const place of places) {
+			if (!saved[place.id]) {
+				missing.push(place);
+				continue;
+			}
+			const { x, y, width, height } = saved[place.id], { least } = place;
+			if (!finite([x, y, width, height])) return undefined;
+			boxes[place.id] = { x, y, width: Math.max(least.width, width), height: Math.max(least.height, height) };
+		}
+		if (missing.length === places.length || !finite([camera.x, camera.y, camera.scale])) return undefined;
+		for (const { id, least } of missing) {
+			const { x, y, width } = bounds(Object.values(boxes));
+			boxes[id] = { x: x + width + GAP, y, width: Math.max(480, least.width), height: Math.max(360, least.height) };
+		}
+		return { boxes, camera: { x: camera.x, y: camera.y, scale: clamp(camera.scale, MIN_SCALE, MAX_SCALE) } };
 	} catch {
 		return undefined;
 	}

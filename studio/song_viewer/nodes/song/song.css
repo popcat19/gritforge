@@ -1,0 +1,8 @@
+/* Purpose: Lay out the clip controls of the Song node. LLM-built. */
+
+.song-edit { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.song-edit .button { flex: none; }
+:is(.song-edit, .song-history) .button:disabled { opacity: 0.4; }
+.song-edit p { flex: 1; align-self: center; min-width: 0; padding-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--base04); font-size: 12px; }
+.song-edit select.button { flex: 1 1 0; min-width: 96px; color: inherit; font: inherit; }
+.song-history { display: flex; flex: none; gap: 4px; }

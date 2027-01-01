@@ -1,4 +1,4 @@
-// Purpose: take song files dropped on the page, or picked with a button where nothing can be dropped. LLM-built.
+// Purpose: take song files dropped on the page, one batch after another. LLM-built.
 
 type Host = {
 	/** File endings the server takes, with commas between. Empty when it takes none. */
@@ -7,8 +7,9 @@ type Host = {
 	refuse(why: string): void;
 };
 
+/** Gives back what takes files that were picked another way. */
 export function installDrops({ accepts, send, refuse }: Host) {
-	const cover = document.querySelector<HTMLElement>("#drop")!, add = document.querySelector<HTMLElement>("#add")!, input = document.querySelector<HTMLInputElement>("#file")!;
+	const cover = document.querySelector<HTMLElement>("#drop")!;
 	let busy = Promise.resolve();
 	const take = (files: File[]) => {
 		if (files.length) busy = busy.then(() => send(files));
@@ -31,10 +32,5 @@ export function installDrops({ accepts, send, refuse }: Host) {
 		if (accepts) take([...event.dataTransfer!.files]);
 		else refuse("This viewer takes no files. Start it with --drops <folder>.");
 	});
-	add.hidden = !accepts;
-	add.addEventListener("click", () => input.click());
-	input.addEventListener("change", () => {
-		take([...input.files!]);
-		input.value = "";
-	});
+	return take;
 }

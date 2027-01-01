@@ -1,22 +1,24 @@
 // Purpose: check where nodes land on the canvas, what the camera shows, and how a saved arrangement is read. LLM-built.
 
 import { expect, test } from "bun:test";
-import { BAR_HEIGHT, bounds, fill, frame, inside, MAX_SCALE, MIN_SCALE, NODES, readSaved, resize, tidy, zoomAt } from "./node-view.ts";
+import { BAR_HEIGHT, bounds, fill, frame, inside, MAX_SCALE, MIN_SCALE, type Place, readSaved, resize, tidy, zoomAt } from "./node-view.ts";
 
+const least = { width: 240, height: 120 };
+const places = (rows: number): Place[] => [{ id: "songs", slot: "side", least: { width: 160, height: 120 } }, { id: "song", slot: "top", least, rows }, { id: "notes", slot: "main", least }, { id: "spectrum", slot: "end", least }];
 const VIEWS = [[900, 500], [1280, 600], [1920, 960], [2560, 1300], [3440, 1300], [1200, 1800]].map(([width, height]) => ({ width: width!, height: height! }));
 
 test("tidy shows every node at full size, without overlaps", () => {
 	for (const view of VIEWS) for (const tracks of [1, 12, 80]) {
-		const { boxes, camera } = tidy(view, tracks);
+		const { boxes, camera } = tidy(view, places(tracks));
 		expect(camera.scale).toBe(1);
-		for (const a of NODES) {
-			expect(inside(boxes[a], camera, view)).toBe(true);
-			for (const b of NODES) {
-				const [p, q] = [boxes[a], boxes[b]];
+		for (const a of Object.keys(boxes)) {
+			expect(inside(boxes[a]!, camera, view)).toBe(true);
+			for (const b of Object.keys(boxes)) {
+				const [p, q] = [boxes[a]!, boxes[b]!];
 				if (a !== b) expect(p.x + p.width < q.x || q.x + q.width < p.x || p.y + p.height < q.y - BAR_HEIGHT || q.y + q.height < p.y - BAR_HEIGHT).toBe(true);
 			}
 		}
-		expect(boxes.notes.height).toBeGreaterThan(boxes.song.height);
+		expect(boxes.notes!.height).toBeGreaterThan(boxes.song!.height);
 		const all = bounds(Object.values(boxes));
 		expect([all.width, all.height + BAR_HEIGHT]).toEqual([view.width - 32, view.height - 32]);
 	}
@@ -49,7 +51,25 @@ test("a resize leaves the other sides alone and stops at the least size", () => 
 });
 
 test("a broken save is the same as none", () => {
-	const saved = tidy(VIEWS[1]!, 5);
-	expect(readSaved(JSON.stringify(saved))).toEqual(saved);
-	for (const text of [null, "", "{}", "5", JSON.stringify({ ...saved, boxes: { ...saved.boxes, notes: { x: 1 } } }), JSON.stringify({ boxes: saved.boxes })]) expect(readSaved(text)).toBeUndefined();
+	const saved = tidy(VIEWS[1]!, places(5));
+	expect(readSaved(JSON.stringify(saved), places(5))).toEqual(saved);
+	for (const text of [null, "", "{}", "5", JSON.stringify({ ...saved, boxes: { ...saved.boxes, notes: { x: 1 } } }), JSON.stringify({ boxes: saved.boxes })]) expect(readSaved(text, places(5))).toBeUndefined();
+});
+
+test("any set of nodes fits, and a new one joins a saved arrangement", () => {
+	const all = [...places(4), { id: "mixer", slot: "main" as const, least }, { id: "loops", slot: "side" as const, least }];
+	for (let mask = 1; mask < 2 ** all.length; mask++) {
+		const some = all.filter((_, i) => mask & (1 << i));
+		for (const view of VIEWS) {
+			const { boxes, camera } = tidy(view, some), list = Object.values(boxes);
+			expect(list).toHaveLength(some.length);
+			for (const [i, p] of list.entries()) {
+				expect(inside(p, camera, view)).toBe(true);
+				for (const q of list.slice(i + 1)) expect(p.x + p.width < q.x || q.x + q.width < p.x || p.y + p.height < q.y - BAR_HEIGHT || q.y + q.height < p.y - BAR_HEIGHT).toBe(true);
+			}
+		}
+	}
+	const saved = tidy(VIEWS[1]!, places(5)), next = readSaved(JSON.stringify(saved), all)!;
+	expect(next.boxes).toMatchObject(saved.boxes);
+	expect(next.boxes.mixer!.x).toBeGreaterThan(bounds(Object.values(saved.boxes)).width);
 });

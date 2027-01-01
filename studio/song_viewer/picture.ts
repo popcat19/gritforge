@@ -3,14 +3,31 @@
 import { getLocation, parse } from "@bgotink/kdl";
 import { PPQ } from "../../src/kernel.ts";
 import { findVoiceModule } from "../../src/modules/registry.ts";
-import { type Project, type ProjectTrack } from "../../src/project.ts";
+import type { Note, Point, Vibrato } from "../../src/pattern.ts";
+import type { Project, ProjectTrack } from "../../src/project.ts";
 
 /** Songs do not store a meter yet, so every bar is drawn as 4 beats. */
 export const BAR = 4 * PPQ;
 
 export type Block = { name: string; at: number; length: number; line?: number };
+/** How the pitch moves inside a note, in ticks from its start and semitones from its pitch. */
+export type Moves = { bend?: Point[]; vibrato?: Vibrato[] };
 /** `block` is the place in its track's blocks. */
-export type PictureNote = [start: number, length: number, pitch: number, block: number];
+export type PictureNote = [start: number, length: number, pitch: number, block: number, moves?: Moves];
+
+/** Semitones away from its pitch, `at` ticks into a note. Without the swing of a vibrato. */
+export function bentBy({ bend = [] }: Moves, at: number): number {
+	let last: Point = { at: 0, to: 0 };
+	for (const point of bend) {
+		if (point.at > at) return last.to + ((point.to - last.to) * (at - last.at)) / (point.at - last.at);
+		last = point;
+	}
+	return last.to;
+}
+function movesOf({ bend, vibrato }: Note): [] | [Moves] {
+	const bends = bend?.some((p) => p.to), swings = vibrato?.some((v) => v.hz && v.depth);
+	return bends || swings ? [{ ...(bends && { bend }), ...(swings && { vibrato }) }] : [];
+}
 /** Tracks of one `kind` mean the same thing by a pitch, so their notes can be compared. */
 export type PictureTrack = { name: string; sound: string; kind: string; silent: boolean; inline?: true; line?: number; blocks: Block[]; notes: PictureNote[] };
 /** `clips` are the names a track can place. An `inline` track holds its own notes and places none. */
@@ -40,6 +57,13 @@ export function notesBetween(notes: PictureNote[], from: number, to: number): [f
 	return [firstFrom(from - most), firstFrom(to)];
 }
 
+/** The place of the last note that sounds at `tick`, or -1. */
+export function noteAt(notes: PictureNote[], tick: number): number {
+	const [first, end] = notesBetween(notes, tick, tick + 1);
+	for (let i = end - 1; i >= first; i--) if (tick < notes[i]![0] + notes[i]![1]) return i;
+	return -1;
+}
+
 /** `text` is the KDL that `project` was read from. */
 export function makePicture(project: Project, text: string): Picture {
 	const nodes = parse(text, { storeLocations: true }).findNodesByName("track");
@@ -56,7 +80,7 @@ export function makePicture(project: Project, text: string): Picture {
 			}),
 		);
 		const patterns = track.placements?.map(({ clip, at }) => ({ at, ...project.clips![clip]! })) ?? [{ at: 0, ...track.pattern! }];
-		const notes = patterns.flatMap(({ at, notes }, j) => notes.map((n): PictureNote => [at + n.start, n.length, n.pitch, j]));
+		const notes = patterns.flatMap(({ at, notes }, j) => notes.map((n): PictureNote => [at + n.start, n.length, n.pitch, j, ...movesOf(n)]));
 		return {
 			name: track.name ?? `${moduleId} ${i + 1}`,
 			sound: moduleId,

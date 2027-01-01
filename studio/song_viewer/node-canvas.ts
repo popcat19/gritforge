@@ -1,8 +1,8 @@
 // Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas. Ported from JukeBox-Exp's node canvas. LLM-built.
 
-import { type Boxes, bounds, type Camera, fill, frame, inside, leastSize, type NodeId, NODES, readSaved, resize, type Sides, tidy, zoomAt } from "./node-view.ts";
+import { type Boxes, bounds, type Camera, fill, frame, inside, type Place, readSaved, resize, type Sides, tidy, zoomAt } from "./node-view.ts";
 
-const STORED = "nodes";
+const STORED = "nodes", FOCUSED = "focused";
 const GRID = 8;
 /** How far along an edge a corner reaches, in screen pixels. */
 const CORNER = 28;
@@ -11,12 +11,11 @@ const REST_MS = 120;
 
 type Host = {
 	stage: HTMLElement;
-	sections: Record<NodeId, HTMLElement>;
-	titles: Record<NodeId, string>;
-	/** How many tracks the song has, which is how tall Song wants to be. */
-	tracks(): number;
+	sections: Record<string, HTMLElement>;
+	titles: Record<string, string>;
+	places(): Place[];
 	/** A node was pressed. */
-	pick(id: NodeId): void;
+	pick(id: string): void;
 	/** Panels have a new size or scale. */
 	draw(): void;
 };
@@ -26,15 +25,15 @@ type Drag = { cursor: string; move(dx: number, dy: number): void; end?(): void }
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 const cursorOf = ({ x, y }: Sides) => (!x ? "ns-resize" : !y ? "ew-resize" : x === y ? "nwse-resize" : "nesw-resize");
 
-export function installNodes({ stage, sections, titles, tracks, pick, draw }: Host) {
-	const saved = readSaved(localStorage.getItem(STORED));
+export function installNodes({ stage, sections, titles, places, pick, draw }: Host) {
+	const NODES = Object.keys(sections), saved = readSaved(localStorage.getItem(STORED), places());
 	let on = false;
 	/** Untouched nodes are arranged again when the window or the song changes. */
 	let untouched = !saved;
-	let { boxes, camera } = saved ?? tidy({ width: 1280, height: 640 }, 1);
-	let focused: NodeId | undefined, before: { boxes: Boxes; camera: Camera } | undefined;
-	const focusScales: Partial<Record<NodeId, number>> = {};
-	let current: NodeId = "song", order = 0, resting = 0, saving = 0, altUsed = false;
+	let { boxes, camera } = saved ?? tidy({ width: 1280, height: 640 }, places());
+	let focused: string | undefined, before: { boxes: Boxes; camera: Camera } | undefined;
+	const focusScales: Record<string, number> = {};
+	let current = NODES[0]!, order = 0, resting = 0, saving = 0, altUsed = false;
 	let drag: Drag | undefined;
 	const pointers = new Map<number, Point>();
 
@@ -52,8 +51,8 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 	const goTo = Object.fromEntries(NODES.map((id) => [id, press(titles[id], `Go to ${titles[id]}`, () => {
 		pick(id);
 		if (focused) focus(id);
-		else look(frame(boxes[id], view(), 2));
-	})])) as Record<NodeId, HTMLButtonElement>;
+		else look(frame(boxes[id]!, view(), 2));
+	})])) as Record<string, HTMLButtonElement>;
 	press("All", "Show every node (O)", () => all());
 	const centre = (factor: number) => zoomBy(factor, view().width / 2, view().height / 2);
 	press("−", "Zoom the canvas out", () => centre(1 / 1.25)).ariaLabel = "Zoom the canvas out";
@@ -65,8 +64,8 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 	stage.prepend(dots);
 	stage.append(dock);
 	for (const id of NODES) {
-		sections[id].querySelector("header")!.title = "Drag to move. Double-click to go there.\nAlt+drag anywhere on a node moves it, Alt+right-drag resizes it.";
-		sections[id].append(make("div", "node-edge"), Object.assign(make("div", "node-corner"), { title: "Drag to resize" }));
+		sections[id]!.querySelector("header")!.title = "Drag to move. Double-click to go there.\nAlt+drag anywhere on a node moves it, Alt+right-drag resizes it.";
+		sections[id]!.append(make("div", "node-edge"), Object.assign(make("div", "node-corner"), { title: "Drag to resize" }));
 	}
 
 	const view = () => ({ width: stage.clientWidth, height: Math.max(1, dock.offsetTop) });
@@ -77,12 +76,12 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 		stage.style.setProperty("--keep", String(keep));
 		stage.style.setProperty("--unit", `${1 / scale}px`);
 		for (const id of NODES) {
-			const box = boxes[id], { style } = sections[id];
+			const box = boxes[id]!, { style } = sections[id]!;
 			style.transform = `translate(${Math.round((box.x - x) * scale)}px, ${Math.round((box.y - y) * scale)}px) scale(${scale})`;
 			style.width = `${box.width}px`;
 			style.height = `${box.height}px`;
-			sections[id].toggleAttribute("data-away", !!focused && id !== focused);
-			goTo[id].ariaPressed = String(id === current);
+			sections[id]!.toggleAttribute("data-away", !!focused && id !== focused);
+			goTo[id]!.ariaPressed = String(id === current);
 		}
 		const size = 32 * scale * (scale < 0.5 ? 2 : 1), shift = (at: number) => (((-at * scale) % size) + size) % size;
 		dots.style.backgroundSize = `${size}px ${size}px`;
@@ -111,13 +110,15 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 	}
 	function arrange() {
 		focus(undefined);
-		({ boxes, camera } = tidy(view(), tracks()));
+		({ boxes, camera } = tidy(view(), places()));
 		untouched = true;
 		changed();
 		draw();
 	}
-	function focus(id: NodeId | undefined) {
+	function focus(id: string | undefined) {
 		if (id === focused || !on) return;
+		if (id) localStorage.setItem(FOCUSED, id);
+		else localStorage.removeItem(FOCUSED);
 		if (!focused) before = { boxes: structuredClone(boxes), camera };
 		focused = id;
 		if (id) refill(id);
@@ -125,12 +126,12 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 			({ boxes, camera } = before);
 			before = undefined;
 			// The window may have changed size meanwhile.
-			if (untouched) ({ boxes, camera } = tidy(view(), tracks()));
+			if (untouched) ({ boxes, camera } = tidy(view(), places()));
 		}
 		changed();
 		draw();
 	}
-	function refill(id: NodeId) {
+	function refill(id: string) {
 		const { box, camera: next } = fill(view(), focusScales[id] ?? 1);
 		boxes[id] = box;
 		camera = next;
@@ -146,20 +147,20 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 		focus(undefined);
 		look(frame(bounds(Object.values(boxes)), view(), 1));
 	}
-	function select(id: NodeId) {
-		if (id !== current || !order) sections[id].style.zIndex = String(++order);
+	function select(id: string) {
+		if (id !== current || !order) sections[id]!.style.zIndex = String(++order);
 		current = id;
 		place();
 	}
 
-	const nodeOf = (target: EventTarget | null) => NODES.find((id) => target instanceof Node && sections[id].contains(target));
+	const nodeOf = (target: EventTarget | null) => NODES.find((id) => target instanceof Node && sections[id]!.contains(target));
 	const at = (event: MouseEvent): Point => {
 		const { left, top } = stage.getBoundingClientRect();
 		return { x: event.clientX - left, y: event.clientY - top };
 	};
 	/** The sides within reach of a press, or with `nearest` those of the closest corner. */
-	function sidesAt(id: NodeId, event: MouseEvent, nearest: boolean): Sides {
-		const { left, right, top, bottom } = sections[id].getBoundingClientRect(), bar = sections[id].querySelector("header")!.getBoundingClientRect().height;
+	function sidesAt(id: string, event: MouseEvent, nearest: boolean): Sides {
+		const { left, right, top, bottom } = sections[id]!.getBoundingClientRect(), bar = sections[id]!.querySelector("header")!.getBoundingClientRect().height;
 		const side = (p: number, from: number, to: number) => {
 			if (nearest) return p < (from + to) / 2 ? -1 : 1;
 			const reach = Math.min(CORNER, (to - from) / 3);
@@ -167,18 +168,20 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 		};
 		return { x: side(event.clientX, left, right), y: side(event.clientY, top - bar, bottom) };
 	}
-	const moving = (id: NodeId): Drag => ({
+	const moving = (id: string): Drag => ({
 		cursor: "grabbing",
 		move: (dx, dy) => {
-			boxes[id] = { ...boxes[id], x: boxes[id].x + dx, y: boxes[id].y + dy };
+			const box = boxes[id]!;
+			boxes[id] = { ...box, x: box.x + dx, y: box.y + dy };
 			untouched = false;
 		},
 		end: () => {
-			boxes[id] = { ...boxes[id], x: snap(boxes[id].x), y: snap(boxes[id].y) };
+			const box = boxes[id]!;
+			boxes[id] = { ...box, x: snap(box.x), y: snap(box.y) };
 		},
 	});
-	function resizing(id: NodeId, sides: Sides): Drag {
-		const from = boxes[id], least = leastSize(id);
+	function resizing(id: string, sides: Sides): Drag {
+		const from = boxes[id]!, { least } = places().find((p) => p.id === id)!;
 		let x = 0, y = 0;
 		return {
 			cursor: cursorOf(sides),
@@ -190,7 +193,7 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 				draw();
 			},
 			end: () => {
-				if (x || y) boxes[id] = resize(from, sides, sides.x * (snap(boxes[id].width) - from.width), sides.y * (snap(boxes[id].height) - from.height), least);
+				if (x || y) boxes[id] = resize(from, sides, sides.x * (snap(boxes[id]!.width) - from.width), sides.y * (snap(boxes[id]!.height) - from.height), least);
 				draw();
 			},
 		};
@@ -198,7 +201,7 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 	const panning: Drag = { cursor: "grabbing", move: (dx, dy) => look({ ...camera, x: camera.x - dx, y: camera.y - dy }) };
 
 	/** What a press starts. Nothing leaves it to the panel. */
-	function dragFor(event: PointerEvent, id: NodeId | undefined): Drag | undefined {
+	function dragFor(event: PointerEvent, id: string | undefined): Drag | undefined {
 		const target = event.target as Element;
 		if (focused) return undefined;
 		if (event.button === 1) return panning;
@@ -263,13 +266,13 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 		const bar = on && document.elementFromPoint(event.clientX, event.clientY)?.closest("header"), id = bar && nodeOf(bar);
 		if (!id) return;
 		if (focused) focus(undefined);
-		else look(frame(boxes[id], view(), 2));
+		else look(frame(boxes[id]!, view(), 2));
 	});
 	stage.addEventListener("wheel", (event) => {
 		if (!on) return;
 		const target = event.target as Element, canvasZoom = (event.ctrlKey || event.metaKey) && !event.shiftKey;
 		// Panels use the plain wheel themselves.
-		if (!canvasZoom && target.closest(".stage, #edit, .node-dock")) return;
+		if (!canvasZoom && target.closest(".stage, .node-bar, .node-dock")) return;
 		event.preventDefault();
 		event.stopPropagation();
 		if (focused && !canvasZoom) return;
@@ -300,21 +303,28 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 		},
 		set(next: boolean) {
 			if (next === on) return;
+			const kept = next ? localStorage.getItem(FOCUSED) : focused;
 			if (!next) focus(undefined);
 			on = next;
 			stage.toggleAttribute("data-canvas", on);
 			if (on) {
 				stage.scrollLeft = 0;
 				this.resized();
-			} else for (const id of NODES) for (const name of ["transform", "width", "height", "z-index"]) sections[id].style.removeProperty(name);
+				if (kept && NODES.includes(kept)) {
+					pick(kept);
+					focus(kept);
+				}
+			} else for (const id of NODES) for (const name of ["transform", "width", "height", "z-index"]) sections[id]!.style.removeProperty(name);
+			// Another layout only hides the focus.
+			if (!next && kept) localStorage.setItem(FOCUSED, kept);
 			draw();
 		},
 		select,
 		/** Goes to a node only when it is not whole in view already. */
-		show(id: NodeId) {
+		show(id: string) {
 			select(id);
 			if (focused) focus(id);
-			else if (!inside(boxes[id], camera, view())) look(frame(boxes[id], view(), 1));
+			else if (!inside(boxes[id]!, camera, view())) look(frame(boxes[id]!, view(), 1));
 		},
 		all,
 		arrange,
@@ -323,7 +333,7 @@ export function installNodes({ stage, sections, titles, tracks, pick, draw }: Ho
 		resized() {
 			if (!on) return;
 			if (focused) refill(focused);
-			else if (untouched) ({ boxes, camera } = tidy(view(), tracks()));
+			else if (untouched) ({ boxes, camera } = tidy(view(), places()));
 			place();
 			draw();
 		},

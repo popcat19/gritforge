@@ -158,22 +158,45 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/spectrum-parts.ts`: Purpose: fetch only the parts of a song's spectrum that are in view.
 - `studio/song_viewer/picture.ts`: Purpose: turn a song into the blocks, notes and line numbers the viewer draws.
 - `studio/song_viewer/loudness.ts`: Purpose: measure how loud each third of a semitone is through a song.
-- `studio/song_viewer/heat.ts`: Purpose: turn loudness into hot colours on the PMD OKLCH ruler.
 - `studio/song_viewer/picture.test.ts`: Purpose: check blocks, notes, line numbers and spectrum bands.
 - `studio/song_viewer/index.html`: Purpose: panels and bar of the song viewer.
 - `studio/song_viewer/viewer.css`: Purpose: lay the viewer out as a strip that stops on one full panel at a time, or as nodes on a canvas.
-- `studio/song_viewer/viewer.ts`: Purpose: move through a song's panels and play it. Clips and notes can be edited when the server allows it.
+- `studio/song_viewer/viewer.ts`: Purpose: hold the open song, play it, save its edits, and give every node in nodes/ what it asks for.
+- `studio/song_viewer/node_kit/button.ts`: Purpose: make a button of the page's look.
+- `studio/song_viewer/node_kit/draft-note.test.ts`: Purpose: check that a note edit shows everywhere its clip plays.
+- `studio/song_viewer/node_kit/draft-note.ts`: Purpose: show a note edit in a picture of the song before the server has saved it.
+- `studio/song_viewer/node_kit/gestures.ts`: Purpose: turn fingers, mouse and wheel on a panel into taps, scrolling, zooming and scrubbing.
+- `studio/song_viewer/node_kit/heat.ts`: Purpose: turn loudness into hot colours, from the panel's own dark to near white.
+- `studio/song_viewer/node_kit/loudness-paint.ts`: Purpose: paint how loud each pitch is along a stretch of a song, in any set of colours.
+- `studio/song_viewer/node_kit/node.ts`: Purpose: the contract between the page and a node. A node is one folder in nodes/, and knows nothing of the page or of other nodes beyond this.
+- `studio/song_viewer/node_kit/paint.ts`: Purpose: what nodes share when they draw a stretch of a song: colours, bar numbers, pitches and piano keys.
+- `studio/song_viewer/node_kit/scroll-bars.ts`: Purpose: show and drag which part of a panel is in view, with the place in the song marked like in JukeBox.
+- `studio/song_viewer/node_kit/timeline.css`: Purpose: Lay out a stage with a canvas, its scroll bars and the place in the song.
+- `studio/song_viewer/node_kit/timeline.ts`: Purpose: a stage that shows a stretch of the song on a canvas, with scrolling, zooming, scroll bars and the place in the song.
+- `studio/song_viewer/nodes/notes/bend-shape.test.ts`: Purpose: check that the drawn line of a note follows its bends, jumps and vibrato.
+- `studio/song_viewer/nodes/notes/bend-shape.ts`: Purpose: the line a note's pitch follows through its bends and vibrato.
+- `studio/song_viewer/nodes/notes/draw.ts`: Purpose: draw the notes of one track on a piano roll, with other tracks and the sound behind them.
+- `studio/song_viewer/nodes/notes/node.ts`: Purpose: the Notes node, a piano roll that shows, draws and plays the notes of one track.
+- `studio/song_viewer/nodes/notes/note-drag.test.ts`: Purpose: check which note a click or drag makes.
+- `studio/song_viewer/nodes/notes/note-drag.ts`: Purpose: work out which note a click or drag makes, after JukeBox-Exp's piano roll.
+- `studio/song_viewer/nodes/notes/note-tool.ts`: Purpose: draw, move, resize and remove notes with a mouse or finger in the Notes panel.
+- `studio/song_viewer/nodes/notes/notes.css`: Purpose: Place the buttons of the Notes node.
+- `studio/song_viewer/nodes/registry.test.ts`: Purpose: check that nodes stay portable: a folder each, no reach into the page or into other nodes.
+- `studio/song_viewer/nodes/registry.ts`: Purpose: the nodes on the page, in the order keys move through them. Add a folder here and its node is on the canvas.
+- `studio/song_viewer/nodes/song/draw.ts`: Purpose: draw every track of a song as rows of clips with their notes.
+- `studio/song_viewer/nodes/song/node.ts`: Purpose: the Song node, which shows every track and moves, copies, adds and deletes clips.
+- `studio/song_viewer/nodes/song/song.css`: Purpose: Lay out the clip controls of the Song node.
+- `studio/song_viewer/nodes/songs/node.ts`: Purpose: the Songs node, which lists the songs and opens one.
+- `studio/song_viewer/nodes/songs/songs.css`: Purpose: Lay out the list of songs.
+- `studio/song_viewer/nodes/spectrum/draw.ts`: Purpose: draw how loud each pitch is through a song, and at one moment as bars.
+- `studio/song_viewer/nodes/spectrum/node.ts`: Purpose: the Spectrum node, which shows how loud each pitch is through the song.
 - `studio/song_viewer/node-view.ts`: Purpose: where the viewer's nodes sit on their canvas, and what a camera shows of them.
 - `studio/song_viewer/node-view.test.ts`: Purpose: check where nodes land, what the camera shows, and how a saved arrangement is read.
 - `studio/song_viewer/node-canvas.ts`: Purpose: let the viewer's panels be moved, resized, zoomed and focused as nodes on one canvas.
 - `studio/song_viewer/file-drop.ts`: Purpose: take song files dropped on the page, or picked with a button.
 - `studio/song_viewer/drop-folder.ts`: Purpose: save a dropped song or sound bank, converted to what the engine reads, without replacing anything.
 - `studio/song_viewer/drop-folder.test.ts`: Purpose: check that dropped files become songs in their own folder, and nothing else is written.
-- `studio/song_viewer/draw.ts`: Purpose: draw the song, note and spectrum panels on canvases.
 - `studio/song_viewer/input.ts`: Purpose: turn keys and gamepad buttons into the same named commands.
-- `studio/song_viewer/note-tool.ts`: Purpose: draw, move, resize and remove notes with a mouse or finger in the Notes panel.
-- `studio/song_viewer/note-drag.ts`: Purpose: work out which note a click or drag makes, after JukeBox-Exp's piano roll.
-- `studio/song_viewer/note-drag.test.ts`: Purpose: check which note a click or drag makes, and that an edit shows everywhere its clip plays.
 - `studio/song_viewer/player.ts`: Purpose: play a song's sound, and on pause stop it and let a reverb of its last moments ring on.
 - `studio/song_viewer/song-stream.ts`: Purpose: play a song second by second while the rest is still being made.
 - `studio/song_viewer/start-worker.ts`: Purpose: make one second of a song at a time, so it is heard long before the whole song is made.
@@ -182,8 +205,6 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/keys-list.ts`: Purpose: show every key and mouse action in one list.
 - `studio/song_viewer/steady-clock.ts`: Purpose: turn the browser's uneven song time into one that moves evenly from frame to frame.
 - `studio/song_viewer/steady-clock.test.ts`: Purpose: check that uneven song time is evened out, and that jumps and stalls still show.
-- `studio/song_viewer/scroll-bars.ts`: Purpose: show and drag which part of a panel is in view, with the place in the song marked.
-- `studio/song_viewer/gestures.ts`: Purpose: turn fingers, mouse and wheel on a panel into taps, scrolling, zooming and scrubbing.
 - `studio/song_viewer/viewer-browser.ts`: Purpose: use the viewer by keyboard, simulated gamepad and touch in Chromium.
 - `studio/modules-spec.md`: Purpose: Penpot-compatible component contract mapping ParamSpec to controls.
 - `studio/modules.json`: Purpose: generated voice module manifest consumed by the Penpot plugin.

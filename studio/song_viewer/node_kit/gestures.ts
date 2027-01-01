@@ -15,7 +15,7 @@ export type Gestures = {
 	drop?(done: boolean): void;
 	pan(dx: number, dy: number): void;
 	/** A wheel, which has only one direction on most mice. */
-	scroll(dx: number, dy: number): void;
+	scroll(dx: number, dy: number, x: number, y: number): void;
 	/** Factors above 1 zoom in. The song under `x, y` stays there. */
 	zoom(across: number, down: number, x: number, y: number): void;
 };
@@ -134,6 +134,6 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		if (event.ctrlKey || event.metaKey) on.zoom(factor, 1, x, y);
 		else if (event.altKey) on.zoom(1, factor, x, y);
 		else if (event.shiftKey) on.pan(-(dx || dy), 0);
-		else on.scroll(-dx, -dy);
+		else on.scroll(-dx, -dy, x, y);
 	}, { passive: false });
 }

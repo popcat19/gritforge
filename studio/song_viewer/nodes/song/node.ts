@@ -1,0 +1,178 @@
+// Purpose: the Song node, which shows every track and moves, copies, adds and deletes clips. LLM-built.
+
+import { button } from "../../node_kit/button.ts";
+import type { NodeModule } from "../../node_kit/node.ts";
+import { barBeat } from "../../node_kit/paint.ts";
+import { createTimeline } from "../../node_kit/timeline.ts";
+import { BAR, type Picture } from "../../picture.ts";
+import { drawSong, forgetSong, rowHeight, songArea } from "./draw.ts";
+import "./song.css";
+
+/** Whole bars, so a clip that starts between bars stays as far off as it was. */
+const moved = (at: number, by: number) => {
+	const next = at + Math.round(by / BAR) * BAR;
+	return next < 0 ? at % BAR : next;
+};
+
+export const song: NodeModule = {
+	id: "song",
+	title: "Song",
+	slot: "top",
+	least: { width: 240, height: 120 },
+	enter: "notes",
+	keys: {
+		title: "Edit clips",
+		rows: [
+			{ keys: ", .", does: "Move a bar earlier or later", on: { ",": "earlier", ".": "later" } },
+			{ keys: "D", does: "Copy", on: { d: "copy" } },
+			{ keys: "Delete", does: "Delete", on: { Delete: "delete", Backspace: "delete" } },
+		],
+	},
+	mount(host) {
+		const state = host.song, { far, near } = host;
+		const current = () => state.picture.tracks[state.track];
+		/** How far a clip has been pulled, in ticks. It counts only in the picture it was pulled in, since the next one has it moved. */
+		let pull: { picture: Picture; by: number } | undefined;
+		const pulled = () => (pull?.picture === state.picture ? pull.by : 0);
+
+		/** The chosen clip, or the one at the place, so keys work without tapping. */
+		function editable(): number {
+			const track = current(), { chosen, tick } = state;
+			if (!state.edits || state.saving || !track || track.inline) return -1;
+			return chosen.block >= 0 ? chosen.block : chosen.spot >= 0 ? -1 : track.blocks.findLastIndex((b) => tick >= b.at && tick < b.at + b.length);
+		}
+		function move(by: number) {
+			const place = editable(), block = current()?.blocks[place];
+			const done = () => {
+				pull = undefined;
+				host.redraw();
+			};
+			if (!block || moved(block.at, by) === block.at) return done();
+			host.save({ kind: "move", track: state.track, place, at: moved(block.at, by) }).finally(done);
+		}
+		/** Into the first gap after the clip, since two on top of each other look like one. */
+		function copy() {
+			const place = editable(), blocks = current()?.blocks ?? [], block = blocks[place];
+			if (!block) return;
+			let at = block.at + block.length;
+			for (const b of blocks.toSorted((a, b) => a.at - b.at)) if (b.at < at + block.length && at < b.at + b.length) at = b.at + b.length;
+			host.save({ kind: "copy", track: state.track, place, at });
+		}
+		function remove() {
+			const place = editable();
+			if (place >= 0) host.save({ kind: "delete", track: state.track, place });
+		}
+		/** The song as it would be if the finger let go now. */
+		function withPull(): Picture {
+			const { picture, chosen, track } = state, by = pulled(), shown = current(), block = shown?.blocks[chosen.block];
+			if (!by || !shown || !block) return picture;
+			const notes = shown.notes.map((n): typeof n => (n[3] === chosen.block ? [n[0] + by, n[1], n[2], n[3]] : n));
+			const blocks = shown.blocks.with(chosen.block, { ...block, at: block.at + by });
+			return { ...picture, tracks: picture.tracks.with(track, { ...shown, blocks, notes: notes.sort((a, b) => a[0] - b[0]) }) };
+		}
+
+		const rowAt = (y: number) => Math.floor(timeline.rowAt(y) * state.picture.tracks.length);
+		const timeline = createTimeline(host, {
+			span: far,
+			area: songArea,
+			rows(height, room) {
+				const tracks = Math.max(1, state.picture.tracks.length), usual = tracks * rowHeight(tracks, height);
+				return { usual, most: Math.max(160 * tracks, 2 * room) / usual };
+			},
+			paint: (canvas, down) => drawSong(canvas, withPull(), far, state.track, down, state.chosen.block, state.chosen.spot),
+			picked: () => timeline.reveal(state.track, Math.max(1, state.picture.tracks.length)),
+			tap(x, y) {
+				const row = rowAt(y), track = state.picture.tracks[row];
+				if (!track) return;
+				host.pickTrack(row);
+				const at = timeline.tickAt(x), named = x < timeline.area().left;
+				const block = named ? -1 : track.blocks.findLastIndex((b) => at >= b.at && at < b.at + b.length);
+				const empty = !named && block < 0 && !!state.edits && !track.inline;
+				host.choose({ block, note: -1, spot: empty ? Math.floor(at / BAR) * BAR : -1 });
+				// Show the notes of the clip without moving the sound.
+				if (block >= 0) near.from = track.blocks[block]!.at;
+				host.hold(near);
+			},
+			grab(x, y) {
+				const block = current()?.blocks[state.chosen.block], at = timeline.tickAt(x);
+				return !!block && editable() >= 0 && x >= timeline.area().left && rowAt(y) === state.track && at >= block.at && at < block.at + block.length;
+			},
+			drag(dx) {
+				const block = current()?.blocks[state.chosen.block];
+				// A save from elsewhere can take the clip away in the middle of a drag.
+				if (block) pull = { picture: state.picture, by: moved(block.at, dx * timeline.ticksPerPixel()) - block.at };
+				host.redraw();
+			},
+			drop(done) {
+				// The clip stays where it was dropped until the save is back.
+				if (done && pulled()) return move(pulled());
+				pull = undefined;
+				host.redraw();
+			},
+		});
+
+		const bar = document.createElement("div"), hint = document.createElement("p"), adder = document.createElement("select"), history = document.createElement("div");
+		bar.className = "song-edit";
+		bar.role = "group";
+		bar.ariaLabel = "Edit clips";
+		history.className = "song-history";
+		adder.className = "button";
+		adder.ariaLabel = "Add clip";
+		adder.addEventListener("change", () => {
+			const clip = adder.value, at = state.chosen.spot;
+			adder.selectedIndex = 0;
+			if (clip && at >= 0) host.save({ kind: "add", track: state.track, clip, at });
+		});
+		const make = (text: string, name: string, command: string, key: string) => button(text, () => host.run(command), name, `${name} (${key})`);
+		const clipButtons = [make("←", "Move earlier", "earlier", ","), make("→", "Move later", "later", "."), make("Copy", "Copy clip", "copy", "D"), make("Delete", "Delete clip", "delete", "Delete")];
+		const undo = make("↶", "Undo", "undo", "Ctrl+Z"), redo = make("↷", "Redo", "redo", "Ctrl+Y");
+		history.append(undo, redo);
+		bar.append(hint, adder, history, ...clipButtons);
+		function showEdits() {
+			const { edits, saving, chosen, picture } = state;
+			bar.hidden = history.hidden = !edits;
+			if (!edits) return;
+			const inline = current()?.inline, block = chosen.block >= 0 && !inline, adding = chosen.spot >= 0 && !inline;
+			for (const made of clipButtons) made.hidden = !block;
+			// While saving, the count is about to change, so the press waits for it.
+			undo.disabled = !saving && edits.undo === 0;
+			redo.disabled = !saving && edits.redo === 0;
+			adder.hidden = !adding;
+			adder.disabled = saving;
+			const options = ["Add clip", ...picture.clips];
+			if (adding && options.join("\n") !== [...adder.options].map((o) => o.text).join("\n")) adder.replaceChildren(...options.map((name, i) => new Option(name, i ? name : "")));
+			hint.hidden = block || adding;
+			const text = inline ? "This track has notes but no clips" : "Tap a clip or a gap";
+			if (hint.textContent !== text) hint.textContent = text;
+		}
+
+		const { stage, time, stick, step } = timeline;
+		return {
+			stage,
+			bar,
+			tools: [history],
+			time,
+			stick,
+			draw() {
+				timeline.draw();
+				showEdits();
+			},
+			commands: { ...timeline.commands, left: () => step(-1, BAR), right: () => step(1, BAR), open: host.next },
+			always: {
+				earlier: () => host.inTurn(() => move(-BAR)),
+				later: () => host.inTurn(() => move(BAR)),
+				copy: () => host.inTurn(copy),
+				delete: () => host.inTurn(remove),
+			},
+			rows: () => state.picture.tracks.length,
+			about: () => state.id,
+			says() {
+				const track = current(), block = track?.blocks[state.chosen.block];
+				if (block) return `${block.name || track!.name} at ${barBeat(block.at + pulled())}`;
+				return state.chosen.spot >= 0 ? `empty at ${barBeat(state.chosen.spot)}` : undefined;
+			},
+			hints: () => (state.edits ? [", . move", "D copy", "Del delete", "Ctrl Z undo"] : []),
+			forget: () => forgetSong(timeline.canvas),
+		};
+	},
+};

@@ -1,0 +1,9 @@
+/* Purpose: Place the buttons of the Notes node. LLM-built. */
+
+/* In the corner above the piano keys, where nothing else reacts to a tap. */
+.stage > .button.notes-ghosts { position: absolute; inset: 0 auto auto 0; width: 44px; padding: 0; }
+/* Narrower than the keys: browsers move a tap just beside a button onto it, and notes start where the keys end. */
+.button:is(.notes-glow, .notes-draw):not([hidden]) { display: grid; place-items: center; width: 28px; padding: 0; }
+.stage > .button.notes-glow { position: absolute; inset: 28px auto auto 0; }
+.stage > .button.notes-draw { position: absolute; inset: 56px auto auto 0; }
+:is(.notes-glow, .notes-draw) svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

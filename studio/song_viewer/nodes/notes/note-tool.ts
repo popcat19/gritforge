@@ -1,15 +1,18 @@
 // Purpose: draw, move, resize and remove notes with a mouse or finger in the Notes panel. LLM-built.
 
-import { PPQ } from "../../src/kernel.ts";
-import type { NoteEdit } from "../../src/note-edit.ts";
-import { sameTone, type Tone } from "../../src/tone.ts";
-import type { Pen } from "./draw.ts";
+import { PPQ } from "../../../../src/kernel.ts";
+import type { NoteEdit } from "../../../../src/note-edit.ts";
+import { sameTone, type Tone } from "../../../../src/tone.ts";
+import type { Setting } from "../../node_kit/node.ts";
 import { carried, clicked, drawn, resized, stepOf } from "./note-drag.ts";
-import type { Picture, PictureNote } from "./picture.ts";
+import type { Picture, PictureNote } from "../../picture.ts";
+import type { Pen } from "./draw.ts";
 
 type Host = {
 	canvas: HTMLElement;
 	button: HTMLElement;
+	/** On with a mouse. Fingers scroll with the same drags, so there it has to be asked for. */
+	on: Setting;
 	allowed(): boolean;
 	track(): { index: number; track: Picture["tracks"][number] | undefined; /** The clip chosen in Song, which wins where clips overlap. */ block: number };
 	/** The song tick and key at a point. Nothing outside the notes. */
@@ -33,15 +36,13 @@ const reach = (touch: boolean) => (touch ? 6 : 1);
 
 export function installNoteTool(host: Host) {
 	const { canvas, button } = host;
-	/** On with a mouse. Fingers scroll with the same drags, so there it has to be asked for. */
-	let on = (localStorage.getItem("draw") ?? (matchMedia("(pointer: coarse)").matches ? "off" : "on")) === "on";
 	/** What a drag is doing. `from` is missing while it draws a new note. */
 	let hand: Hand | undefined;
 	let hover: { x: number; y: number; fine: boolean } | undefined;
 	/** The length of the last note drawn or changed, which a click uses again. */
 	let usual = PPQ / 2;
 
-	const active = () => on && host.allowed();
+	const active = () => host.on.value && host.allowed();
 	const startOf = (place: number) => host.track().track?.blocks[place]?.at ?? 0;
 	const toneOf = ([start, length, pitch, block]: PictureNote): Tone => ({ start: start - startOf(block), length, pitch });
 	const tonesIn = (place: number) => host.track().track!.notes.filter((n) => n[3] === place).map(toneOf);
@@ -62,14 +63,13 @@ export function installNoteTool(host: Host) {
 	const edited = (place: number, from?: Tone, to?: Tone): NoteEdit => ({ kind: "note", track: host.track().index, place, from, to });
 
 	function set(next: boolean) {
-		on = next;
-		localStorage.setItem("draw", next ? "on" : "off");
+		host.on.value = next;
 		button.setAttribute("aria-pressed", String(next));
 		hover = undefined;
 		canvas.style.cursor = "";
 		host.draw();
 	}
-	set(on);
+	set(host.on.value);
 
 	canvas.addEventListener("pointermove", (event) => {
 		if (event.pointerType !== "mouse" || event.buttons || !active()) return;
@@ -89,7 +89,7 @@ export function installNoteTool(host: Host) {
 		get active() {
 			return active();
 		},
-		toggle: () => set(!on),
+		toggle: () => set(!host.on.value),
 		/** The change a drag would make if it ended now. */
 		get held() {
 			return hand?.edit;
@@ -108,8 +108,7 @@ export function installNoteTool(host: Host) {
 			if (added) {
 				host.sound(added.tone.pitch);
 				host.save(edited(added.place, undefined, added.tone));
-			}
-			else if (host.at(x, y) && !spotAt(x, y)) host.noClip();
+			} else if (host.at(x, y) && !spotAt(x, y)) host.noClip();
 		},
 		/** False leaves the drag to scrolling. */
 		grab(x: number, y: number, touch: boolean): boolean {

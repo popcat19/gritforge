@@ -43,7 +43,7 @@ async function fills(page: Page) {
 	await inView(page);
 	const { gaps, cut } = await page.evaluate(() => {
 		const box = (n: Element) => n.getBoundingClientRect(), now = document.querySelector("section[data-current]")!;
-		const cut = [...document.querySelectorAll("section .stage, section #edit")].filter((n) => {
+		const cut = [...document.querySelectorAll("section .stage, section .song-edit")].filter((n) => {
 			const { left, right, width } = box(n);
 			const whole = left >= -1 && right <= innerWidth + 1, away = left >= innerWidth - 1 || right <= 1;
 			return width > 0 && !whole && !away;
@@ -69,7 +69,7 @@ async function keyboard(page: Page) {
 	await page.keyboard.press("Enter");
 	await panelIs(page, "notes");
 	await inView(page);
-	const ghost = () => page.locator("#ghosts").getAttribute("aria-pressed");
+	const ghost = () => page.locator(".notes-ghosts").getAttribute("aria-pressed");
 	await page.keyboard.press("g");
 	assert.equal(await ghost(), "false");
 	await page.reload();
@@ -282,7 +282,7 @@ async function choosing(page: Page) {
 
 /** The third track of demo-fm4 plays the same bars as the fourth, and both are melodic. */
 async function ghosts(page: Page) {
-	const button = page.locator("#ghosts"), picture = () => page.locator("#notes canvas").evaluate((n) => (n as HTMLCanvasElement).toDataURL());
+	const button = page.locator(".notes-ghosts"), picture = () => page.locator("#notes canvas").evaluate((n) => (n as HTMLCanvasElement).toDataURL());
 	const settled = async () => {
 		await page.waitForTimeout(100);
 		return picture();
@@ -301,7 +301,7 @@ async function ghosts(page: Page) {
 
 /** The sound sits behind the notes, and hiding it shows the plain rows again. */
 async function glow(page: Page) {
-	const button = page.locator("#glow");
+	const button = page.locator(".notes-glow");
 	/** Share of the note area's pixels that are neither row colour nor grid. */
 	const lit = async () => {
 		await page.waitForTimeout(100);
@@ -374,7 +374,7 @@ const undoButton = (page: Page) => page.getByRole("button", { name: "Undo" });
 async function editing(page: Page) {
 	const text = readFileSync(file, "utf8");
 	const saved = (what: string, wanted: string) => until(what, async () => readFileSync(file, "utf8") === wanted);
-	const idle = () => until("the save is back", async () => (await page.locator("#edit").getAttribute("aria-busy")) === "false");
+	const idle = () => until("the save is back", async () => (await page.locator("#strip").getAttribute("aria-busy")) === "false");
 	const title = (start: string) => until(`title starts with ${start}`, async () => (await page.locator("#title").innerText()).startsWith(start));
 	const press = async (name: string) => {
 		await idle();
@@ -390,7 +390,7 @@ async function editing(page: Page) {
 	assert.equal(readFileSync(file, "utf8"), text);
 	await page.touchscreen.tap(...at(0.5, 0));
 	await title("pluck at bar 1.1");
-	const small = await page.locator("#edit button:visible").evaluateAll((all) => all.filter((n) => n.getBoundingClientRect().width < 28 || n.getBoundingClientRect().height < 28).length);
+	const small = await page.locator(".song-edit button:visible").evaluateAll((all) => all.filter((n) => n.getBoundingClientRect().width < 28 || n.getBoundingClientRect().height < 28).length);
 	assert.equal(small, 0);
 	if (shots) await page.screenshot({ path: `${shots}/edit-${page.viewportSize()!.width}.png` });
 	await fingers(page, [at(0.5, 0)], [at(1.5, 0)]);
@@ -430,8 +430,8 @@ async function editing(page: Page) {
 	await press("Delete clip");
 	await saved("delete", text);
 	await title("empty at bar 3.1");
-	await until("the menu is ready", () => page.locator("#edit select").isEnabled());
-	await page.locator("#edit select").selectOption("pluck-plain");
+	await until("the menu is ready", () => page.locator(".song-edit select").isEnabled());
+	await page.locator(".song-edit select").selectOption("pluck-plain");
 	await saved("add", text.replace(line, `${line}    place clip="pluck-plain" at=7680\n`));
 	await title("pluck-plain at bar 3.1");
 
@@ -517,10 +517,21 @@ async function canvas(page: Page) {
 	assert(ruler.width > song[2]);
 	await page.keyboard.press("F4");
 	near([(await boxOf(page, "song"))[2]!], [1280 - 32], "focus fills the view", 1);
+	await page.reload();
+	await placeHas(page, "Pluck fm-ratio");
+	near([(await boxOf(page, "song"))[2]!], [1280 - 32], "focus is remembered", 1);
 	await page.keyboard.press("Escape");
 	near(await boxOf(page, "song"), song, "focus gives the arrangement back", 1);
 	await page.keyboard.press("e");
 	await panelIs(page, "notes");
+	const keys = () => page.locator("#notes .scroll-down i").evaluate((thumb) => ((thumb as HTMLElement).hidden ? 100 : Number.parseFloat((thumb as HTMLElement).style.height)));
+	const usual = await keys();
+	await page.keyboard.press("k");
+	await until("K fits the keys in use", async () => (await keys()) !== usual && (await keys()) < 100);
+	await page.keyboard.press("k");
+	await until("then all of them", async () => (await keys()) === 100);
+	await page.keyboard.press("k");
+	await until("and back", async () => Math.abs((await keys()) - usual) < 0.1);
 	await page.keyboard.press("c");
 	assert(!(await isOn()), "C goes back to panels");
 	await fills(page);
@@ -543,13 +554,16 @@ async function drops(page: Page) {
 		return [shown, !fire("drop"), document.querySelector<HTMLElement>("#drop")!.hidden];
 	}, [names, text] as const);
 	const text = readFileSync(join(root, "demo-kick.kdl"), "utf8");
+	for (let i = 0; i < 2; i++) await page.keyboard.press("e");
+	await panelIs(page, "spectrum");
 	assert.deepEqual(await drop(["mine.kdl", "tune.xm"], text), [true, true, true], "the page says it takes files, and stays open");
 	await until("the song is open", async () => new URL(page.url()).hash === "#mine");
+	assert.equal(await panel(page), "spectrum", "a dropped file leaves you where you were");
 	const problem = page.locator("#problem p");
 	await until("the other file is named", async () => (await problem.innerText()).includes("tune.xm: cannot open .xm"));
-	assert.equal(await page.locator("#song-list button").count(), 3);
+	assert.equal(await page.locator(".songs-list button").count(), 3);
 	assert.equal(readFileSync(join(dir, "in/mine.kdl"), "utf8"), text);
-	await page.locator("#file").setInputFiles({ name: "picked.kdl", mimeType: "", buffer: Buffer.from(text) });
+	await page.locator(".songs-file").setInputFiles({ name: "picked.kdl", mimeType: "", buffer: Buffer.from(text) });
 	await until("a picked file opens too", async () => new URL(page.url()).hash === "#picked");
 	await until("no old problem is left", () => page.locator("#problem").isHidden());
 }
@@ -558,7 +572,7 @@ async function drops(page: Page) {
 async function drawNotes(page: Page) {
 	const text = readFileSync(file, "utf8"), now = () => readFileSync(file, "utf8");
 	// The page shows a saved undo only once its answer is back.
-	const saved = (what: string, wanted: string) => until(what, async () => now() === wanted && (await page.locator("#edit").getAttribute("aria-busy")) === "false");
+	const saved = (what: string, wanted: string) => until(what, async () => now() === wanted && (await page.locator("#strip").getAttribute("aria-busy")) === "false");
 	const note = (start: number, length: number, pitch: number, rest = " velocity=0.9 attackMs=1 releaseMs=90") => `note start=${start} length=${length} pitch=${pitch}${rest}`;
 	const box = (await page.locator("#notes canvas").boundingBox())!, wide = 4 * 3840;
 	const x = (tick: number) => box.x + 44 + ((box.width - 44) * tick) / wide;
@@ -619,8 +633,9 @@ async function follow(page: Page) {
 	assert(Math.abs((await head()) - 0.5) < 0.02 && (await thumb()) > before, "and the song moves past it");
 	await page.mouse.move(song!.x + 300, song!.y + 200);
 	await page.mouse.wheel(-150, 0);
+	await page.mouse.wheel(0, 120);
 	await page.waitForTimeout(100);
-	assert(Math.abs((await head()) - 0.5) > 0.05, "a scroll of your own wins");
+	assert(Math.abs((await head()) - 0.5) < 0.02, "a scroll does not let go of the place");
 	await page.locator("#play").click();
 	await page.waitForTimeout(900);
 	const bar = (await page.locator("#notes .scroll-across").boundingBox())!;
@@ -641,7 +656,7 @@ async function firstPlay(page: Page) {
 	await page.waitForTimeout(300);
 	assert.equal(await place(page), waits, "and pauses");
 	const dock = (await page.locator(".node-dock").boundingBox())!;
-	for (const id of ["#play", "#ghosts", "#glow", "#loop", "#follow", "#keys-button"]) {
+	for (const id of ["#play", ".notes-ghosts", ".notes-glow", "#loop", "#follow", "#keys-button"]) {
 		const box = (await page.locator(id).boundingBox())!;
 		assert(box.x >= dock.x && box.y >= dock.y && box.x + box.width <= dock.x + dock.width && box.y + box.height <= dock.y + dock.height, `${id} is in the dock`);
 	}
@@ -671,7 +686,7 @@ async function hearKeys(page: Page) {
 
 async function swapFont(page: Page) {
 	const font = Buffer.from(createTestSf2()), midi = Buffer.from([...Buffer.from("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, ...Buffer.from("MTrk"), 0, 0, 0, 12, 0, 0x90, 60, 100, 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0]);
-	const pick = (...files: [string, Buffer][]) => page.locator("#file").setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer })));
+	const pick = (...files: [string, Buffer][]) => page.locator(".songs-file").setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer })));
 	const kdl = () => readFileSync(join(dir, "in/tune.kdl"), "utf8");
 	await pick(["new.sf2", font]);
 	await until("a read-only song says so", async () => (await page.locator("#problem p").innerText()).includes("read only"));
