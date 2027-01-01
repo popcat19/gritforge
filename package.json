@@ -27,7 +27,7 @@
 		"authoring-kit": "git+https://github.com/popcat19/authoring-kit.git#d8a1158c27e90fd317b83ac1268b5cebfe6a7646",
 		"fast-check": "^4.11.0",
 		"playwright-core": "1.66.1",
-		"pmd-base16": "git+https://dawn.wine/popcat19/project-minimalist-design.git#v0.18.0"
+		"pmd-base16": "git+https://dawn.wine/popcat19/project-minimalist-design.git#v0.19.0"
 	},
 	"dependencies": {
 		"@bgotink/kdl": "0.4.2",
