@@ -7,7 +7,7 @@ import type { NodeModule } from "../../node_kit/node.ts";
 import { stepOf } from "./knob-step.ts";
 import "./sound.css";
 
-/** Turns closer together than this are saved and undone as one. */
+/** Turns closer together than this are saved as one. A drag that rests longer is heard meanwhile, and still undone as one. */
 const TOGETHER_MS = 250;
 /** Presses from one end of a knob to the other. */
 const PRESSES = 50;
@@ -32,7 +32,7 @@ export const sound: NodeModule = {
 		const { song } = host, stage = document.createElement("div");
 		stage.className = "sound-stage";
 		let rows: Row[] = [], shape = "", picked = -1, shown: readonly KnobGroup[] | undefined;
-		let draft: { song: string; edit: KnobEdit } | undefined, timer = 0;
+		let draft: { song: string; edit: KnobEdit } | undefined, timer = 0, press = Math.random();
 
 		function flush() {
 			clearTimeout(timer);
@@ -44,7 +44,7 @@ export const sound: NodeModule = {
 			const { part } = row.group, { id } = row.knob, { track } = song;
 			row.value = value;
 			if (draft && (draft.edit.track !== track || draft.edit.part !== part || draft.edit.id !== id)) flush();
-			draft = { song: song.id, edit: { kind: "knob", track, part, id, value } };
+			draft = { song: song.id, edit: { kind: "knob", track, part, id, value, turn: press } };
 			clearTimeout(timer);
 			timer = window.setTimeout(flush, TOGETHER_MS);
 		}
@@ -85,10 +85,12 @@ export const sound: NodeModule = {
 		function turn(presses: number) {
 			const row = rows[picked];
 			if (!row) return pick(0);
+			press = Math.random();
 			const { knob, pair, value } = row, step = stepOf(knob);
 			if (song.edits) pair.set(value + presses * Math.max(step, (knob.max - knob.min) / PRESSES));
 		}
 
+		for (const event of ["pointerdown", "keydown"]) stage.addEventListener(event, () => (press = Math.random()), { capture: true });
 		// Rolling through the list must not turn the knob under the pointer, unless its number is being typed.
 		stage.addEventListener("wheel", (event) => {
 			if (!(event.target instanceof Element && event.target.closest(".input-shell")?.contains(document.activeElement))) event.stopPropagation();

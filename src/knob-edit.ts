@@ -9,14 +9,15 @@ import type { Project, ProjectTrack } from "./project.ts";
 import { count, type Edited, span } from "./song-edit.ts";
 import { projectIn, readDocument } from "./song-text.ts";
 
-export type KnobEdit = { kind: "knob"; track: number; part: KnobPart; id: string; value: number };
+/** Edits with the same `turn` are parts of one drag, which is undone as one. */
+export type KnobEdit = { kind: "knob"; track: number; part: KnobPart; id: string; value: number; turn?: number };
 
 /** Checks an edit that came from outside. */
 export function readKnobEdit(value: unknown): KnobEdit {
-	const { track, part, id, value: to } = (value ?? {}) as Record<string, unknown>;
+	const { track, part, id, value: to, turn } = (value ?? {}) as Record<string, unknown>;
 	if (!count(track) || !(part === "track" || part === "voice" || count(part)) || typeof id !== "string") throw new RangeError("unknown knob");
 	if (typeof to !== "number" || !Number.isFinite(to)) throw new RangeError("a knob needs a number");
-	return { kind: "knob", track, part, id, value: to };
+	return { kind: "knob", track, part, id, value: to, ...(typeof turn === "number" && { turn }) };
 }
 
 function turned(track: ProjectTrack, part: KnobPart, id: string, value: number): ProjectTrack {

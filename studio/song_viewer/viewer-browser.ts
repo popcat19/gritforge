@@ -860,7 +860,9 @@ async function turnKnobs(page: Page) {
 	const rail = (await knob("fm-ratio", "ModIndex").getByRole("slider").boundingBox())!, middle = rail.y + rail.height / 2;
 	await page.mouse.move(rail.x + 4, middle);
 	await page.mouse.down();
-	await page.mouse.move(rail.x + rail.width + 9, middle, { steps: 12 });
+	await page.mouse.move(rail.x + rail.width / 2, middle, { steps: 6 });
+	await until("a drag that rests is saved meanwhile", async () => now() !== text);
+	await page.mouse.move(rail.x + rail.width + 9, middle, { steps: 6 });
 	await page.mouse.up();
 	await saved("a drag turns it all the way", turned(20));
 	await page.keyboard.press("Control+z");

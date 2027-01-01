@@ -54,6 +54,20 @@ test("an edit saves the file, and undo and redo go back and forth", async () => 
 	expect(readdirSync(dir)).toEqual(["song.kdl"]);
 });
 
+test("the parts of one drag are undone as one, and the next drag on its own", async () => {
+	const turn = (value: number, turn: number) => send({ kind: "knob", track: 0, part: "track", id: "gain", value, turn });
+	for (const [value, drag] of [[0.9, 1], [0.8, 1], [0.7, 2], [0.6, 2]] as const) expect((await turn(value, drag)).status).toBe(200);
+	expect((await get()).edits).toEqual({ undo: 2, redo: 0 });
+	await send("undo");
+	expect(readFileSync(file, "utf8")).toContain("gain=0.8");
+	// After an undo the same drag starts a step of its own.
+	await turn(0.5, 2);
+	expect((await get()).edits).toEqual({ undo: 2, redo: 0 });
+	await send("undo");
+	await send("undo");
+	expect(readFileSync(file, "utf8")).toBe(original);
+});
+
 test("a save from an editor is never written over", async () => {
 	const { version } = await get();
 	expect((await send(move)).status).toBe(200);

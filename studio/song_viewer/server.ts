@@ -24,7 +24,7 @@ export type BankEdit = { kind: "soundfont"; track: number; bank: string };
 /** `problems` is what the song lost on the way in. */
 export type DropAnswer = { song?: SongName; bank?: string; problems: string[] };
 
-type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; written?: string; answer: SongAnswer; /** What `answer` shows. */ read?: ReadSong; sound?: { version: number; made: Promise<Made> }; /** The last one that was finished. */ made?: Made };
+type Entry = SongName & { path: string; text?: string; good?: string; undo: string[]; redo: string[]; /** The drag that made the last edit. */ turn?: number; written?: string; answer: SongAnswer; /** What `answer` shows. */ read?: ReadSong; sound?: { version: number; made: Promise<Made> }; /** The last one that was finished. */ made?: Made };
 
 const SETTLE_MS = 30;
 
@@ -110,7 +110,8 @@ function change(song: Entry, version: unknown, edit: unknown, drops?: string): n
 	look(song);
 	edits(song);
 	if (version !== song.answer.version) throw new RangeError("the song changed meanwhile, try again");
-	const text = song.text!;
+	const text = song.text!, before = song.turn;
+	song.turn = undefined;
 	if (edit === "undo" || edit === "redo") {
 		const [from, to] = edit === "undo" ? [song.undo, song.redo] : [song.redo, song.undo];
 		const back = from.pop();
@@ -121,8 +122,11 @@ function change(song: Entry, version: unknown, edit: unknown, drops?: string): n
 	}
 	if (text !== song.good) throw new RangeError("the file has a mistake, fix that first");
 	const made = make(song, text, edit, drops);
+	const { kind, turn } = (edit ?? {}) as { kind?: unknown; turn?: unknown };
+	if (kind === "knob" && typeof turn === "number") song.turn = turn;
 	if (made.text !== text) {
-		song.undo = [...song.undo, text].slice(-MOST_UNDO);
+		const goesOn = song.turn !== undefined && song.turn === before && song.undo.length > 0;
+		if (!goesOn) song.undo = [...song.undo, text].slice(-MOST_UNDO);
 		song.redo = [];
 		write(song, made.text);
 	}
