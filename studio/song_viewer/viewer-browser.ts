@@ -596,7 +596,8 @@ async function drawNotes(page: Page) {
 	await page.keyboard.press("Control+z");
 	await saved("undo a longer note", text);
 	await page.mouse.click(x(120), row);
-	await saved("a click removes it", text.replace(`    ${first}\n`, ""));
+	await page.mouse.click(x(120), row);
+	await saved("a click picks it and the next one removes it", text.replace(`    ${first}\n`, ""));
 	await page.keyboard.press("Control+z");
 	await saved("undo a removal", text);
 	// Any length may start under notes that already play.
@@ -614,6 +615,98 @@ async function drawNotes(page: Page) {
 	assert.equal(now(), text, "P stops drawing");
 	await until("a click then only names the note", async () => (await title()).startsWith("A4 at bar 1.1"));
 	await page.keyboard.press("p");
+}
+
+/** Every change can be dragged, typed and made with keys, and the file shows each one. */
+async function bendNotes(page: Page) {
+	const text = readFileSync(file, "utf8"), now = () => readFileSync(file, "utf8");
+	const idle = async () => (await page.locator("#strip").getAttribute("aria-busy")) === "false";
+	const first = "note start=0 length=240 pitch=69 velocity=0.9 attackMs=1 releaseMs=90", KEY = 16;
+	assert(text.includes(`    ${first}\n`));
+	const withBends = (bends: string[], note = first) => text.replace(`    ${first}\n`, bends.length ? `    ${note} {\n${bends.map((b) => `        bend ${b}\n`).join("")}    }\n` : `    ${note}\n`);
+	const saved = async (what: string, wanted: string) => {
+		try {
+			await until(what, async () => now() === wanted && (await idle()));
+		} catch (error) {
+			console.error(now().split("\n").slice(0, 40).join("\n"));
+			throw error;
+		}
+	};
+	const undo = async () => {
+		await page.keyboard.press("Control+z");
+		await saved("undo", text);
+	};
+	const box = (await page.locator("#notes canvas").boundingBox())!;
+	// Close up, so the ends of a short note are far from its middle.
+	const wide = 3840, x = (tick: number) => box.x + 44 + ((box.width - 44) * tick) / wide;
+	while ((await panel(page)) !== "notes") await page.keyboard.press("e");
+	await page.keyboard.press("=");
+	await page.keyboard.press("=");
+	const cursor = () => page.locator("#notes canvas").evaluate((canvas) => (canvas as HTMLElement).style.cursor);
+	let row = 0;
+	for (let at = box.y + 32; at < box.y + box.height && !row; at += 4) {
+		await page.mouse.move(x(120), at);
+		if ((await cursor()) === "pointer") row = at + 6;
+	}
+	assert(row, "the first note is in view");
+	const field = (name: string) => page.locator(".note-fields label", { hasText: name }).locator("input");
+
+	await page.mouse.click(x(120), row);
+	assert.equal(now(), text, "a click only picks");
+	await until("its numbers show", async () => (await field("Key").inputValue()) === "A4" && (await field("Length").inputValue()) === "0.25");
+	await dragBy(page, x(120), row, 0, -2 * KEY);
+	await saved("a drag up bends it", withBends(["at=120 to=2", "at=240 to=0"]));
+	await until("the point is picked", async () => (await field("by").inputValue()) === "2");
+	if (shots) await page.screenshot({ path: `${shots}/bend.png` });
+	await field("by").fill("-1,5");
+	await field("by").press("Enter");
+	await saved("a typed number moves the point", withBends(["at=120 to=-1.5", "at=240 to=0"]));
+	await field("Bend at").fill("0.0625");
+	await field("Bend at").press("Enter");
+	await saved("and its time", withBends(["at=60 to=-1.5", "at=240 to=0"]));
+	await field("Bend at").press("Escape");
+	await page.keyboard.press("ArrowUp");
+	await page.keyboard.press("ArrowRight");
+	await saved("arrows move it, both presses as one save", withBends(["at=100 to=-0.5", "at=240 to=0"]));
+	await page.keyboard.press("Control+z");
+	await saved("one undo for both", withBends(["at=60 to=-1.5", "at=240 to=0"]));
+	for (let i = 0; i < 2; i++) {
+		await page.keyboard.press("Control+z");
+		await page.waitForTimeout(150);
+	}
+	await saved("back to the drag", withBends(["at=120 to=2", "at=240 to=0"]));
+	await dragBy(page, x(120), row - 2 * KEY, 0, -KEY);
+	await saved("a drag moves a point", withBends(["at=120 to=3", "at=240 to=0"]));
+	await page.keyboard.press("Delete");
+	await saved("Delete takes the point, and a flat line is no bend", text);
+
+	await dragBy(page, x(120), row, x(240) - x(0), 0);
+	await saved("a sideways drag moves a picked note", withBends([], first.replace("start=0", "start=240")));
+	await undo();
+	await page.mouse.click(x(120), row);
+	await dragBy(page, x(238), row, x(240) - x(0), 0);
+	await saved("its end still resizes", withBends([], first.replace("length=240", "length=480")));
+	await undo();
+	await page.mouse.click(x(120), row);
+	await page.keyboard.down("Alt");
+	await dragBy(page, x(120), row, 0, 2 * KEY);
+	await page.keyboard.up("Alt");
+	await saved("Alt moves it to another key", withBends([], first.replace("pitch=69", "pitch=67")));
+	await undo();
+	await page.mouse.click(x(120), row);
+	await field("Key").fill("C5");
+	await field("Key").press("Enter");
+	await saved("a typed key", withBends([], first.replace("pitch=69", "pitch=72")));
+	await undo();
+	// Without a mouse at all.
+	await until("undo lets go of the note", async () => !(await field("Key").isVisible()));
+	await panelIs(page, "notes");
+	await page.keyboard.press("Enter");
+	await until("Enter picks the note at the place", async () => await field("Key").isVisible());
+	await page.keyboard.press("b");
+	await page.keyboard.press("ArrowUp");
+	await until("B and up bend it", async () => now().includes("bend at=120 to=1") && (await idle()));
+	await undo();
 }
 
 async function follow(page: Page) {
@@ -822,6 +915,7 @@ const SETUPS: Setup[] = [
 	["canvas edit notes", { width: 1280, height: 900 }, drawNotes],
 	["canvas follow", { width: 1280, height: 720 }, follow],
 	["canvas first play", { width: 1280, height: 720 }, firstPlay],
+	["canvas edit bends", { width: 1280, height: 720 }, bendNotes],
 	["canvas hear keys", { width: 1280, height: 720 }, hearKeys],
 	["canvas drops of sound banks", { width: 1280, height: 720 }, swapFont],
 	["pausing", { width: 1280, height: 720 }, pausing],

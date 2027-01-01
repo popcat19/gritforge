@@ -2,10 +2,10 @@
 
 import type { NoteEdit } from "../../../src/note-edit.ts";
 import type { Tone } from "../../../src/tone.ts";
-import type { Picture, PictureNote } from "../picture.ts";
+import type { Moves, Picture, PictureNote } from "../picture.ts";
 
 /** The song after an edit, before the server has saved it. A clip changes everywhere it plays. */
-export function withNote(picture: Picture, { track, place, from, to }: NoteEdit): Picture {
+export function withNote(picture: Picture, { track, place, from, to, bend }: NoteEdit): Picture {
 	const name = picture.tracks[track]?.inline ? undefined : picture.tracks[track]?.blocks[place]?.name;
 	const tracks = picture.tracks.map((t, i) => {
 		const places = t.blocks.flatMap((block, j) => ((name === undefined ? i === track && j === place : !t.inline && block.name === name) ? [j] : []));
@@ -16,7 +16,8 @@ export function withNote(picture: Picture, { track, place, from, to }: NoteEdit)
 		for (const j of places) {
 			const old = from ? notes.findIndex((n) => same(n, at(j, from))) : -1;
 			// Its bends go where it goes.
-			const [was] = old >= 0 ? notes.splice(old, 1) : [], moves = was?.[4];
+			const [was] = old >= 0 ? notes.splice(old, 1) : [], { bend: bent, vibrato } = was?.[4] ?? ({} as Moves), kept = bend ?? bent;
+			const moves = (kept?.length || vibrato) && { ...(kept?.length && { bend: kept }), ...(vibrato && { vibrato }) };
 			// The server may have saved it already.
 			if (to && !notes.some((n) => same(n, at(j, to)))) notes.push(moves ? [...at(j, to), moves] : at(j, to));
 		}

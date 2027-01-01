@@ -42,6 +42,8 @@ export function installInput(keys: Record<string, string>, run: (command: string
 		if (event.target instanceof HTMLSelectElement) return;
 		const key = event.key.length === 1 ? event.key.toLowerCase() : event.key, held = event.ctrlKey || event.metaKey;
 		const undoing: string | undefined = key === "z" ? (event.shiftKey ? "redo" : "undo") : key === "y" ? "redo" : undefined;
+		// So does a field, but what was typed and set is undone in the song.
+		if (event.target instanceof HTMLInputElement && (!held || !undoing || event.target.dataset.typed !== undefined)) return;
 		const command = held ? undoing : keys[key];
 		if (!command || event.altKey) return;
 		// A button reached with Tab keeps its own Enter and Space.

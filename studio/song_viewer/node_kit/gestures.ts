@@ -10,7 +10,7 @@ export type Gestures = {
 	/** True when a drag from here moves the thing under it instead of the view. */
 	grab?(x: number, y: number, touch: boolean): boolean;
 	/** `fine` is Ctrl. */
-	drag?(dx: number, dy: number, fine: boolean): void;
+	drag?(dx: number, dy: number, fine: boolean, alt: boolean): void;
 	/** False when a second finger or the system stopped the drag. */
 	drop?(done: boolean): void;
 	pan(dx: number, dy: number): void;
@@ -76,7 +76,7 @@ export function installGestures(canvas: HTMLElement, on: Gestures) {
 		}
 		fingers.set(event.pointerId, now);
 		if (mode === "scrub") return on.scrub(now.x);
-		if (mode === "drag") return on.drag?.(now.x - start.x, now.y - start.y, event.ctrlKey || event.metaKey);
+		if (mode === "drag") return on.drag?.(now.x - start.x, now.y - start.y, event.ctrlKey || event.metaKey, event.altKey);
 		const dx = (now.x - before.x) / fingers.size, dy = (now.y - before.y) / fingers.size;
 		on.pan(dx, dy);
 		const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];

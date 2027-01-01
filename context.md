@@ -120,7 +120,7 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `src/sound.test.ts`: Purpose: check that a sound saved from one song plays the same in another, and that nothing else there changes.
 - `src/song-edit.ts`: Purpose: move, copy, add and delete clips in a song's text, leaving every other character alone.
 - `src/song-edit.test.ts`: Purpose: check that clip edits change one clip and keep comments, spacing and everything else.
-- `src/note-edit.ts`: Purpose: add, change and delete one note in a song's text, leaving every other character alone.
+- `src/note-edit.ts`: Purpose: add, change, bend and delete one note in a song's text, leaving every other character alone.
 - `src/note-edit.test.ts`: Purpose: check that a note edit changes one note and keeps comments, spacing and everything else.
 - `src/tone.ts`: Purpose: where a note sits in its clip, shared by the page that draws notes and the server that saves them.
 - `src/sound-bank.ts`: Purpose: turn SF3, DLS and slightly broken SF2 sound banks into SF2 files the engine reads, and open RMI songs.
@@ -180,7 +180,13 @@ Rules: grow one kernel-backed slice per round. No layout until the user picks it
 - `studio/song_viewer/nodes/notes/node.ts`: Purpose: the Notes node, a piano roll that shows, draws and plays the notes of one track.
 - `studio/song_viewer/nodes/notes/note-drag.test.ts`: Purpose: check which note a click or drag makes.
 - `studio/song_viewer/nodes/notes/note-drag.ts`: Purpose: work out which note a click or drag makes, after JukeBox-Exp's piano roll.
-- `studio/song_viewer/nodes/notes/note-tool.ts`: Purpose: draw, move, resize and remove notes with a mouse or finger in the Notes panel.
+- `studio/song_viewer/nodes/notes/bend-drag.test.ts`: Purpose: check what happens to the bends of a note when one point changes.
+- `studio/song_viewer/nodes/notes/bend-drag.ts`: Purpose: work out the bends of a note when one of its points is added, moved or removed.
+- `studio/song_viewer/nodes/notes/note-fields.css`: Purpose: Lay out the numbers of the picked note.
+- `studio/song_viewer/nodes/notes/note-fields.test.ts`: Purpose: check what can be typed for a note.
+- `studio/song_viewer/nodes/notes/note-fields.ts`: Purpose: show the picked note and bend point as numbers that can be typed, next to what a drag does.
+- `studio/song_viewer/nodes/notes/note-pick.ts`: Purpose: remember the picked note and its bend point, and gather quick changes to it into one save.
+- `studio/song_viewer/nodes/notes/note-tool.ts`: Purpose: draw, pick, move, resize, bend and remove notes with a mouse or finger in the Notes panel.
 - `studio/song_viewer/nodes/notes/notes.css`: Purpose: Place the buttons of the Notes node.
 - `studio/song_viewer/nodes/registry.test.ts`: Purpose: check that nodes stay portable: a folder each, no reach into the page or into other nodes.
 - `studio/song_viewer/nodes/registry.ts`: Purpose: the nodes on the page, in the order keys move through them. Add a folder here and its node is on the canvas.

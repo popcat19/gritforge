@@ -1,6 +1,7 @@
 // Purpose: draw the notes of one track on a piano roll, with other tracks and the sound behind them. LLM-built.
 
 import { PPQ } from "../../../../src/kernel.ts";
+import type { Point } from "../../../../src/pattern.ts";
 import { rampColors } from "../../node_kit/heat.ts";
 import { drawLoudness, type Loudness } from "../../node_kit/loudness-paint.ts";
 import { colors, type Down, drawBars, fitCanvas, KEYS, noteArea, pitchName, pitchRange, place, RULER, type Span, trackColor } from "../../node_kit/paint.ts";
@@ -21,7 +22,7 @@ export const noteRange = (track: PictureTrack | undefined) => {
 };
 
 /** Set while notes can be drawn. `note` is the one held, or the one a click would add. */
-export type Pen = { step: number; note?: PictureNote };
+export type Pen = { step: number; note?: PictureNote; /** The points of the picked note, whose `start` counts from the start of the song. */ bends?: { points: Point[]; point: number; start: number; pitch: number } };
 
 /** Notes that sound at `tick` are lit, in every track shown. */
 export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Span, current: number, tick: number, down: Down, chosen: number, ghosts: boolean, sound?: Loudness, seconds: (tick: number) => number = () => 0, pen?: Pen) {
@@ -153,6 +154,18 @@ export function drawNotes(canvas: HTMLCanvasElement, picture: Picture, span: Spa
 		g.beginPath();
 		g.roundRect(place(start, span, area), top + (high - pitch) * step, Math.max(3, (length / span.length) * area.width - 1), Math.max(3, step - 1), Math.min(4, step / 3));
 		g.stroke();
+	}
+	if (pen?.bends) {
+		const { points, point, start, pitch } = pen.bends;
+		points.forEach(({ at, to }, i) => {
+			g.beginPath();
+			g.arc(place(start + at, span, area), top + (high - pitch - to + 0.5) * step, i === point ? 6 : 4, 0, 2 * Math.PI);
+			g.fillStyle = i === point ? base07! : base00!;
+			g.strokeStyle = i === point ? base00! : base07!;
+			g.lineWidth = 2;
+			g.fill();
+			g.stroke();
+		});
 	}
 	g.restore();
 }

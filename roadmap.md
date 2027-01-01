@@ -42,6 +42,7 @@ Lead milestone. Lock desktop-first, handheld-safe UX flow with zero implicit men
 - [x] Playback and edits heard before the whole song is made, controls in one dock, a list of keys, and notes heard while drawing
 - [x] Nodes as portable folders, bends drawn on notes, following that survives scrolling, and a focus that is remembered
 - [x] A song rings out at its end
+- [x] Bends edited by drag, typed number or keys
 - [ ] JukeBox feature base: bar loop, mute and solo, selection with copy, paste and transpose, rhythm snap, bends and volume by drag, then bars and channels
 - [ ] Hear an edit sooner than a whole new render
 - [ ] Try the viewer with a real gamepad

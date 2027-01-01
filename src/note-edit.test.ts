@@ -65,13 +65,37 @@ test("adding and deleting on a real song gives the same file back", () => {
 	}
 });
 
+const bent = (place: number, at: Tone, bend: { at: number; to: number }[], track = 0, text = song, to = at) => editNote(text, { kind: "note", track, place, from: at, to, bend }).text;
+
+test("bends are written into the note, and only there", () => {
+	const two = [{ at: 120, to: 2 }, { at: 240, to: 0 }];
+	expect(bent(0, tone(0, 240, 50), two, 1)).toBe(song.replace("pitch=50\n", "pitch=50 {\n            bend at=120 to=2\n            bend at=240 to=0\n        }\n"));
+	expect(bent(0, tone(0, 240, 60), two)).toBe(song.replace("velocity=0.5 //", "velocity=0.5 {\n        bend at=120 to=2\n        bend at=240 to=0\n    } //"));
+	expect(bent(1, tone(240, 240, 60), two)).toBe(song.replace("pitch=60; note", "pitch=60 { bend at=120 to=2; bend at=240 to=0; }; note"));
+	const was = "        bend at=0 to=0\n        bend at=120 to=2\n";
+	expect(bent(0, tone(960, 240, 62), [{ at: 60, to: -1.5 }])).toBe(song.replace(was, "        bend at=60 to=-1.5\n"));
+	// A bend and another pitch at once.
+	expect(bent(0, tone(960, 240, 62), [{ at: 60, to: 1 }], 0, song, tone(960, 240, 64))).toBe(song.replace(was, "        bend at=60 to=1\n").replace("pitch=62", "pitch=64"));
+	const windows = song.replaceAll("\n", "\r\n");
+	expect(bent(0, tone(0, 240, 50), two, 1, windows)).toBe(bent(0, tone(0, 240, 50), two, 1).replaceAll("\n", "\r\n"));
+});
+
+test("taking bends away leaves the note as it was, and keeps what else is in it", () => {
+	const two = [{ at: 120, to: 2 }, { at: 240, to: 0 }];
+	for (const [place, note, track] of [[0, tone(0, 240, 50), 1], [0, tone(0, 240, 60), 0], [1, tone(240, 240, 60), 0]] as const) expect(bent(place, note, [], track, bent(place, note, two, track))).toBe(song);
+	const text = song.replace("bend at=0 to=0", "vibrato at=0 hz=5 depth=0.5 // wide");
+	expect(bent(0, tone(960, 240, 62), [], 0, text)).toBe(text.replace("        bend at=120 to=2\n", ""));
+	const none = bent(0, tone(960, 240, 62), [], 0, text);
+	expect(bent(0, tone(960, 240, 62), [{ at: 9, to: 1 }], 0, none)).toBe(none.replace("        vibrato", "        bend at=9 to=1\n        vibrato"));
+});
+
 test("wrong edits are refused", () => {
 	expect(() => edit(0, tone(1, 2, 3))).toThrow("gone");
 	expect(() => edit(9, undefined, tone(0, 240, 60))).toThrow("gone");
 	expect(() => edit(0, undefined, tone(3800, 240, 60))).toThrow("after its clip");
 	const good: NoteEdit = { kind: "note", track: 0, place: 0, from: undefined, to: tone(0, 240, 60) };
 	expect(readNoteEdit(good)).toEqual(good);
-	for (const bad of [null, { ...good, to: undefined }, { ...good, track: -1 }, { ...good, to: tone(0, 0, 60) }, { ...good, to: tone(0.5, 1, 60) }, { ...good, to: tone(0, 1, 128) }, { ...good, to: tone(0, 1, NaN) }]) {
+	for (const bad of [null, { ...good, to: undefined }, { ...good, track: -1 }, { ...good, to: tone(0, 0, 60) }, { ...good, to: tone(0.5, 1, 60) }, { ...good, to: tone(0, 1, 128) }, { ...good, to: tone(0, 1, NaN) }, { ...good, bend: 3 }, { ...good, bend: [{ at: 241, to: 1 }] }, { ...good, bend: [{ at: 0, to: 999 }] }, { ...good, bend: [{ at: 9, to: 1 }, { at: 3, to: 1 }] }, { ...good, from: good.to, to: undefined, bend: [] }]) {
 		expect(() => readNoteEdit(bad)).toThrow(RangeError);
 	}
 });

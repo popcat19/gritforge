@@ -1,12 +1,15 @@
 // Purpose: the Notes node, a piano roll that shows, draws and plays the notes of one track. LLM-built.
 
+import type { NoteEdit } from "../../../../src/note-edit.ts";
 import { button, iconButton } from "../../node_kit/button.ts";
 import { withNote } from "../../node_kit/draft-note.ts";
-import type { NodeModule } from "../../node_kit/node.ts";
+import type { Commands, NodeModule } from "../../node_kit/node.ts";
 import { barBeat, noteArea, pitchName, pitchRange, RULER } from "../../node_kit/paint.ts";
 import { createTimeline } from "../../node_kit/timeline.ts";
 import { bentBy, noteAt } from "../../picture.ts";
 import { drawNotes, noteRange } from "./draw.ts";
+import { createNoteFields } from "./note-fields.ts";
+import { createPick } from "./note-pick.ts";
 import { installNoteTool } from "./note-tool.ts";
 import "./notes.css";
 
@@ -21,8 +24,16 @@ export const notes: NodeModule = {
 		title: "Notes",
 		rows: [
 			{ keys: "P", does: "Pencil on or off", on: { p: "draw" } },
-			{ keys: "Click", does: "Add or remove a note" },
+			{ keys: "Click", does: "Add or pick a note, click it again to remove it" },
 			{ keys: "Drag", does: "Draw, move or resize" },
+			{ keys: "Drag a picked note", does: "Up or down bends, sideways moves, ends resize" },
+			{ keys: "Alt+drag a picked note", does: "Move it to another key" },
+			{ keys: "Enter", does: "Pick the note at the place, then its bends" },
+			{ keys: "Arrows", does: "Move what is picked" },
+			{ keys: "B", does: "Add a bend", on: { b: "bend" } },
+			{ keys: "[ ]", does: "Shorter or longer, while a note is picked" },
+			{ keys: "Delete", does: "Remove what is picked" },
+			{ keys: "Esc", does: "Let go of it" },
 			{ keys: "Ctrl+drag", does: "Finer steps" },
 			{ keys: "Click a piano key", does: "Hear it" },
 			{ keys: "G", does: "Ghost notes", on: { g: "ghosts" } },
@@ -87,8 +98,8 @@ export const notes: NodeModule = {
 			// Keys keep their height, so a bigger panel shows more of them.
 			rows: () => ({ usual: range().count * KEY_HEIGHT, most: 4 }),
 			paint(canvas, down) {
-				const { held } = tool, { picture, track, tick, chosen, sound } = song;
-				drawNotes(canvas, held ? withNote(picture, held) : picture, near, track, held ? -1 : tick, down, chosen.note, ghosts.on.value, glow.on.value ? sound : undefined, host.seconds, tool.pen());
+				const { held } = tool, { track, tick, chosen, sound } = song, picture = held ? withNote(song.picture, held) : song.picture, picked = tool.dragging ? -1 : pick.indexIn(picture);
+				drawNotes(canvas, picture, near, track, tool.dragging ? -1 : tick, down, picked < 0 ? chosen.note : picked, ghosts.on.value, glow.on.value ? sound : undefined, host.seconds, tool.pen());
 			},
 			picked(fresh) {
 				if (fresh) tool.cancel();
@@ -100,11 +111,11 @@ export const notes: NodeModule = {
 				host.choose({ note: noteNear(x, y) });
 			},
 			grab: (x, y, touch) => tool.grab(x, y, touch),
-			drag: (dx, dy, fine) => tool.drag(dx, dy, fine),
+			drag: (dx, dy, fine, alt) => tool.drag(dx, dy, fine, alt),
 			drop: (done) => tool.drop(done),
 		});
 
-		const pencil = iconButton("M3 13l1-4 7-7 3 3-7 7z", () => host.run("draw"), "Draw notes", "Draw notes (P)\nClick to add or remove. Drag to draw, or to change a note.");
+		const pencil = iconButton("M3 13l1-4 7-7 3 3-7 7z", () => host.run("draw"), "Draw notes", "Draw notes (P)\nClick to add or pick a note. Drag to draw, or to change a note.");
 		const ghosts = { made: button("Ghost", () => host.run("ghosts"), "Ghost notes from other tracks", "Ghost notes from other tracks (G)"), on: host.setting("ghosts", true) };
 		const glow = { made: iconButton("M2 7v2M5 4v8M8 2v12M11 5v6M14 7v2", () => host.run("glow"), "Sound behind the notes", "Sound behind the notes (H)"), on: host.setting("glow", true) };
 		pencil.classList.add("notes-draw");
@@ -118,7 +129,15 @@ export const notes: NodeModule = {
 		};
 		for (const choice of [ghosts, glow]) set(choice, choice.on.value);
 
+		const save = (edit: NoteEdit) => void host.save(edit);
+		const pick = createPick({ song, choose: host.choose, redraw: host.redraw, save });
 		const tool = installNoteTool({
+			pick,
+			picture: () => song.picture,
+			spot: (tick, pitch) => {
+				const { left, width } = timeline.area(), { high, count } = range();
+				return { x: left + ((tick - near.from) / near.length) * width, y: timeline.yOf((high - pitch + 0.5) / count) };
+			},
 			canvas: timeline.canvas,
 			button: pencil,
 			on: host.setting("draw", !matchMedia("(pointer: coarse)").matches),
@@ -128,24 +147,63 @@ export const notes: NodeModule = {
 			noteNear,
 			ticksPerPixel: timeline.ticksPerPixel,
 			keyHeight: () => timeline.height() / range().count,
-			save: (edit) => void host.save(edit),
+			save,
 			sound: host.hear,
 			ready: host.ready,
 			noClip: () => host.problem("There is no clip here to draw in. Add one in Song."),
 			draw: host.redraw,
 		});
 
+		const fields = createNoteFields({
+			now: () => tool.picked,
+			change: pick.change,
+			nameOf: (pitch) => pitchName(current()!, pitch),
+			idle: () => (tool.active ? "Click a note to pick it" : "Turn on the pencil to change notes"),
+			addBend: () => tool.addBend(),
+			remove: () => tool.remove(),
+		});
+		/** With a note picked, arrows and buttons change it instead of the view. */
+		const forPicked: Commands = {
+			left: () => tool.nudge(-1, 0),
+			right: () => tool.nudge(1, 0),
+			up: () => tool.nudge(0, 1),
+			down: () => tool.nudge(0, -1),
+			shorter: () => tool.stretch(-1),
+			taller: () => tool.stretch(1),
+			open: () => tool.nextBend(),
+			bend: () => tool.addBend(),
+			delete: () => tool.remove(),
+			back: () => tool.release(),
+		};
+		const usual: Commands = {
+			...timeline.commands,
+			left: () => step(-1),
+			right: () => step(1),
+			open() {
+				const all = current()?.notes ?? [], note = tool.active ? all[noteAt(all, song.tick)] : undefined;
+				if (note) tool.pickAt(note);
+				else host.run("play");
+			},
+		};
+
 		const { stage, time, stick } = timeline;
 		return {
 			stage,
+			bar: fields.bar,
 			tools: [pencil, ghosts.made, glow.made],
 			time,
 			stick,
 			draw() {
 				pencil.hidden = !song.edits;
+				// A finger that only scrolls needs the room more.
+				fields.bar.hidden = !song.edits || (host.touch && !tool.active);
+				fields.draw();
 				timeline.draw();
 			},
-			commands: { ...timeline.commands, left: () => step(-1), right: () => step(1) },
+			get commands() {
+				if (!tool.picked) return usual;
+				return { ...usual, ...forPicked, ...(pick.draft && { undo: () => pick.undo() || host.run("undo") }) };
+			},
 			always: {
 				draw: () => song.edits && tool.toggle(),
 				ghosts: () => set(ghosts, !ghosts.on.value),
@@ -153,10 +211,12 @@ export const notes: NodeModule = {
 			},
 			about: () => current()?.name ?? "",
 			says() {
-				const track = current(), note = tool.held?.to ? tool.pen()?.note : track?.notes[song.chosen.note];
+				const track = current(), { picked } = tool, at = picked && (track?.blocks[picked.place]?.at ?? 0) + picked.tone.start;
+				if (picked) return `${pitchName(track!, picked.tone.pitch)} at ${barBeat(at!)}`;
+				const note = tool.held?.to ? tool.pen()?.note : track?.notes[song.chosen.note];
 				return note && `${pitchName(track!, note[2])} at ${barBeat(note[0])}`;
 			},
-			hints: () => [...(song.edits ? [tool.active ? "P stop drawing" : "P draw"] : []), ...(tool.active ? ["Ctrl fine", "Ctrl Z undo"] : []), "G ghosts", "H sound"],
+			hints: () => (tool.picked ? ["Arrows move", "B bend", "[ ] length", "Del remove", "Esc let go"] : [...(song.edits ? [tool.active ? "P stop drawing" : "P draw"] : []), ...(tool.active ? ["Ctrl fine", "Ctrl Z undo"] : []), "G ghosts", "H sound"]),
 		};
 	},
 };

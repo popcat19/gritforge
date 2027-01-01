@@ -205,7 +205,7 @@ export function installNodes({ stage, sections, titles, places, pick, draw }: Ho
 		const target = event.target as Element;
 		if (focused) return undefined;
 		if (event.button === 1) return panning;
-		if (id && event.altKey && event.pointerType !== "touch" && (event.button === 0 || event.button === 2)) {
+		if (id && event.altKey && !target.closest("[data-takes-alt]") && event.pointerType !== "touch" && (event.button === 0 || event.button === 2)) {
 			altUsed = true;
 			return event.button ? resizing(id, sidesAt(id, event, true)) : moving(id);
 		}
